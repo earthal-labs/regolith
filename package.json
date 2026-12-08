@@ -1,0 +1,22 @@
+{
+  "name": "regolith",
+  "private": true,
+  "description": "Regolith: a one-click, serverless Portolan catalog and map viewer on AWS.",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "pnpm --filter viewer build",
+    "synth": "pnpm build && pnpm --filter infra synth",
+    "lint:template": "pnpm synth && cfn-lint infra/cdk.out/Regolith.template.json",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "check": "pnpm typecheck && pnpm test && pnpm lint:template && python3 -m unittest discover -s infra/test -p 'test_*.py'",
+    "stack:diff": "pnpm build && pnpm --filter infra exec cdk diff Regolith",
+    "stack:deploy": "pnpm build && pnpm --filter infra exec cdk deploy Regolith",
+    "stack:destroy": "pnpm --filter infra exec cdk destroy Regolith",
+    "release:package": "pnpm build && node scripts/package-release.mjs"
+  }
+}

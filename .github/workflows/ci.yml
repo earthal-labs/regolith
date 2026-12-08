@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # regolith-ui is private and installed from a git tag until it is published. REGOLITH_UI_TOKEN is a
+      # fine-grained token with read access to earthal-labs/regolith-ui contents.
+      - name: Allow reading regolith-ui
+        env:
+          TOKEN: ${{ secrets.REGOLITH_UI_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::Set the REGOLITH_UI_TOKEN secret (read access to earthal-labs/regolith-ui)"; exit 1; fi
+          git config --global url."https://x-access-token:${TOKEN}@github.com/earthal-labs/regolith-ui".insteadOf "https://github.com/earthal-labs/regolith-ui"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install cfn-lint
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check

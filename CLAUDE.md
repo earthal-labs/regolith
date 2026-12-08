@@ -1,0 +1,50 @@
+# Regolith (one-click deploy)
+
+Regolith puts a Portolan catalog and the regolith-ui viewer in a customer's own AWS account from one
+CloudFormation stack. It is the open-source product behind Earthal Labs' self-hosted, managed and hosted plans:
+all three use the same template at the same version. Plan: https://claude.ai/artifact/AdM8P9CCKfH9CDA9Su8m6Z
+
+## Scope and boundaries
+
+| Project | Repo | Owns | Never contains |
+| --- | --- | --- | --- |
+| Website | `earthal-labs/earthal-labs` | Marketing pages, pricing, the Launch button's link | Product code |
+| Component library | `earthal-labs/regolith-ui` | Generic Portolan React components, hooks, templates, the auth adapter interface | AWS code, anything only Regolith or the weather app needs |
+| **One-click deploy (this repo)** | `earthal-labs/regolith` | Infrastructure, ingest pipeline, server-side auth (signed cookies), the viewer app, admin screens, release pipeline | Copies or patches of library components |
+| Weather app | separate repo, later | Weather product, licensing and purchase | Generic map components |
+
+- **Never copy or patch regolith-ui code here.** The viewer installs it as a versioned package (a git tag until
+  it is on npm). If the library needs a change, open an issue in `earthal-labs/regolith-ui` labelled
+  `from:regolith`, and tell the coordinator so it reaches the library's thread. Pin the release that fixes it.
+- A temporary workaround needs a `TODO(regolith-ui#N)` comment and goes when the release lands.
+- The test for where something goes: would anyone with a Portolan catalog want it? Library. Only makes sense
+  with our AWS stack? Here.
+- The website's Launch button is a change in the website repo, not here.
+
+## Rules
+
+- **The catalog bucket is the customer's data.** It is kept on stack delete unless `CatalogOnDelete=Delete`, and
+  always kept on replacement. Nothing else may outlive the stack: give every Lambda an explicit log group with
+  `RemovalPolicy.DESTROY`. Tests enforce both.
+- **The template must work from a quick-create link in any account and region**: no hard-coded account, region
+  or bootstrap. Release builds use `CliCredentialsStackSynthesizer` pointing at `earthal-regolith-releases-${AWS::Region}`.
+- **Account-global names** (CloudFront policies, OAC) include the stack name and region, so one account can
+  hold many stacks (hosted plans).
+- No Lambda@Edge (us-east-1-only deploys). Private catalogs (milestone 3) use CloudFront signed cookies.
+- There is no AWS access from Claude's environment. Verify with `pnpm check` (synth, cfn-lint, unit tests) and
+  say plainly what was not tested in AWS. The maintainer deploys by hand following `docs/deploy.md`; keep it accurate.
+- Prove a guard catches its bug: break the code on purpose (from a backup copy) and watch the test fail.
+
+## Commands
+
+```bash
+pnpm install
+pnpm check              # typecheck + vitest (viewer, infra) + cdk synth + cfn-lint + python emptier tests
+pnpm stack:deploy       # deploys to the AWS account in your environment (maintainer only)
+pnpm release:package v0.1.0
+```
+
+## Working on this repo
+
+- Branch, PR, never push to `main` directly.
+- Commit identity: `git -c user.name="Earthal Labs" -c user.email="196223095+earthal-labs@users.noreply.github.com" commit ...`

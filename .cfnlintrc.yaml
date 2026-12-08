@@ -1,0 +1,3 @@
+# W3005: CDK adds DependsOn that a GetAtt already implies. Harmless, and generated code we don't write.
+ignore_checks:
+  - W3005
