@@ -1,0 +1,8 @@
+packages:
+  - viewer
+  - infra
+
+# regolith-ui is installed from a git tag and built by its own `prepare` script.
+onlyBuiltDependencies:
+  - "@earthal-labs/regolith-ui"
+  - esbuild

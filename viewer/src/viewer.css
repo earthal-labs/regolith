@@ -1,0 +1,45 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* The getting-started screen of a stack with no catalog yet. Library tokens keep it in the same look. */
+.regolith-start {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem;
+  font-family: var(--rgl-font, system-ui, sans-serif);
+  line-height: 1.5;
+  color: var(--rgl-text, #1c2430);
+}
+
+.regolith-start pre {
+  margin: 0.25rem 0 0;
+  padding: 0.5rem 0.75rem;
+  overflow-x: auto;
+  background: var(--rgl-surface, #f5f7fa);
+  border: 1px solid var(--rgl-border, #d5dbe3);
+  border-radius: 4px;
+}
+
+.regolith-start code {
+  font-size: 0.875rem;
+}
+
+/* The page links in the header subtitle (map <-> portal) use the library's accent, not browser blue. */
+.rgl-headerbar__subtitle a,
+.regolith-start a {
+  color: var(--rgl-accent, #1d5fb8);
+}
+
+.regolith-start li {
+  margin-block: 0.5rem;
+}
+
+.regolith-start__version {
+  margin-top: 2rem;
+  font-size: 0.875rem;
+  color: var(--rgl-muted, #5a6573);
+}

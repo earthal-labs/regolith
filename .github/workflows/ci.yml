@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      # TODO(regolith-ui#7): action-setup's default store sits under node_modules, which breaks regolith-ui's
+      # declaration build during its git-install `prepare`. Remove once regolith-ui 0.1.2 is pinned.
+      - run: pnpm config set store-dir "$HOME/.pnpm-store"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install cfn-lint
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check

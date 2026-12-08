@@ -1,0 +1,25 @@
+import react from "@vitejs/plugin-react";
+import { resolve } from "node:path";
+import { defineConfig } from "vitest/config";
+
+// Two pages, both static files under the stack's viewer/ prefix:
+//   /            the map explorer (CatalogExplorerApp)
+//   /portal.html the dataset portal (CatalogPortalApp)
+// Both use hash URLs, so CloudFront needs no rewrite rules.
+export default defineConfig({
+  plugins: [react()],
+  base: "./",
+  build: {
+    // MapLibre alone is most of the bundle; splitting it further gains little for a map-first app.
+    chunkSizeWarningLimit: 2000,
+    rollupOptions: {
+      input: {
+        index: resolve(import.meta.dirname, "index.html"),
+        portal: resolve(import.meta.dirname, "portal.html"),
+      },
+    },
+  },
+  test: {
+    environment: "jsdom",
+  },
+});
