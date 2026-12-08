@@ -1,17 +1,5 @@
 import { readFileSync } from "node:fs";
-import {
-  Aws,
-  CfnCondition,
-  CfnOutput,
-  CfnParameter,
-  CfnResource,
-  CustomResource,
-  Duration,
-  Fn,
-  RemovalPolicy,
-  Stack,
-  type StackProps,
-} from "aws-cdk-lib";
+import { Aws, CfnCondition, CfnOutput, CfnParameter, CfnResource, CustomResource, Duration, Fn, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as iam from "aws-cdk-lib/aws-iam";
@@ -118,12 +106,8 @@ export class RegolithStack extends Stack {
       logGroup: emptierLogs,
       description: "Empties the Regolith catalog bucket when the stack is deleted with CatalogOnDelete=Delete.",
     });
-    emptierFn.addToRolePolicy(
-      new iam.PolicyStatement({ actions: ["s3:ListBucket", "s3:ListBucketVersions"], resources: [bucket.bucketArn] }),
-    );
-    emptierFn.addToRolePolicy(
-      new iam.PolicyStatement({ actions: ["s3:DeleteObject", "s3:DeleteObjectVersion"], resources: [bucket.arnForObjects("*")] }),
-    );
+    emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket", "s3:ListBucketVersions"], resources: [bucket.bucketArn] }));
+    emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:DeleteObject", "s3:DeleteObjectVersion"], resources: [bucket.arnForObjects("*")] }));
     emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
     new CustomResource(emptier, "Resource", {
       serviceToken: emptierFn.functionArn,
@@ -201,10 +185,7 @@ export class RegolithStack extends Stack {
         },
       },
     });
-    (distribution.node.defaultChild as cloudfront.CfnDistribution).addPropertyOverride(
-      "DistributionConfig.PriceClass",
-      priceClass.valueAsString,
-    );
+    (distribution.node.defaultChild as cloudfront.CfnDistribution).addPropertyOverride("DistributionConfig.PriceClass", priceClass.valueAsString);
 
     // ---- Viewer ---------------------------------------------------------------------------------------------
     const viewerConfig = {

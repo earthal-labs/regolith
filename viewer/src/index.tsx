@@ -6,6 +6,8 @@ import { Boot } from "./Boot";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Boot render={(config) => <CatalogExplorerApp catalogUrl={config.catalogUrl} title={config.title} subtitle={<a href="portal.html">Browse datasets</a>} />} />
+    <Boot
+      render={(config) => <CatalogExplorerApp catalogUrl={config.catalogUrl} title={config.title} subtitle={<a href="portal.html">Browse datasets</a>} />}
+    />
   </StrictMode>,
 );

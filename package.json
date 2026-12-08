@@ -8,15 +8,26 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "pnpm --filter viewer build",
-    "synth": "pnpm build && pnpm --filter infra synth",
-    "lint:template": "pnpm synth && cfn-lint infra/cdk.out/Regolith.template.json",
-    "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "check": "pnpm typecheck && pnpm test && pnpm lint:template && python3 -m unittest discover -s infra/test -p 'test_*.py'",
-    "stack:diff": "pnpm build && pnpm --filter infra exec cdk diff Regolith",
-    "stack:deploy": "pnpm build && pnpm --filter infra exec cdk deploy Regolith",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm -r test && python3 -m unittest discover -s infra/test -p \"test_*.py\"",
+    "build": "pnpm --filter viewer build && pnpm --filter infra synth",
+    "lint:template": "cfn-lint infra/cdk.out/Regolith.template.json",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm lint:template",
+    "stack:diff": "pnpm --filter viewer build && pnpm --filter infra exec cdk diff Regolith",
+    "stack:deploy": "pnpm --filter viewer build && pnpm --filter infra exec cdk deploy Regolith",
     "stack:destroy": "pnpm --filter infra exec cdk destroy Regolith",
-    "release:package": "pnpm build && node scripts/package-release.mjs"
-  }
+    "release:package": "pnpm --filter viewer build && node scripts/package-release.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript-eslint": "^8.75.0"
+  },
+  "type": "module"
 }

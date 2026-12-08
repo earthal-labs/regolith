@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { checkCatalog, loadConfig, pushCommand } from "./config";
 
 const BASE = "https://d111.cloudfront.net/";
-const json = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
+const json =
+  (body: unknown, status = 200) =>
+  async () =>
+    new Response(JSON.stringify(body), { status });
 const status = (code: number) => async () => new Response(null, { status: code });
 
 describe("loadConfig", () => {

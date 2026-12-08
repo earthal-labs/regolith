@@ -9,13 +9,13 @@ Time: about 15 minutes the first time, most of it waiting for CloudFront.
 
 ## 1. What you need
 
-| Tool | Check | Install |
-| --- | --- | --- |
-| Node.js 20 or newer | `node -v` | <https://nodejs.org> |
-| pnpm 10 | `pnpm -v` | `npm install -g pnpm@10` |
-| AWS CLI v2, signed in | `aws sts get-caller-identity` | <https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html> |
-| Git | `git --version` | <https://git-scm.com> |
-| Portolan CLI (to add data) | `portolan --version` | `uv tool install portolan-cli` or `pip install portolan-cli` |
+| Tool                       | Check                         | Install                                                                         |
+| -------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
+| Node.js 20 or newer        | `node -v`                     | <https://nodejs.org>                                                            |
+| pnpm 10                    | `pnpm -v`                     | `npm install -g pnpm@10`                                                        |
+| AWS CLI v2, signed in      | `aws sts get-caller-identity` | <https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html> |
+| Git                        | `git --version`               | <https://git-scm.com>                                                           |
+| Portolan CLI (to add data) | `portolan --version`          | `uv tool install portolan-cli` or `pip install portolan-cli`                    |
 
 The viewer installs regolith-ui (public) from GitHub at a pinned release tag until it is on npm, so `pnpm
 install` needs Git and network access to github.com, and no sign-in.
@@ -69,22 +69,22 @@ Parameters (all optional) go on the end:
 pnpm stack:deploy --parameters SiteTitle="Olympia test" --parameters CatalogOnDelete=Delete
 ```
 
-| Parameter | Default | Meaning |
-| --- | --- | --- |
-| `SiteTitle` | blank | Header title. Blank uses the catalog's title. |
-| `CatalogOnDelete` | `Retain` | `Retain` keeps the catalog bucket when the stack is deleted. `Delete` empties and removes it. For a throwaway test stack, `Delete` saves a manual clean-up. |
-| `PriceClass` | `PriceClass_100` | CloudFront edge locations. 100 covers North America and Europe and is the cheapest. |
+| Parameter         | Default          | Meaning                                                                                                                                                     |
+| ----------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SiteTitle`       | blank            | Header title. Blank uses the catalog's title.                                                                                                               |
+| `CatalogOnDelete` | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted. `Delete` empties and removes it. For a throwaway test stack, `Delete` saves a manual clean-up. |
+| `PriceClass`      | `PriceClass_100` | CloudFront edge locations. 100 covers North America and Europe and is the cheapest.                                                                         |
 
 When it finishes it prints the outputs:
 
-| Output | What it is |
-| --- | --- |
-| `ViewerUrl` | The map. Open it: a new stack shows "Your stack is running. It doesn't have a catalog yet." |
-| `PortalUrl` | The dataset portal (gallery and item pages). |
-| `CatalogUrl` | The root `catalog.json`, for QGIS, STAC Browser or code. |
-| `CatalogBucketName` | The private bucket. |
-| `PublishCommand` | The exact `portolan push` command for this stack. |
-| `DistributionId` | For cache invalidations. |
+| Output              | What it is                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `ViewerUrl`         | The map. Open it: a new stack shows "Your stack is running. It doesn't have a catalog yet." |
+| `PortalUrl`         | The dataset portal (gallery and item pages).                                                |
+| `CatalogUrl`        | The root `catalog.json`, for QGIS, STAC Browser or code.                                    |
+| `CatalogBucketName` | The private bucket.                                                                         |
+| `PublishCommand`    | The exact `portolan push` command for this stack.                                           |
+| `DistributionId`    | For cache invalidations.                                                                    |
 
 You can see them again later with:
 

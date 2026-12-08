@@ -1,49 +1,70 @@
 # Regolith
 
-A Portolan catalog and map viewer in your own AWS account, from one CloudFormation stack. No servers to manage:
-S3 holds the catalog, CloudFront serves it, and the viewer is static files built from
-[regolith-ui](https://github.com/earthal-labs/regolith-ui).
+A Portolan catalog and map viewer in your own AWS account, from one CloudFormation stack: S3 holds the catalog, CloudFront serves it, and the viewer is
+static files built from [regolith-ui](https://github.com/earthal-labs/regolith-ui). No servers to manage.
 
-> **Status: milestone 1, not yet deployed anywhere.** The stack synthesizes and passes `cfn-lint` and unit
-> tests; it has not run in AWS. The "Launch stack" button isn't published yet.
+## Status
 
-## What the stack creates
-
-- **Catalog bucket** (S3, private, encrypted, HTTPS only). The Portolan catalog lives under `catalog/`, the viewer
-  under `viewer/`. Nobody reads the bucket directly.
-- **CloudFront distribution** with Origin Access Control. `/` serves the viewer, `/catalog/*` serves the catalog
-  with CORS and range requests (PMTiles, COG, GeoParquet), so QGIS and other sites can read it too.
-- **Viewer**: the map (`/`, `CatalogExplorerApp`) and a dataset portal (`/portal.html`, `CatalogPortalApp`). A
-  new stack shows how to publish data until the first push.
-
-Data is added with [Portolan CLI](https://github.com/portolan-sdi/portolan-cli): `portolan push s3://<bucket>/catalog`.
-An upload pipeline comes in milestone 2.
-
-**Deleting the stack** removes everything it made, except the catalog bucket, which is kept by default
-(`CatalogOnDelete=Retain`). Choose `Delete` to have it emptied and removed too.
+Milestone 1 of 4 ([plan](https://claude.ai/artifact/AdM8P9CCKfH9CDA9Su8m6Z)). The stack passes `cdk synth`, `cfn-lint` and unit tests, but it has
+**not yet run in AWS**, and the one-click "Launch stack" link isn't published. Data is added with Portolan CLI. An upload pipeline (milestone 2), private
+catalogs (milestone 3) and customer-ready releases (milestone 4) come next.
 
 ## Deploy
 
-[docs/deploy.md](docs/deploy.md) has the step-by-step for deploying from your computer with `cdk deploy`, and
-for packaging a one-click release.
-
-## Develop
+From your computer with the AWS CDK, for testing:
 
 ```bash
 pnpm install
-pnpm --filter viewer dev     # viewer at http://localhost:5173; VITE_CATALOG_URL=<catalog.json> to point it at a catalog
-pnpm check                   # typecheck, unit tests, cdk synth, cfn-lint, emptier tests
+pnpm --filter infra exec cdk bootstrap   # once per account and region
+pnpm stack:deploy
 ```
 
-`pnpm check` needs Python 3 and `cfn-lint` (`pip install cfn-lint`).
+Then publish a catalog with the `PublishCommand` the stack prints (`portolan push s3://<bucket>/catalog`). The full walkthrough, parameters, outputs, a test
+checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 
-| Folder | What |
-| --- | --- |
-| `viewer/` | Vite + React app on `@earthal-labs/regolith-ui` |
-| `infra/` | AWS CDK app (`lib/regolith-stack.ts`) that synthesizes a plain CloudFormation template |
-| `scripts/package-release.mjs` | Builds a quick-create release (template plus assets for the public release bucket) |
-| `docs/` | Deploy steps |
+| Parameter         | Default          | Meaning                                                                              |
+| ----------------- | ---------------- | ------------------------------------------------------------------------------------ |
+| `SiteTitle`       | blank            | Header title; blank uses the catalog's title                                         |
+| `CatalogOnDelete` | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted; `Delete` empties it too |
+| `PriceClass`      | `PriceClass_100` | CloudFront edge locations (100 = North America and Europe, the cheapest)             |
+
+## What's in it
+
+- **Catalog bucket**: S3, private, encrypted, HTTPS only. The catalog lives under `catalog/`, the viewer under `viewer/`. Nobody reads the bucket directly.
+- **CloudFront** with Origin Access Control. `/` serves the viewer. `/catalog/*` serves the catalog with CORS and range requests, so PMTiles, COG and
+  GeoParquet work in the browser, and QGIS or any STAC client can read it too.
+- **Viewer**: the map at `/` (`CatalogExplorerApp`) and a dataset portal at `/portal.html` (`CatalogPortalApp`). A new stack shows how to publish data
+  until the first push.
+- **Clean deletes**: deleting the stack removes everything it made, log groups included, except the catalog bucket (unless `CatalogOnDelete=Delete`).
+
+| Folder                        | What                                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| `infra/`                      | AWS CDK app (`lib/regolith-stack.ts`) that synthesizes a plain CloudFormation template |
+| `viewer/`                     | Vite + React app on `@earthal-labs/regolith-ui`                                        |
+| `scripts/package-release.mjs` | Packages a one-click release (template and assets for the public release bucket)       |
+| `docs/deploy.md`              | Manual deploy and test steps                                                           |
+
+## Develop
+
+Needs Node 22, pnpm 10, Python 3 and `cfn-lint` (`pip install cfn-lint`).
+
+| Command                    | What it does                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `pnpm install`             | Installs everything, including regolith-ui from its release tag                                     |
+| `pnpm check`               | Typecheck, lint, format check, tests, build (viewer and `cdk synth`), then `cfn-lint`. CI runs this |
+| `pnpm --filter viewer dev` | Viewer at <http://localhost:5173>. `VITE_CATALOG_URL=<catalog.json>` points it at a catalog         |
+| `pnpm format`              | Prettier                                                                                            |
+| `pnpm stack:diff`          | What a deploy would change in your AWS account                                                      |
+| `pnpm stack:deploy`        | Deploys to the AWS account in your environment                                                      |
+| `pnpm stack:destroy`       | Deletes the stack                                                                                   |
+
+## Releasing
+
+1. Update [CHANGELOG.md](CHANGELOG.md) and merge to `main`. The maintainer tags the merge commit `vX.Y.Z`.
+2. `pnpm release:package vX.Y.Z --regions us-east-1` writes `release/vX.Y.Z/`: the template (assets referenced from `earthal-regolith-releases-<region>`,
+   no CDK bootstrap needed) and a `PUBLISH.md` with the upload commands and the quick-create link.
+3. Upload with credentials for the release account. This step isn't set up yet: it waits on the AWS account decision.
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

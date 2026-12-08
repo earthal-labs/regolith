@@ -49,14 +49,20 @@ export function GettingStarted({ config, state }: { config: ViewerConfig; state:
             </li>
             <li>Publish it to this stack, with AWS credentials for the account the stack runs in:</li>
           </ol>
-          {command ? <CopyField label="Publish command" value={command} /> : <p>Run <code>portolan push s3://&lt;catalog bucket&gt;/catalog</code>. The bucket name is in the stack's outputs.</p>}
+          {command ? (
+            <CopyField label="Publish command" value={command} />
+          ) : (
+            <p>
+              Run <code>portolan push s3://&lt;catalog bucket&gt;/catalog</code>. The bucket name is in the stack's outputs.
+            </p>
+          )}
           <p>Reload this page when the push finishes. New files can take up to five minutes to appear.</p>
         </>
       ) : (
         <Notice kind="error" title="The catalog couldn't be reached">
           <p>
-            The viewer couldn't load <code>{config.catalogUrl}</code>. Check your connection and reload. If it keeps happening, check the stack's
-            CloudFront distribution in the AWS console.
+            The viewer couldn't load <code>{config.catalogUrl}</code>. Check your connection and reload. If it keeps happening, check the stack's CloudFront
+            distribution in the AWS console.
           </p>
         </Notice>
       )}

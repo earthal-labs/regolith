@@ -1,17 +1,21 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App, CliCredentialsStackSynthesizer } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RegolithStack } from "../lib/regolith-stack.ts";
 
-// A stand-in for viewer/dist, so the tests don't need a viewer build.
-const viewerDir = mkdtempSync(join(tmpdir(), "regolith-viewer-"));
+// A stand-in for viewer/dist, so the tests don't need a viewer build, and one place for synth output.
+const scratch = mkdtempSync(join(tmpdir(), "regolith-test-"));
+const viewerDir = join(scratch, "viewer");
+mkdirSync(viewerDir);
 writeFileSync(join(viewerDir, "index.html"), "<!doctype html><title>test</title>");
+let synths = 0;
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 function synth(release?: string) {
-  const app = new App();
+  const app = new App({ outdir: join(scratch, `cdk.out.${synths++}`) });
   const stack = new RegolithStack(app, "Regolith", {
     viewerDir,
     version: release ?? "dev",
@@ -24,7 +28,12 @@ type Resource = { Type: string; Condition?: string; DeletionPolicy?: unknown; Up
 
 describe("RegolithStack", () => {
   let template: Template;
-  let json: { Transform?: unknown; Parameters: Record<string, { Default?: string; AllowedValues?: string[] }>; Resources: Record<string, Resource>; Outputs: Record<string, unknown> };
+  let json: {
+    Transform?: unknown;
+    Parameters: Record<string, { Default?: string; AllowedValues?: string[] }>;
+    Resources: Record<string, Resource>;
+    Outputs: Record<string, unknown>;
+  };
   beforeAll(() => {
     template = synth();
     json = template.toJSON() as typeof json;
@@ -53,7 +62,9 @@ describe("RegolithStack", () => {
     });
     // Only CloudFront may read it.
     template.hasResourceProperties("AWS::S3::BucketPolicy", {
-      PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({ Effect: "Allow", Action: "s3:GetObject", Principal: { Service: "cloudfront.amazonaws.com" } })]) },
+      PolicyDocument: {
+        Statement: Match.arrayWith([Match.objectLike({ Effect: "Allow", Action: "s3:GetObject", Principal: { Service: "cloudfront.amazonaws.com" } })]),
+      },
     });
     expect(JSON.stringify(json)).not.toContain("WebsiteConfiguration");
   });
