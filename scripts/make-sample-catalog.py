@@ -68,6 +68,15 @@ def main():
     collection = json.loads(path.read_text())
     collection["title"] = "Daily temperature (synthetic)"
     collection["description"] = "Made-up daily mean temperature in °C over Washington State, one grid per day. For testing only."
+    # TODO(regolith-ui#18): regolith-ui decides drawability from collection assets only, so give the collection a
+    # visual overview (the latest day). Remove once item-only time series can be turned on.
+    collection["assets"]["overview"] = {
+        "href": f"./{DAYS[-1]}/temperature.tif",
+        "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+        "roles": ["visual", "overview"],
+        "title": f"Latest day ({DAYS[-1]})",
+        "description": "The most recent grid, for viewers that draw a collection from its own assets.",
+    }
     collection["providers"] = [{"name": "Earthal Labs", "roles": ["producer", "processor", "host"], "url": "https://www.earthallabs.com"}]
     path.write_text(json.dumps(collection, indent=2) + "\n")
     for day in DAYS:
