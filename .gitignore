@@ -1,0 +1,9 @@
+node_modules/
+dist/
+cdk.out/
+release/
+.artifacts/
+*.log
+.DS_Store
+__pycache__/
+.env
