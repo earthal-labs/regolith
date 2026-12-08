@@ -36,8 +36,8 @@ importers:
   viewer:
     dependencies:
       '@earthal-labs/regolith-ui':
-        specifier: git+https://github.com/earthal-labs/regolith-ui.git#8c2817e
-        version: git+https://git@github.com:earthal-labs/regolith-ui.git#8c2817e40173a68e8e192d03b3eda293445e6856(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: git+https://github.com/earthal-labs/regolith-ui.git#v0.1.1
+        version: git+https://git@github.com:earthal-labs/regolith-ui.git#fac421170c8a90eedc1f2423147c9a8661b63ddb(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       maplibre-gl:
         specifier: ^6.21.0
         version: 6.21.0(@types/react@19.3.3)(react@19.3.1)
@@ -100,8 +100,8 @@ packages:
     resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
     engines: {node: '>=6.9.0'}
 
-  '@earthal-labs/regolith-ui@git+https://git@github.com:earthal-labs/regolith-ui.git#8c2817e40173a68e8e192d03b3eda293445e6856':
-    resolution: {commit: 8c2817e40173a68e8e192d03b3eda293445e6856, repo: git@github.com:earthal-labs/regolith-ui.git, type: git}
+  '@earthal-labs/regolith-ui@git+https://git@github.com:earthal-labs/regolith-ui.git#fac421170c8a90eedc1f2423147c9a8661b63ddb':
+    resolution: {commit: fac421170c8a90eedc1f2423147c9a8661b63ddb, repo: git@github.com:earthal-labs/regolith-ui.git, type: git}
     version: 0.1.1
     engines: {node: '>=20'}
     peerDependencies:
@@ -1116,7 +1116,7 @@ snapshots:
 
   '@babel/runtime@7.29.17': {}
 
-  '@earthal-labs/regolith-ui@git+https://git@github.com:earthal-labs/regolith-ui.git#8c2817e40173a68e8e192d03b3eda293445e6856(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@earthal-labs/regolith-ui@git+https://git@github.com:earthal-labs/regolith-ui.git#fac421170c8a90eedc1f2423147c9a8661b63ddb(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@geomatico/maplibre-cog-protocol': 0.10.0(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))
       hyparquet: 1.34.3
