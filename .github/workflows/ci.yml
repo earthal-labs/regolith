@@ -14,6 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+      # TODO(regolith-ui#7): action-setup's default store sits under node_modules, which breaks regolith-ui's
+      # declaration build during its git-install `prepare`. Remove once regolith-ui 0.1.2 is pinned.
+      - run: pnpm config set store-dir "$HOME/.pnpm-store"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
