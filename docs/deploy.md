@@ -14,16 +14,11 @@ Time: about 15 minutes the first time, most of it waiting for CloudFront.
 | Node.js 20 or newer | `node -v` | <https://nodejs.org> |
 | pnpm 10 | `pnpm -v` | `npm install -g pnpm@10` |
 | AWS CLI v2, signed in | `aws sts get-caller-identity` | <https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html> |
-| Git access to `earthal-labs/regolith-ui` | `git ls-remote https://github.com/earthal-labs/regolith-ui.git` | see below |
+| Git | `git --version` | <https://git-scm.com> |
 | Portolan CLI (to add data) | `portolan --version` | `uv tool install portolan-cli` or `pip install portolan-cli` |
 
-**Access to regolith-ui.** Until regolith-ui is published to npm, the viewer installs it from GitHub at a
-pinned tag, over HTTPS. If your machine's HTTPS GitHub sign-in is a different account (or none), send
-earthal-labs URLs over SSH instead, just for that organisation:
-
-```bash
-git config --global url."git@github.com:earthal-labs/".insteadOf "https://github.com/earthal-labs/"
-```
+The viewer installs regolith-ui (public) from GitHub at a pinned release tag until it is on npm, so `pnpm
+install` needs Git and network access to github.com, and no sign-in.
 
 The AWS identity needs rights to create S3, CloudFront, Lambda, IAM roles and CloudWatch log groups. An
 administrator profile is simplest for testing. If you use a named profile, add `--profile <name>` to the `cdk`
