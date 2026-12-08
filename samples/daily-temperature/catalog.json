@@ -1,0 +1,36 @@
+{
+  "type": "Catalog",
+  "id": "regolith-sample",
+  "stac_version": "1.1.0",
+  "description": "Synthetic daily temperature grids over Washington State, for testing time maps. Not real data.",
+  "links": [
+    {
+      "rel": "root",
+      "href": "./catalog.json",
+      "type": "application/json",
+      "title": "Regolith sample: daily temperature"
+    },
+    {
+      "rel": "child",
+      "href": "./daily-temperature/collection.json",
+      "type": "application/json",
+      "title": "Daily Temperature"
+    },
+    {
+      "rel": "agents",
+      "href": "./AGENTS.md",
+      "type": "text/markdown",
+      "title": "Agent/LLM usage guide"
+    },
+    {
+      "rel": "describedby",
+      "href": "./README.md",
+      "type": "text/markdown",
+      "title": "Human-readable documentation"
+    }
+  ],
+  "title": "Regolith sample: daily temperature",
+  "stac_extensions": [
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"
+  ]
+}

@@ -1,0 +1,123 @@
+{
+  "type": "Feature",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/raster/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json"
+  ],
+  "id": "2026-12-02",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -124.8,
+          45.49999999999999
+        ],
+        [
+          -124.8,
+          49.0
+        ],
+        [
+          -116.89999999999998,
+          49.0
+        ],
+        [
+          -116.89999999999998,
+          45.49999999999999
+        ],
+        [
+          -124.8,
+          45.49999999999999
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -124.8,
+    45.49999999999999,
+    -116.89999999999998,
+    49.0
+  ],
+  "properties": {
+    "raster:spatial_resolution": 14048.98309242802,
+    "title": "2026 12 02",
+    "proj:code": "EPSG:3857",
+    "proj:bbox": [
+      -13892672.451000541,
+      5700582.732404123,
+      -13013248.47373368,
+      6274861.394006576
+    ],
+    "proj:shape": [
+      40,
+      64
+    ],
+    "proj:transform": [
+      -13892672.451000541,
+      13740.999644794705,
+      0.0,
+      6274861.394006576,
+      0.0,
+      -14356.966540061334
+    ],
+    "datetime": "2026-12-02T00:00:00Z"
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../../catalog.json",
+      "type": "application/json"
+    },
+    {
+      "rel": "parent",
+      "href": "../collection.json",
+      "type": "application/json"
+    },
+    {
+      "rel": "collection",
+      "href": "../collection.json",
+      "type": "application/json"
+    }
+  ],
+  "assets": {
+    "data": {
+      "href": "./temperature.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "file:size": 11037,
+      "file:checksum": "1220a8038b5ea1eb8661626617fa8f6ee8ee701c0fef5283eb90c93cd80d4ce4457f",
+      "render:colormap_name": "viridis",
+      "bands": [
+        {
+          "name": "band_1",
+          "data_type": "float32",
+          "nodata": -9999.0,
+          "statistics": {
+            "minimum": 2.504180431366,
+            "maximum": 20.333730697632,
+            "mean": 11.626779703423,
+            "stddev": 4.0695037864431
+          }
+        }
+      ],
+      "roles": [
+        "data"
+      ],
+      "title": "Temperature, 2026-12-02",
+      "description": "Daily mean temperature in \u00b0C (synthetic), Cloud Optimized GeoTIFF in EPSG:3857."
+    },
+    "thumbnail": {
+      "href": "./temperature.thumb.jpg",
+      "type": "image/jpeg",
+      "file:size": 372,
+      "file:checksum": "1220298f55b75d1541eff23425ba08089c49b0664f4fd5b0e5cd85cf8406e1a37569",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Preview, 2026-12-02",
+      "description": "Small preview image of the grid."
+    }
+  },
+  "collection": "daily-temperature"
+}

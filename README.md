@@ -40,13 +40,14 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
   JSON. See [docs/publishing.md](docs/publishing.md).
 - **Clean deletes**: deleting the stack removes everything it made, log groups included, except the catalog bucket (unless `CatalogOnDelete=Delete`).
 
-| Folder                        | What                                                                                   |
-| ----------------------------- | -------------------------------------------------------------------------------------- |
-| `infra/`                      | AWS CDK app (`lib/regolith-stack.ts`) that synthesizes a plain CloudFormation template |
-| `viewer/`                     | Vite + React app on `@earthal-labs/regolith-ui`                                        |
-| `scripts/package-release.mjs` | Packages a one-click release (template and assets for the public release bucket)       |
-| `docs/publishing.md`          | Writer role and cache lifetimes                                                        |
-| `docs/deploy.md`              | Manual deploy and test steps                                                           |
+| Folder                        | What                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| `infra/`                      | AWS CDK app (`lib/regolith-stack.ts`) that synthesizes a plain CloudFormation template            |
+| `viewer/`                     | Vite + React app on `@earthal-labs/regolith-ui`                                                   |
+| `scripts/package-release.mjs` | Packages a one-click release (template and assets for the public release bucket)                  |
+| `samples/daily-temperature/`  | A small dated Portolan catalog for tests and trying the time map ([docs](docs/sample-catalog.md)) |
+| `docs/publishing.md`          | Writer role and cache lifetimes                                                                   |
+| `docs/deploy.md`              | Manual deploy and test steps                                                                      |
 
 ## Develop
 

@@ -1,0 +1,116 @@
+{
+  "type": "Collection",
+  "id": "daily-temperature",
+  "stac_version": "1.1.0",
+  "description": "Made-up daily mean temperature in \u00b0C over Washington State, one grid per day. For testing only.",
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json",
+      "type": "application/json"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json",
+      "type": "application/json"
+    },
+    {
+      "rel": "item",
+      "href": "./2026-12-01/2026-12-01.json",
+      "type": "application/geo+json",
+      "title": "2026 12 01"
+    },
+    {
+      "rel": "item",
+      "href": "./2026-12-02/2026-12-02.json",
+      "type": "application/geo+json",
+      "title": "2026 12 02"
+    },
+    {
+      "rel": "item",
+      "href": "./2026-12-03/2026-12-03.json",
+      "type": "application/geo+json",
+      "title": "2026 12 03"
+    },
+    {
+      "rel": "agents",
+      "href": "./AGENTS.md",
+      "type": "text/markdown",
+      "title": "Agent/LLM usage guide"
+    },
+    {
+      "rel": "describedby",
+      "href": "./README.md",
+      "type": "text/markdown",
+      "title": "Human-readable documentation"
+    }
+  ],
+  "stac_extensions": [
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/raster/v2.0.0/schema.json",
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json"
+  ],
+  "title": "Daily temperature (synthetic)",
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          -124.8,
+          45.49999999999999,
+          -116.89999999999998,
+          49.0
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2026-12-01T00:00:00Z",
+          "2026-12-03T00:00:00Z"
+        ]
+      ]
+    }
+  },
+  "license": "CC0-1.0",
+  "summaries": {
+    "raster:spatial_resolution": [
+      14048.98309242802
+    ],
+    "proj:code": [
+      "EPSG:3857"
+    ]
+  },
+  "assets": {
+    "geoparquet-items": {
+      "href": "./items.parquet",
+      "type": "application/vnd.apache.parquet",
+      "title": "STAC items as GeoParquet",
+      "file:size": 21499,
+      "file:checksum": "1220af0c926e1315b5f1638e4b29df5723272ea5bdc6752e5890e25f2dc7055e74c4",
+      "roles": [
+        "collection-mirror"
+      ]
+    },
+    "thumbnail": {
+      "href": "./2026-12-01/temperature.thumb.jpg",
+      "type": "image/jpeg",
+      "file:size": 377,
+      "file:checksum": "12209a99e1e809cbe18ef5f8f84b4556b238de64683c607ac87de0e2fa8ba78e1ece",
+      "roles": [
+        "thumbnail"
+      ]
+    }
+  },
+  "providers": [
+    {
+      "name": "Earthal Labs",
+      "roles": [
+        "producer",
+        "processor",
+        "host"
+      ],
+      "url": "https://www.earthallabs.com"
+    }
+  ]
+}

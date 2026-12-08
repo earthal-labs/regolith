@@ -104,6 +104,8 @@ portolan add roads/roads.parquet       # GeoParquet; see Portolan's docs for oth
 portolan push s3://<CatalogBucketName>/catalog
 ```
 
+To try the stack without data of your own, push the sample catalog instead: see [sample-catalog.md](sample-catalog.md).
+
 Use the `PublishCommand` output for the last line. Portolan uses your AWS credentials (`--profile` if needed).
 Then reload `ViewerUrl`.
 
