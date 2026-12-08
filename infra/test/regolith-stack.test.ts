@@ -104,11 +104,8 @@ describe("RegolithStack", () => {
         Origins: Match.arrayWith([Match.objectLike({ OriginPath: "/viewer", OriginAccessControlId: Match.anyValue() })]),
         DefaultCacheBehavior: Match.objectLike({ ViewerProtocolPolicy: "redirect-to-https" }),
         CacheBehaviors: [
-          Match.objectLike({
-            PathPattern: "/catalog/*",
-            ViewerProtocolPolicy: "redirect-to-https",
-            AllowedMethods: ["GET", "HEAD", "OPTIONS"],
-          }),
+          Match.objectLike({ PathPattern: "/catalog/*.json", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
+          Match.objectLike({ PathPattern: "/catalog/*", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
         ],
       }),
     });
@@ -131,7 +128,7 @@ describe("RegolithStack", () => {
       ...ofType("AWS::CloudFront::ResponseHeadersPolicy").map(([, r]) => (r.Properties!.ResponseHeadersPolicyConfig as { Name: unknown }).Name),
       ...ofType("AWS::CloudFront::OriginAccessControl").map(([, r]) => (r.Properties!.OriginAccessControlConfig as { Name: unknown }).Name),
     ];
-    expect(names).toHaveLength(3);
+    expect(names).toHaveLength(4);
     for (const name of names) {
       expect(JSON.stringify(name)).toContain('"AWS::StackName"');
       expect(JSON.stringify(name)).toContain('"AWS::Region"');
@@ -147,13 +144,53 @@ describe("RegolithStack", () => {
     });
   });
 
+  it("caches catalog JSON briefly and data files for a day, both honouring Cache-Control", () => {
+    const policies = Object.fromEntries(
+      ofType("AWS::CloudFront::CachePolicy").map(([id, r]) => [id.replace(/[0-9A-F]{8}$/, ""), r.Properties!.CachePolicyConfig as Record<string, number>]),
+    );
+    expect(policies.CatalogJsonCachePolicy).toMatchObject({ DefaultTTL: 60, MinTTL: 0, MaxTTL: 3600 });
+    expect(policies.CatalogCachePolicy).toMatchObject({ DefaultTTL: 86400, MinTTL: 0 });
+    const behaviors = (
+      Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig as {
+        CacheBehaviors: { PathPattern: string; CachePolicyId: { Ref: string } }[];
+      }
+    ).CacheBehaviors;
+    expect(behaviors[0]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
+    expect(behaviors[1]!.CachePolicyId.Ref).toMatch(/^CatalogCachePolicy/);
+  });
+
+  it("creates the writer role only when WriterPrincipal is set, scoped to catalog/ and this distribution", () => {
+    template.hasCondition("HasWriter", { "Fn::Not": [{ "Fn::Equals": [{ Ref: "WriterPrincipal" }, ""] }] });
+    const writer = Object.entries(json.Resources).filter(([id]) => id.startsWith("Writer"));
+    expect(writer.map(([, r]) => r.Type).sort()).toEqual(["AWS::IAM::Policy", "AWS::IAM::Role"]);
+    for (const [, r] of writer) expect(r.Condition).toBe("HasWriter");
+    const [, role] = writer.find(([, r]) => r.Type === "AWS::IAM::Role")!;
+    expect(JSON.stringify(role.Properties!.AssumeRolePolicyDocument)).toContain('{"AWS":{"Ref":"WriterPrincipal"}}');
+    const [, policy] = writer.find(([, r]) => r.Type === "AWS::IAM::Policy")!;
+    const statements = (policy.Properties!.PolicyDocument as { Statement: { Action: string | string[]; Resource: unknown }[] }).Statement;
+    const text = JSON.stringify(statements);
+    expect(text).toContain('"/catalog/*"');
+    expect(text).not.toContain('"/*"');
+    expect(text).not.toMatch(/"s3:\*"|"cloudfront:\*"/);
+    expect(text).toContain("cloudfront:CreateInvalidation");
+    expect(text).toContain('"s3:prefix":["catalog","catalog/*"]');
+  });
+
   it("outputs what a person needs after launch", () => {
-    expect(Object.keys(json.Outputs).sort()).toEqual(["CatalogBucketName", "CatalogUrl", "DistributionId", "PortalUrl", "PublishCommand", "ViewerUrl"]);
+    expect(Object.keys(json.Outputs).sort()).toEqual([
+      "CatalogBucketName",
+      "CatalogUrl",
+      "DistributionId",
+      "PortalUrl",
+      "PublishCommand",
+      "ViewerUrl",
+      "WriterRoleArn",
+    ]);
   });
 
   it("synthesizes a quick-create template for a release: no bootstrap, assets from the release bucket", () => {
     const release = synth("v9.9.9").toJSON() as { Parameters: Record<string, unknown>; Rules?: unknown };
-    expect(Object.keys(release.Parameters).sort()).toEqual(["CatalogOnDelete", "PriceClass", "SiteTitle"]);
+    expect(Object.keys(release.Parameters).sort()).toEqual(["CatalogOnDelete", "PriceClass", "SiteTitle", "WriterPrincipal"]);
     expect(release.Rules).toBeUndefined();
     const text = JSON.stringify(release);
     expect(text).toContain("releases-${AWS::Region}");

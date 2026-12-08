@@ -11,4 +11,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   regolith-ui viewer (map and portal) with a getting-started screen for empty stacks.
 - `CatalogOnDelete` parameter: the catalog bucket is kept on stack delete by default, or emptied and removed with `Delete`.
 - One-click release packaging (`pnpm release:package`) for a quick-create template that needs no CDK bootstrap.
+- `WriterPrincipal` parameter: an optional writer role scoped to `catalog/` and cache invalidation, for pipelines outside the stack ([#2]).
+- Separate cache lifetimes: catalog JSON 60 seconds, data files 1 day, both honouring `Cache-Control` ([#4]).
 - Shared conventions with regolith-ui: Prettier, ESLint, `.editorconfig`, and one `pnpm check` entry point that CI runs.
+
+[#2]: https://github.com/earthal-labs/regolith/issues/2
+[#4]: https://github.com/earthal-labs/regolith/issues/4

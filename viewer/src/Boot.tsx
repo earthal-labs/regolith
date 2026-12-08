@@ -56,7 +56,7 @@ export function GettingStarted({ config, state }: { config: ViewerConfig; state:
               Run <code>portolan push s3://&lt;catalog bucket&gt;/catalog</code>. The bucket name is in the stack's outputs.
             </p>
           )}
-          <p>Reload this page when the push finishes. New files can take up to five minutes to appear.</p>
+          <p>Reload this page when the push finishes. The catalog can take up to a minute to appear.</p>
         </>
       ) : (
         <Notice kind="error" title="The catalog couldn't be reached">

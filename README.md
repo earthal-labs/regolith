@@ -27,6 +27,7 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 | `SiteTitle`       | blank            | Header title; blank uses the catalog's title                                         |
 | `CatalogOnDelete` | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted; `Delete` empties it too |
 | `PriceClass`      | `PriceClass_100` | CloudFront edge locations (100 = North America and Europe, the cheapest)             |
+| `WriterPrincipal` | blank            | Account ID or role ARN that may publish to `catalog/` and invalidate the cache       |
 
 ## What's in it
 
@@ -35,6 +36,8 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
   GeoParquet work in the browser, and QGIS or any STAC client can read it too.
 - **Viewer**: the map at `/` (`CatalogExplorerApp`) and a dataset portal at `/portal.html` (`CatalogPortalApp`). A new stack shows how to publish data
   until the first push.
+- **Publishing from outside**: an optional writer role for pipelines and short cache lifetimes for catalog
+  JSON. See [docs/publishing.md](docs/publishing.md).
 - **Clean deletes**: deleting the stack removes everything it made, log groups included, except the catalog bucket (unless `CatalogOnDelete=Delete`).
 
 | Folder                        | What                                                                                   |
@@ -42,6 +45,7 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 | `infra/`                      | AWS CDK app (`lib/regolith-stack.ts`) that synthesizes a plain CloudFormation template |
 | `viewer/`                     | Vite + React app on `@earthal-labs/regolith-ui`                                        |
 | `scripts/package-release.mjs` | Packages a one-click release (template and assets for the public release bucket)       |
+| `docs/publishing.md`          | Writer role and cache lifetimes                                                        |
 | `docs/deploy.md`              | Manual deploy and test steps                                                           |
 
 ## Develop
