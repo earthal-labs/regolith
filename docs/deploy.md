@@ -9,13 +9,13 @@ Time: about 15 minutes the first time, most of it waiting for CloudFront.
 
 ## 1. What you need
 
-| Tool | Check | Install |
-| --- | --- | --- |
-| Node.js 20 or newer | `node -v` | <https://nodejs.org> |
-| pnpm 10 | `pnpm -v` | `npm install -g pnpm@10` |
-| AWS CLI v2, signed in | `aws sts get-caller-identity` | <https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html> |
-| Git | `git --version` | <https://git-scm.com> |
-| Portolan CLI (to add data) | `portolan --version` | `uv tool install portolan-cli` or `pip install portolan-cli` |
+| Tool                       | Check                         | Install                                                                         |
+| -------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
+| Node.js 20 or newer        | `node -v`                     | <https://nodejs.org>                                                            |
+| pnpm 10                    | `pnpm -v`                     | `npm install -g pnpm@10`                                                        |
+| AWS CLI v2, signed in      | `aws sts get-caller-identity` | <https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html> |
+| Git                        | `git --version`               | <https://git-scm.com>                                                           |
+| Portolan CLI (to add data) | `portolan --version`          | `uv tool install portolan-cli` or `pip install portolan-cli`                    |
 
 The viewer installs regolith-ui (public) from GitHub at a pinned release tag until it is on npm, so `pnpm
 install` needs Git and network access to github.com, and no sign-in.
@@ -69,22 +69,24 @@ Parameters (all optional) go on the end:
 pnpm stack:deploy --parameters SiteTitle="Olympia test" --parameters CatalogOnDelete=Delete
 ```
 
-| Parameter | Default | Meaning |
-| --- | --- | --- |
-| `SiteTitle` | blank | Header title. Blank uses the catalog's title. |
-| `CatalogOnDelete` | `Retain` | `Retain` keeps the catalog bucket when the stack is deleted. `Delete` empties and removes it. For a throwaway test stack, `Delete` saves a manual clean-up. |
-| `PriceClass` | `PriceClass_100` | CloudFront edge locations. 100 covers North America and Europe and is the cheapest. |
+| Parameter         | Default          | Meaning                                                                                                                                                     |
+| ----------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SiteTitle`       | blank            | Header title. Blank uses the catalog's title.                                                                                                               |
+| `CatalogOnDelete` | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted. `Delete` empties and removes it. For a throwaway test stack, `Delete` saves a manual clean-up. |
+| `PriceClass`      | `PriceClass_100` | CloudFront edge locations. 100 covers North America and Europe and is the cheapest.                                                                         |
+| `WriterPrincipal` | blank            | An account ID or role ARN allowed to publish to `catalog/` and invalidate the cache, e.g. a scheduled pipeline. See [publishing.md](publishing.md).         |
 
 When it finishes it prints the outputs:
 
-| Output | What it is |
-| --- | --- |
-| `ViewerUrl` | The map. Open it: a new stack shows "Your stack is running. It doesn't have a catalog yet." |
-| `PortalUrl` | The dataset portal (gallery and item pages). |
-| `CatalogUrl` | The root `catalog.json`, for QGIS, STAC Browser or code. |
-| `CatalogBucketName` | The private bucket. |
-| `PublishCommand` | The exact `portolan push` command for this stack. |
-| `DistributionId` | For cache invalidations. |
+| Output              | What it is                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `ViewerUrl`         | The map. Open it: a new stack shows "Your stack is running. It doesn't have a catalog yet." |
+| `PortalUrl`         | The dataset portal (gallery and item pages).                                                |
+| `CatalogUrl`        | The root `catalog.json`, for QGIS, STAC Browser or code.                                    |
+| `CatalogBucketName` | The private bucket.                                                                         |
+| `PublishCommand`    | The exact `portolan push` command for this stack.                                           |
+| `DistributionId`    | For cache invalidations.                                                                    |
+| `WriterRoleArn`     | Only with `WriterPrincipal`: the role a publisher assumes.                                  |
 
 You can see them again later with:
 
@@ -102,6 +104,8 @@ portolan add roads/roads.parquet       # GeoParquet; see Portolan's docs for oth
 portolan push s3://<CatalogBucketName>/catalog
 ```
 
+To try the stack without data of your own, push the sample catalog instead: see [sample-catalog.md](sample-catalog.md).
+
 Use the `PublishCommand` output for the last line. Portolan uses your AWS credentials (`--profile` if needed).
 Then reload `ViewerUrl`.
 
@@ -115,8 +119,8 @@ aws s3 ls s3://<CatalogBucketName>/catalog/
 
 If `catalog.json` lands somewhere else, tell the deploy thread; it's a one-line change.
 
-**Caching:** CloudFront keeps catalog files for up to 5 minutes (longer if Portolan sets `Cache-Control`). To
-see a change at once:
+**Caching:** CloudFront keeps catalog JSON for 60 seconds and data files (PMTiles, COG, GeoParquet) for a day, unless
+the upload sets `Cache-Control`. Details in [publishing.md](publishing.md). To see a change at once:
 
 ```bash
 aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/catalog/*"
@@ -131,6 +135,7 @@ aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/
 - [ ] Turning a large layer on makes range requests (browser dev tools, Network: status `206`).
 - [ ] `CatalogUrl` opens in QGIS (Data Source Manager, STAC) or another STAC client.
 - [ ] `https://<bucket>.s3.amazonaws.com/catalog/catalog.json` is refused (the bucket is private).
+- [ ] With `WriterPrincipal` set to your own account ID: assume `WriterRoleArn`, `portolan push` works, and writing outside `catalog/` is refused.
 - [ ] Updating: change `SiteTitle` with `pnpm stack:deploy --parameters SiteTitle=New`, reload, the title changes and the data is untouched.
 
 ## 8. Delete

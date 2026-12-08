@@ -6,12 +6,12 @@ all three use the same template at the same version. Plan: https://claude.ai/art
 
 ## Scope and boundaries
 
-| Project | Repo | Owns | Never contains |
-| --- | --- | --- | --- |
-| Website | `earthal-labs/earthal-labs` | Marketing pages, pricing, the Launch button's link | Product code |
-| Component library | `earthal-labs/regolith-ui` | Generic Portolan React components, hooks, templates, the auth adapter interface | AWS code, anything only Regolith or the weather app needs |
-| **One-click deploy (this repo)** | `earthal-labs/regolith` | Infrastructure, ingest pipeline, server-side auth (signed cookies), the viewer app, admin screens, release pipeline | Copies or patches of library components |
-| Weather app | separate repo, later | Weather product, licensing and purchase | Generic map components |
+| Project                          | Repo                        | Owns                                                                                                                | Never contains                                            |
+| -------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Website                          | `earthal-labs/earthal-labs` | Marketing pages, pricing, the Launch button's link                                                                  | Product code                                              |
+| Component library                | `earthal-labs/regolith-ui`  | Generic Portolan React components, hooks, templates, the auth adapter interface                                     | AWS code, anything only Regolith or the weather app needs |
+| **One-click deploy (this repo)** | `earthal-labs/regolith`     | Infrastructure, ingest pipeline, server-side auth (signed cookies), the viewer app, admin screens, release pipeline | Copies or patches of library components                   |
+| Weather app                      | separate repo, later        | Weather product, licensing and purchase                                                                             | Generic map components                                    |
 
 - **Never copy or patch regolith-ui code here.** The viewer installs it as a versioned package (a git tag until
   it is on npm). If the library needs a change, open an issue in `earthal-labs/regolith-ui` labelled
@@ -39,12 +39,24 @@ all three use the same template at the same version. Plan: https://claude.ai/art
 
 ```bash
 pnpm install
-pnpm check              # typecheck + vitest (viewer, infra) + cdk synth + cfn-lint + python emptier tests
+pnpm check              # typecheck, lint, format:check, test (vitest + python), build (viewer + cdk synth), cfn-lint; CI runs this
+pnpm format             # Prettier
 pnpm stack:deploy       # deploys to the AWS account in your environment (maintainer only)
 pnpm release:package v0.1.0
 ```
 
+## Conventions shared with regolith-ui
+
+Agreed with the library's thread on 2026-12-08; change them in both repos or neither.
+
+- Node 22 (`.nvmrc`), pnpm pinned in `packageManager`, `.editorconfig`, LF line endings (`.gitattributes`).
+- Prettier (`printWidth` 160) and an ESLint 9 flat config (`@eslint/js` + typescript-eslint + react-hooks).
+- Scripts `typecheck`, `lint`, `format`, `format:check`, `test`, `build`, and `check` running them in that order (plus repo extras). CI job `check` runs
+  `pnpm check`.
+- README sections: title and one line, Status, Use (Deploy here), What's in it, Develop, Releasing, Licence. CHANGELOG.md in Keep a Changelog format.
+- Tags are `vX.Y.Z` on main's merge commit; the maintainer creates them.
+
 ## Working on this repo
 
-- Branch, PR, never push to `main` directly.
+- Branch, PR, never push to `main` directly. Only `main` lives long: delete a branch once its PR has merged.
 - Commit identity: `git -c user.name="Earthal Labs" -c user.email="196223095+earthal-labs@users.noreply.github.com" commit ...`

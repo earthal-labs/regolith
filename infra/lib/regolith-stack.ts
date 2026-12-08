@@ -1,17 +1,5 @@
 import { readFileSync } from "node:fs";
-import {
-  Aws,
-  CfnCondition,
-  CfnOutput,
-  CfnParameter,
-  CfnResource,
-  CustomResource,
-  Duration,
-  Fn,
-  RemovalPolicy,
-  Stack,
-  type StackProps,
-} from "aws-cdk-lib";
+import { Aws, CfnCondition, CfnOutput, CfnParameter, CfnResource, CustomResource, Duration, Fn, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as iam from "aws-cdk-lib/aws-iam";
@@ -66,16 +54,27 @@ export class RegolithStack extends Stack {
       description: "CloudFront edge locations. PriceClass_100 (North America and Europe) is the cheapest.",
     });
 
+    const writerPrincipal = new CfnParameter(this, "WriterPrincipal", {
+      type: "String",
+      default: "",
+      allowedPattern: "^(\\d{12}|arn:aws[a-z-]*:iam::\\d{12}:(root|role/.+|user/.+))?$",
+      constraintDescription: "a 12-digit AWS account ID, an IAM role or user ARN, or blank",
+      description:
+        "Optional. An AWS account ID or IAM role ARN that may assume a writer role to publish to catalog/ and invalidate the cache, e.g. a scheduled pipeline. Leave blank for none.",
+    });
+
     this.templateOptions.metadata = {
       "AWS::CloudFormation::Interface": {
         ParameterGroups: [
           { Label: { default: "Your catalog" }, Parameters: [siteTitle.logicalId] },
+          { Label: { default: "Publishing" }, Parameters: [writerPrincipal.logicalId] },
           { Label: { default: "Advanced" }, Parameters: [priceClass.logicalId, catalogOnDelete.logicalId] },
         ],
         ParameterLabels: {
           [siteTitle.logicalId]: { default: "Site title" },
           [catalogOnDelete.logicalId]: { default: "Catalog data when the stack is deleted" },
           [priceClass.logicalId]: { default: "CloudFront price class" },
+          [writerPrincipal.logicalId]: { default: "Who may publish (account ID or role ARN)" },
         },
       },
     };
@@ -118,12 +117,8 @@ export class RegolithStack extends Stack {
       logGroup: emptierLogs,
       description: "Empties the Regolith catalog bucket when the stack is deleted with CatalogOnDelete=Delete.",
     });
-    emptierFn.addToRolePolicy(
-      new iam.PolicyStatement({ actions: ["s3:ListBucket", "s3:ListBucketVersions"], resources: [bucket.bucketArn] }),
-    );
-    emptierFn.addToRolePolicy(
-      new iam.PolicyStatement({ actions: ["s3:DeleteObject", "s3:DeleteObjectVersion"], resources: [bucket.arnForObjects("*")] }),
-    );
+    emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket", "s3:ListBucketVersions"], resources: [bucket.bucketArn] }));
+    emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:DeleteObject", "s3:DeleteObjectVersion"], resources: [bucket.arnForObjects("*")] }));
     emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
     new CustomResource(emptier, "Resource", {
       serviceToken: emptierFn.functionArn,
@@ -146,17 +141,34 @@ export class RegolithStack extends Stack {
     });
     const catalogOrigin = origins.S3BucketOrigin.withOriginAccessControl(bucket, { originAccessControl: oac });
 
-    // Catalog files change when someone runs `portolan push`, so cache briefly and revalidate. S3's own
-    // Cache-Control headers win when Portolan sets them.
-    const catalogCache = new cloudfront.CachePolicy(this, "CatalogCachePolicy", {
-      cachePolicyName: cfName("catalog-cache"),
-      comment: "Regolith catalog: short default TTL, honours origin Cache-Control",
-      defaultTtl: Duration.minutes(5),
-      minTtl: Duration.seconds(0),
-      maxTtl: Duration.days(1),
-      enableAcceptEncodingGzip: true,
-      enableAcceptEncodingBrotli: true,
-    });
+    // Two cache lifetimes for the catalog. The JSON (catalog, collections, items, styles) changes with every
+    // `portolan push`, so it is kept for a minute; data files (PMTiles, COG, GeoParquet) for a day. Both honour a
+    // Cache-Control header set on upload, within these bounds. A publisher that replaces a data file in place
+    // invalidates it (the writer role may).
+    const cachePolicy = (id: string, name: string, comment: string, defaultTtl: Duration, maxTtl: Duration) =>
+      new cloudfront.CachePolicy(this, id, {
+        cachePolicyName: cfName(name),
+        comment,
+        defaultTtl,
+        minTtl: Duration.seconds(0),
+        maxTtl,
+        enableAcceptEncodingGzip: true,
+        enableAcceptEncodingBrotli: true,
+      });
+    const catalogJsonCache = cachePolicy(
+      "CatalogJsonCachePolicy",
+      "catalog-json",
+      "Regolith catalog JSON: 60 s by default",
+      Duration.minutes(1),
+      Duration.hours(1),
+    );
+    const catalogDataCache = cachePolicy(
+      "CatalogCachePolicy",
+      "catalog-cache",
+      "Regolith catalog data: 1 day by default",
+      Duration.days(1),
+      Duration.days(365),
+    );
     // Any site, QGIS, or a notebook can read the catalog, including range requests for PMTiles, COG and GeoParquet.
     // Milestone 3 (private catalogs) revisits this.
     const catalogHeaders = new cloudfront.ResponseHeadersPolicy(this, "CatalogHeadersPolicy", {
@@ -177,6 +189,17 @@ export class RegolithStack extends Stack {
       },
     });
 
+    const catalogBehavior = (cachePolicy: cloudfront.ICachePolicy): cloudfront.BehaviorOptions => ({
+      origin: catalogOrigin,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
+      cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
+      cachePolicy,
+      originRequestPolicy: cloudfront.OriginRequestPolicy.CORS_S3_ORIGIN,
+      responseHeadersPolicy: catalogHeaders,
+      compress: true,
+    });
+
     const distribution = new cloudfront.Distribution(this, "Distribution", {
       comment: Fn.join("", ["Regolith ", Aws.STACK_NAME]),
       defaultRootObject: "index.html",
@@ -188,23 +211,13 @@ export class RegolithStack extends Stack {
         responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
         compress: true,
       },
+      // Order matters: CloudFront uses the first pattern that matches.
       additionalBehaviors: {
-        [`/${CATALOG_PREFIX}/*`]: {
-          origin: catalogOrigin,
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
-          cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
-          cachePolicy: catalogCache,
-          originRequestPolicy: cloudfront.OriginRequestPolicy.CORS_S3_ORIGIN,
-          responseHeadersPolicy: catalogHeaders,
-          compress: true,
-        },
+        [`/${CATALOG_PREFIX}/*.json`]: catalogBehavior(catalogJsonCache),
+        [`/${CATALOG_PREFIX}/*`]: catalogBehavior(catalogDataCache),
       },
     });
-    (distribution.node.defaultChild as cloudfront.CfnDistribution).addPropertyOverride(
-      "DistributionConfig.PriceClass",
-      priceClass.valueAsString,
-    );
+    (distribution.node.defaultChild as cloudfront.CfnDistribution).addPropertyOverride("DistributionConfig.PriceClass", priceClass.valueAsString);
 
     // ---- Viewer ---------------------------------------------------------------------------------------------
     const viewerConfig = {
@@ -230,6 +243,38 @@ export class RegolithStack extends Stack {
       }),
     });
 
+    // ---- Writer role (optional) -----------------------------------------------------------------------------
+    // For a publisher outside the stack (a scheduled pipeline, CI, another account): publish to catalog/ with
+    // Portolan CLI and invalidate the cache, nothing else.
+    const hasWriter = new CfnCondition(this, "HasWriter", { expression: Fn.conditionNot(Fn.conditionEquals(writerPrincipal.valueAsString, "")) });
+    const writer = new Construct(this, "Writer");
+    const writerRole = new iam.Role(writer, "Role", {
+      assumedBy: new iam.ArnPrincipal(writerPrincipal.valueAsString),
+      description: "Regolith: publish to catalog/ and invalidate the CloudFront cache",
+      maxSessionDuration: Duration.hours(1),
+    });
+    writerRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["s3:ListBucket"],
+        resources: [bucket.bucketArn],
+        conditions: { StringLike: { "s3:prefix": [CATALOG_PREFIX, `${CATALOG_PREFIX}/*`] } },
+      }),
+    );
+    writerRole.addToPolicy(new iam.PolicyStatement({ actions: ["s3:GetBucketLocation"], resources: [bucket.bucketArn] }));
+    writerRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+        resources: [bucket.arnForObjects(`${CATALOG_PREFIX}/*`)],
+      }),
+    );
+    writerRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"],
+        resources: [Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":distribution/", distribution.distributionId])],
+      }),
+    );
+    applyCondition(writer, hasWriter);
+
     // ---- Outputs --------------------------------------------------------------------------------------------
     const base = `https://${distribution.distributionDomainName}`;
     new CfnOutput(this, "ViewerUrl", { value: `${base}/`, description: "The map viewer" });
@@ -241,6 +286,11 @@ export class RegolithStack extends Stack {
       description: "Run in your local Portolan catalog to publish it here",
     });
     new CfnOutput(this, "DistributionId", { value: distribution.distributionId, description: "For cache invalidations" });
+    new CfnOutput(this, "WriterRoleArn", {
+      value: writerRole.roleArn,
+      description: "Role the WriterPrincipal assumes to publish the catalog",
+      condition: hasWriter,
+    });
   }
 }
 
