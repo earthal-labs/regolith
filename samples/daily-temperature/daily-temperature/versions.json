@@ -4,28 +4,28 @@
   "versions": [
     {
       "version": "1.0.0",
-      "created": "2026-12-08T23:41:44.716652Z",
+      "created": "2026-12-08T23:54:59.224813Z",
       "breaking": false,
       "assets": {
         "2026-12-01/temperature.thumb.jpg": {
           "sha256": "9a99e1e809cbe18ef5f8f84b4556b238de64683c607ac87de0e2fa8ba78e1ece",
           "size_bytes": 377,
           "href": "daily-temperature/2026-12-01/temperature.thumb.jpg",
-          "mtime": 1796773296.3629997
+          "mtime": 1796774098.7446692
         },
         "2026-12-01/temperature.tif": {
           "sha256": "860d4cf6e5c92dc7933de043436e0380618053f7ace9243baeddc70b162fdbd9",
           "size_bytes": 11123,
           "href": "daily-temperature/2026-12-01/temperature.tif",
           "source_path": "2026-12-01/temperature.tif",
-          "mtime": 1796773296.3484128
+          "mtime": 1796774098.7343357
         },
         "items.parquet": {
           "sha256": "2b6da36949a4ec7d2236a91330a66540de182bb145b6cd002bc237c8b247646b",
           "size_bytes": 21045,
           "href": "daily-temperature/items.parquet",
-          "mtime": 1796773304.7030003,
-          "source_fingerprint": "c4d2362d755388f2f7c539c76f00b9cb9117e516eed51be36f57f30ed6cf61aa"
+          "mtime": 1796774099.2150474,
+          "source_fingerprint": "51621af1f4bef43422e70c0a430e5b54de150aacb4d04f0a4d96a47ec2b3dc49"
         }
       },
       "changes": [
@@ -36,41 +36,41 @@
     },
     {
       "version": "1.0.1",
-      "created": "2026-12-08T23:41:46.806294Z",
+      "created": "2026-12-08T23:55:00.769566Z",
       "breaking": false,
       "assets": {
         "2026-12-01/temperature.thumb.jpg": {
           "sha256": "9a99e1e809cbe18ef5f8f84b4556b238de64683c607ac87de0e2fa8ba78e1ece",
           "size_bytes": 377,
           "href": "daily-temperature/2026-12-01/temperature.thumb.jpg",
-          "mtime": 1796773296.3629997
+          "mtime": 1796774098.7446692
         },
         "2026-12-01/temperature.tif": {
           "sha256": "860d4cf6e5c92dc7933de043436e0380618053f7ace9243baeddc70b162fdbd9",
           "size_bytes": 11123,
           "href": "daily-temperature/2026-12-01/temperature.tif",
           "source_path": "2026-12-01/temperature.tif",
-          "mtime": 1796773296.3484128
+          "mtime": 1796774098.7343357
         },
         "items.parquet": {
           "sha256": "1270543a5de292653cb84890a263f9a98e9fc72a8a1789371b8713351a44ab1b",
           "size_bytes": 21280,
           "href": "daily-temperature/items.parquet",
-          "mtime": 1796773306.7990003,
-          "source_fingerprint": "aba0d8b04c4c09afede89ca0cb404a68451fb35a25c549c0184c8a2d6265b06a"
+          "mtime": 1796774100.761674,
+          "source_fingerprint": "1ffc4312fc3ef7eeafc17b6fe8def993f65da6845306172026e29a69967abf0c"
         },
         "2026-12-02/temperature.thumb.jpg": {
           "sha256": "298f55b75d1541eff23425ba08089c49b0664f4fd5b0e5cd85cf8406e1a37569",
           "size_bytes": 372,
           "href": "daily-temperature/2026-12-02/temperature.thumb.jpg",
-          "mtime": 1796773306.3918183
+          "mtime": 1796774100.3758903
         },
         "2026-12-02/temperature.tif": {
           "sha256": "a8038b5ea1eb8661626617fa8f6ee8ee701c0fef5283eb90c93cd80d4ce4457f",
           "size_bytes": 11037,
           "href": "daily-temperature/2026-12-02/temperature.tif",
           "source_path": "2026-12-02/temperature.tif",
-          "mtime": 1796773306.3812466
+          "mtime": 1796774100.3674483
         }
       },
       "changes": [
@@ -81,54 +81,54 @@
     },
     {
       "version": "1.0.2",
-      "created": "2026-12-08T23:41:48.547256Z",
+      "created": "2026-12-08T23:55:02.293202Z",
       "breaking": false,
       "assets": {
         "2026-12-01/temperature.thumb.jpg": {
           "sha256": "9a99e1e809cbe18ef5f8f84b4556b238de64683c607ac87de0e2fa8ba78e1ece",
           "size_bytes": 377,
           "href": "daily-temperature/2026-12-01/temperature.thumb.jpg",
-          "mtime": 1796773296.3629997
+          "mtime": 1796774098.7446692
         },
         "2026-12-01/temperature.tif": {
           "sha256": "860d4cf6e5c92dc7933de043436e0380618053f7ace9243baeddc70b162fdbd9",
           "size_bytes": 11123,
           "href": "daily-temperature/2026-12-01/temperature.tif",
           "source_path": "2026-12-01/temperature.tif",
-          "mtime": 1796773296.3484128
+          "mtime": 1796774098.7343357
         },
         "items.parquet": {
           "sha256": "af0c926e1315b5f1638e4b29df5723272ea5bdc6752e5890e25f2dc7055e74c4",
           "size_bytes": 21499,
           "href": "daily-temperature/items.parquet",
-          "mtime": 1796773308.5390005,
-          "source_fingerprint": "608121c0bbf8f44bbc049d53567643f1ce9886b74b0e6e0e3fe18e333d70ad0d"
+          "mtime": 1796774102.2859776,
+          "source_fingerprint": "ac56ccc7ac2cfbd75ef50c3c33f125d8428a54afa8f3637d01c4a01ecd9f1bea"
         },
         "2026-12-02/temperature.thumb.jpg": {
           "sha256": "298f55b75d1541eff23425ba08089c49b0664f4fd5b0e5cd85cf8406e1a37569",
           "size_bytes": 372,
           "href": "daily-temperature/2026-12-02/temperature.thumb.jpg",
-          "mtime": 1796773306.3918183
+          "mtime": 1796774100.3758903
         },
         "2026-12-02/temperature.tif": {
           "sha256": "a8038b5ea1eb8661626617fa8f6ee8ee701c0fef5283eb90c93cd80d4ce4457f",
           "size_bytes": 11037,
           "href": "daily-temperature/2026-12-02/temperature.tif",
           "source_path": "2026-12-02/temperature.tif",
-          "mtime": 1796773306.3812466
+          "mtime": 1796774100.3674483
         },
         "2026-12-03/temperature.thumb.jpg": {
           "sha256": "3c98e7cc281fe490b0b489ed2aeec33201adffe50be13a012160b7522e7f88a0",
           "size_bytes": 377,
           "href": "daily-temperature/2026-12-03/temperature.thumb.jpg",
-          "mtime": 1796773308.1377726
+          "mtime": 1796774101.8841338
         },
         "2026-12-03/temperature.tif": {
           "sha256": "f229ec8f7ac73484e603fb5f2c2d3ba991b410c68481b629ba439bf70e4ff5d7",
           "size_bytes": 11025,
           "href": "daily-temperature/2026-12-03/temperature.tif",
           "source_path": "2026-12-03/temperature.tif",
-          "mtime": 1796773308.1266422
+          "mtime": 1796774101.876065
         }
       },
       "changes": [

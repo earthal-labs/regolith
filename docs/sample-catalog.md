@@ -16,12 +16,8 @@ portolan push s3://<CatalogBucketName>/catalog     # the stack's PublishCommand 
 Open `ViewerUrl`. The catalog lists **Daily temperature (synthetic)**. Turn it on to see the grid, and step through
 1 to 3 December with the time slider, which starts at the latest day.
 
-Known gaps in regolith-ui 0.2.0, tracked in the library:
-
-- The grid draws as a solid dark rectangle, because single-band COGs aren't coloured yet
-  ([regolith-ui#19](https://github.com/earthal-labs/regolith-ui/issues/19)).
-- A collection whose COGs are only on its items can't be switched on, so the sample also gives the collection an
-  `overview` asset pointing at the latest day ([regolith-ui#18](https://github.com/earthal-labs/regolith-ui/issues/18)).
+The grid is coloured with the `render:colormap_name` (viridis) and band statistics Portolan writes on each item, and
+the legend shows the ramp (regolith-ui 0.2.1 and later).
 
 Pushing the sample replaces whatever catalog the stack had. Use a test stack.
 

@@ -100,16 +100,6 @@
       "roles": [
         "thumbnail"
       ]
-    },
-    "overview": {
-      "href": "./2026-12-03/temperature.tif",
-      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
-      "roles": [
-        "visual",
-        "overview"
-      ],
-      "title": "Latest day (2026-12-03)",
-      "description": "The most recent grid, for viewers that draw a collection from its own assets."
     }
   },
   "providers": [
