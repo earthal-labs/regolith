@@ -1,14 +1,14 @@
 {
   "schema_version": "1.0.0",
   "catalog_id": "regolith-sample",
-  "created": "2026-12-08T23:41:23.077456+00:00",
+  "created": "2026-12-08T23:54:57.538816+00:00",
   "collections": {
     "daily-temperature": {
-      "updated": "2026-12-08T23:41:48.548434+00:00",
+      "updated": "2026-12-08T23:55:02.294813+00:00",
       "current_version": "1.0.2",
       "asset_count": 7,
       "total_size_bytes": 55810
     }
   },
-  "updated": "2026-12-08T23:41:48.548434+00:00"
+  "updated": "2026-12-08T23:55:02.294813+00:00"
 }

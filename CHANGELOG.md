@@ -17,5 +17,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   [docs/sample-catalog.md](docs/sample-catalog.md).
 - Shared conventions with regolith-ui: Prettier, ESLint, `.editorconfig`, and one `pnpm check` entry point that CI runs.
 
+### Changed
+
+- The viewer uses regolith-ui 0.2.1: single-band COGs are coloured with a legend, and item-only dated collections can be switched on, so the
+  sample no longer needs an `overview` asset.
+
 [#2]: https://github.com/earthal-labs/regolith/issues/2
 [#4]: https://github.com/earthal-labs/regolith/issues/4
