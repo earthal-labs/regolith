@@ -24,7 +24,7 @@ export AWS_SECRET_ACCESS_KEY=$(echo "$creds" | jq -r .SecretAccessKey)
 export AWS_SESSION_TOKEN=$(echo "$creds" | jq -r .SessionToken)
 
 portolan push "s3://$CATALOG_BUCKET/catalog"
-aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" --paths "/catalog/*.json"
+aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" --paths "/catalog/*.json" "/catalog/*items.parquet"
 ```
 
 From code, the same three steps are an STS `AssumeRole`, the upload with those credentials, and CloudFront
@@ -33,11 +33,12 @@ publish, update the stack with a new `WriterPrincipal`.
 
 ## Cache lifetimes
 
-| Path              | Default lifetime | Longest  | What it covers                                          |
-| ----------------- | ---------------- | -------- | ------------------------------------------------------- |
-| `/catalog/*.json` | 60 seconds       | 1 hour   | catalog, collection and item JSON, MapLibre styles      |
-| `/catalog/*`      | 1 day            | 365 days | PMTiles, COG, GeoParquet and other data files           |
-| everything else   | 1 day            | 1 year   | the built-in viewer (invalidated on every stack update) |
+| Path                      | Default lifetime | Longest  | What it covers                                                                       |
+| ------------------------- | ---------------- | -------- | ------------------------------------------------------------------------------------ |
+| `/catalog/*.json`         | 60 seconds       | 1 hour   | catalog, collection and item JSON, MapLibre styles                                   |
+| `/catalog/*items.parquet` | 60 seconds       | 1 hour   | Portolan's `items.parquet` index of each collection's items, rewritten on every push |
+| `/catalog/*`              | 1 day            | 365 days | PMTiles, COG, GeoParquet and other data files                                        |
+| everything else           | 1 day            | 1 year   | the built-in viewer (invalidated on every stack update)                              |
 
 A `Cache-Control: max-age=N` set on upload wins, within those bounds. So a new forecast run is visible within a
 minute without an invalidation, as long as the run writes **new** data file names (for example a run id or time in

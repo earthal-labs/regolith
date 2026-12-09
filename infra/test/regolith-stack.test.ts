@@ -105,6 +105,7 @@ describe("RegolithStack", () => {
         DefaultCacheBehavior: Match.objectLike({ ViewerProtocolPolicy: "redirect-to-https" }),
         CacheBehaviors: [
           Match.objectLike({ PathPattern: "/catalog/*.json", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
+          Match.objectLike({ PathPattern: "/catalog/*items.parquet", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/catalog/*", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
         ],
       }),
@@ -155,8 +156,11 @@ describe("RegolithStack", () => {
         CacheBehaviors: { PathPattern: string; CachePolicyId: { Ref: string } }[];
       }
     ).CacheBehaviors;
+    expect(behaviors.map((b) => b.PathPattern)).toEqual(["/catalog/*.json", "/catalog/*items.parquet", "/catalog/*"]);
     expect(behaviors[0]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
-    expect(behaviors[1]!.CachePolicyId.Ref).toMatch(/^CatalogCachePolicy/);
+    // Portolan rewrites items.parquet in place on every push, so it must not get the data files' day-long cache.
+    expect(behaviors[1]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
+    expect(behaviors[2]!.CachePolicyId.Ref).toMatch(/^CatalogCachePolicy/);
   });
 
   it("creates the writer role only when WriterPrincipal is set, scoped to catalog/ and this distribution", () => {

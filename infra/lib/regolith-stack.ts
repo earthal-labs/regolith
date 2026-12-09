@@ -214,6 +214,9 @@ export class RegolithStack extends Stack {
       // Order matters: CloudFront uses the first pattern that matches.
       additionalBehaviors: {
         [`/${CATALOG_PREFIX}/*.json`]: catalogBehavior(catalogJsonCache),
+        // Portolan's stac-geoparquet mirror of a collection's items: an index rewritten in place on every push,
+        // which regolith-ui (0.4.2 and later) reads for time steps. Cache it like the JSON it mirrors.
+        [`/${CATALOG_PREFIX}/*items.parquet`]: catalogBehavior(catalogJsonCache),
         [`/${CATALOG_PREFIX}/*`]: catalogBehavior(catalogDataCache),
       },
     });
