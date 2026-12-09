@@ -25,7 +25,7 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 - The viewer sends a Content-Security-Policy (its own scripts only, WebAssembly and blob workers for COG decoding, data over HTTPS), and files served
   from `catalog/` get a sandboxing policy so an uploaded HTML or SVG file can't run script on the viewer's origin.
 - CDK's viewer upload function is denied writes outside `viewer/` and invalidations on other distributions.
-- The viewer uses regolith-ui 0.7.0: animated raster and wind layers (streak or overlay style), a layers panel with a stable order (`regolith:animate`, `regolith:zoom`), viewer settings from the root catalog (`regolith:viewer`), mobile layout, time slider and thumbnail fixes.
+- The viewer uses regolith-ui 0.8.0: a redesigned catalog (publisher and dates on cards, restricted items hidden), animated raster and wind layers, a layers panel with a stable order (`regolith:animate`, `regolith:zoom`), viewer settings from the root catalog (`regolith:viewer`), mobile layout, time slider and thumbnail fixes.
 - `pnpm test` finds a working Python 3 on Windows instead of calling `python3`, which is often the Microsoft Store alias there.
 - `pnpm stack:*` scripts work with SSO and other AWS CLI profiles: they pass the profile's temporary credentials to CDK. New `pnpm stack:bootstrap`.
 - `pnpm release:package` runs CDK without `npx`, so it works on Windows, and its upload steps use a pinned `cdk-assets` instead of `@latest`.
