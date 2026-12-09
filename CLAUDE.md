@@ -32,7 +32,9 @@ all three use the same template at the same version. Plan: https://claude.ai/art
   hold many stacks (hosted plans).
 - No Lambda@Edge (us-east-1-only deploys). Private catalogs (milestone 3) use CloudFront signed cookies.
 - There is no AWS access from Claude's environment. Verify with `pnpm check` (synth, cfn-lint, unit tests) and
-  say plainly what was not tested in AWS. The maintainer deploys by hand following `docs/deploy.md`; keep it accurate.
+  say plainly what was not tested in AWS. The maintainer deploys by hand from Windows with an SSO profile, through the
+  `pnpm stack:*` scripts and `docs/deploy.md`; keep both working on Windows (no `npx`, `python3` or POSIX-only
+  paths in scripts).
 - Prove a guard catches its bug: break the code on purpose (from a backup copy) and watch the test fail.
 
 ## Commands
@@ -59,4 +61,6 @@ Agreed with the library's thread on 2026-12-08; change them in both repos or nei
 ## Working on this repo
 
 - Branch, PR, never push to `main` directly. Only `main` lives long: delete a branch once its PR has merged.
+  (Claude's sessions reuse one branch name, so it reappears with each new PR. GitHub's "Automatically delete head
+  branches" setting removes it after each merge.)
 - Commit identity: `git -c user.name="Earthal Labs" -c user.email="196223095+earthal-labs@users.noreply.github.com" commit ...`

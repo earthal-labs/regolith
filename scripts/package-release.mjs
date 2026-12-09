@@ -8,6 +8,7 @@
 // Writes release/<version>/ and prints the upload commands and the quick-create link. It uploads nothing:
 // publishing is a deliberate step with AWS credentials (see docs/deploy.md).
 import { execFileSync } from "node:child_process";
+import { cdkBin, infraDir } from "./lib/cdk.mjs";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,8 +37,8 @@ const cdkOut = join(out, "cdk.out");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-execFileSync("npx", ["cdk", "synth", "--quiet", "-c", `release=${version}`, "-c", `releaseBucket=${bucket}`, "-o", cdkOut], {
-  cwd: join(root, "infra"),
+execFileSync(process.execPath, [cdkBin, "synth", "--quiet", "-c", `release=${version}`, "-c", `releaseBucket=${bucket}`, "-o", cdkOut], {
+  cwd: infraDir,
   stdio: "inherit",
 });
 
@@ -53,8 +54,8 @@ for (const region of regions) {
     `## ${region}`,
     "",
     "```bash",
-    `# Lambda code and viewer files (cdk-assets reads the manifest; \${AWS::Region} resolves to ${region})`,
-    `AWS_REGION=${region} npx cdk-assets@latest publish --path ${join("release", version, "cdk.out", "Regolith.assets.json")}`,
+    `# Lambda code and viewer files (cdk-assets, pinned in infra/, reads the manifest; \${AWS::Region} resolves to ${region})`,
+    `AWS_REGION=${region} pnpm --filter infra exec cdk-assets publish --path ../release/${version}/cdk.out/Regolith.assets.json`,
     `# The template itself`,
     `aws s3 cp ${join("release", version, "regolith.template.json")} s3://${regionBucket}/${version}/regolith.template.json --region ${region}`,
     "```",

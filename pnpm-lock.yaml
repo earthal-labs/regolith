@@ -42,6 +42,9 @@ importers:
       aws-cdk:
         specifier: ^2.1149.0
         version: 2.1149.0
+      cdk-assets:
+        specifier: 4.8.1
+        version: 4.8.1
       tsx:
         specifier: ^4.20.0
         version: 4.23.15
@@ -773,6 +776,11 @@ packages:
 
   caniuse-lite@1.0.30001832:
     resolution: {integrity: sha512-0KbDOsXFf/+Ix/qEevRwpAiXFlsOzDcLU0dJsM9uc8G4q+6lzuJ60mz0qZoRPmdXD4lrd6Vl5iC1fn1zw8Qgvw==}
+
+  cdk-assets@4.8.1:
+    resolution: {integrity: sha512-r9mbA+yNl+xdWCwg9xIayW+Kk0r+xuN2KP3cF4YLMfN2MJxifrzT36wO9Q5WZE3i0i2MbIZ9pmdtQj3hKPhlSg==}
+    engines: {node: '>= 18.0.0'}
+    hasBin: true
 
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
@@ -2238,6 +2246,8 @@ snapshots:
   callsites@3.1.0: {}
 
   caniuse-lite@1.0.30001832: {}
+
+  cdk-assets@4.8.1: {}
 
   chai@6.3.0: {}
 
