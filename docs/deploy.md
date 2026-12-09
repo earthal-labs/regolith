@@ -143,6 +143,8 @@ aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/
 - [ ] Tested with Portolan CLI 0.10.0 (Dec 2026; pre-1.0, so commands may change). Note the version you used.
 - [ ] `PortalUrl` shows the gallery; an item page opens; "Open in map" works.
 - [ ] Turning a large layer on makes range requests (browser dev tools, Network: status `206`).
+- [ ] The browser console shows no "Content Security Policy" errors while you browse the map and the portal and play a time series. If one
+      appears, note the blocked URL: the policy is `VIEWER_CSP` in `infra/lib/regolith-stack.ts`.
 - [ ] `CatalogUrl` opens in QGIS (Data Source Manager, STAC) or another STAC client.
 - [ ] `https://<bucket>.s3.amazonaws.com/catalog/catalog.json` is refused (the bucket is private).
 - [ ] With `WriterPrincipal` set to your own account ID: assume `WriterRoleArn`, `portolan push` works, and writing outside `catalog/` is refused.
@@ -157,7 +159,8 @@ pnpm stack:destroy
 Everything the stack made is removed, including its log groups, except:
 
 - the catalog bucket, if `CatalogOnDelete` was `Retain` (the default). Delete it by hand when you're sure:
-  `aws s3 rb s3://<CatalogBucketName> --force`.
+  The bucket is versioned, so `aws s3 rb --force` isn't enough: empty it with the **Empty** button in the S3
+  console (it removes old versions too), then delete it there.
 - the `CDKToolkit` bootstrap stack, which other CDK apps may share.
 
 CloudFront takes a few minutes to disable before it can be deleted, so `destroy` can take 10 minutes or more.

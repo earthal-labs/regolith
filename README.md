@@ -31,13 +31,16 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 
 ## What's in it
 
-- **Catalog bucket**: S3, private, encrypted, HTTPS only. The catalog lives under `catalog/`, the viewer under `viewer/`. Nobody reads the bucket directly.
+- **Catalog bucket**: S3, private, encrypted, HTTPS only, versioned (a replaced or deleted file can be restored for 30 days). The catalog lives under
+  `catalog/`, the viewer under `viewer/`. Nobody reads the bucket directly.
 - **CloudFront** with Origin Access Control. `/` serves the viewer. `/catalog/*` serves the catalog with CORS and range requests, so PMTiles, COG and
   GeoParquet work in the browser, and QGIS or any STAC client can read it too.
 - **Viewer**: the map at `/` (`CatalogExplorerApp`) and a dataset portal at `/portal.html` (`CatalogPortalApp`). A new stack shows how to publish data
   until the first push.
 - **Publishing from outside**: an optional writer role for pipelines and short cache lifetimes for catalog
   JSON. See [docs/publishing.md](docs/publishing.md).
+- **Locked-down pages**: the viewer sends a Content-Security-Policy that only runs its own scripts, and files opened straight from `catalog/` run no
+  script at all.
 - **Clean deletes**: deleting the stack removes everything it made, log groups included, except the catalog bucket (unless `CatalogOnDelete=Delete`).
 
 | Folder                        | What                                                                                              |

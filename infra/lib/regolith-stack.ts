@@ -13,6 +13,21 @@ import { Construct, type IConstruct } from "constructs";
 export const CATALOG_PREFIX = "catalog";
 export const VIEWER_PREFIX = "viewer";
 
+/** The viewer's Content-Security-Policy. Checked against the built viewer in a browser; see docs/deploy.md. */
+export const VIEWER_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "worker-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data: https:",
+  "connect-src 'self' https: data: blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join("; ");
+
 export interface RegolithStackProps extends StackProps {
   /** The built viewer (viewer/dist). */
   viewerDir: string;
@@ -85,6 +100,13 @@ export class RegolithStack extends Stack {
       objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
+      // A mistaken push or delete can be undone for 30 days: S3 keeps replaced and deleted objects as old versions,
+      // then expires them. Portolan rewrites catalog JSON on every push, so old versions are mostly small.
+      versioned: true,
+      lifecycleRules: [
+        { id: "expire-old-versions", noncurrentVersionExpiration: Duration.days(30), expiredObjectDeleteMarker: true },
+        { id: "abort-incomplete-uploads", abortIncompleteMultipartUploadAfter: Duration.days(7) },
+      ],
       // Lets S3 answer CORS preflights that CloudFront forwards for /catalog/*.
       cors: [
         {
@@ -186,6 +208,24 @@ export class RegolithStack extends Stack {
       securityHeadersBehavior: {
         contentTypeOptions: { override: true },
         strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
+        // Catalog files share the viewer's origin. If an HTML or SVG file is ever pushed to catalog/ and opened
+        // directly, the sandbox keeps it from running script with the viewer's origin.
+        contentSecurityPolicy: { contentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", override: true },
+      },
+    });
+
+    // The viewer's own pages. Scripts only from the viewer itself; WebAssembly and blob: workers for COG decoding;
+    // data and tiles over HTTPS from anywhere, because a catalog may link to data hosted elsewhere and the basemap
+    // is a third-party tile service.
+    const viewerHeaders = new cloudfront.ResponseHeadersPolicy(this, "ViewerHeadersPolicy", {
+      responseHeadersPolicyName: cfName("viewer-headers"),
+      comment: "Regolith viewer: security headers and Content-Security-Policy",
+      securityHeadersBehavior: {
+        contentSecurityPolicy: { contentSecurityPolicy: VIEWER_CSP, override: true },
+        contentTypeOptions: { override: true },
+        frameOptions: { frameOption: cloudfront.HeadersFrameOption.SAMEORIGIN, override: true },
+        referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN, override: true },
+        strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
       },
     });
 
@@ -208,7 +248,7 @@ export class RegolithStack extends Stack {
         origin: viewerOrigin,
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-        responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+        responseHeadersPolicy: viewerHeaders,
         compress: true,
       },
       // Order matters: CloudFront uses the first pattern that matches.
@@ -221,6 +261,7 @@ export class RegolithStack extends Stack {
       },
     });
     (distribution.node.defaultChild as cloudfront.CfnDistribution).addPropertyOverride("DistributionConfig.PriceClass", priceClass.valueAsString);
+    const distributionArn = Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":distribution/", distribution.distributionId]);
 
     // ---- Viewer ---------------------------------------------------------------------------------------------
     const viewerConfig = {
@@ -230,7 +271,7 @@ export class RegolithStack extends Stack {
       catalogPrefix: CATALOG_PREFIX,
       version: props.version,
     };
-    new s3deploy.BucketDeployment(this, "Viewer", {
+    const viewerDeployment = new s3deploy.BucketDeployment(this, "Viewer", {
       sources: [s3deploy.Source.asset(props.viewerDir), s3deploy.Source.jsonData("config.json", viewerConfig)],
       destinationBucket: bucket,
       destinationKeyPrefix: `${VIEWER_PREFIX}/`,
@@ -245,6 +286,24 @@ export class RegolithStack extends Stack {
         removalPolicy: RemovalPolicy.DESTROY,
       }),
     });
+
+    // CDK gives its upload function write access to the whole bucket and invalidation rights on every
+    // distribution in the account. It only needs viewer/ and this distribution, so deny the rest: the catalog is
+    // the customer's data, and one account can hold many Regolith stacks.
+    viewerDeployment.handlerRole.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: ["s3:PutObject*", "s3:DeleteObject*", "s3:Abort*"],
+        notResources: [bucket.arnForObjects(`${VIEWER_PREFIX}/*`)],
+      }),
+    );
+    viewerDeployment.handlerRole.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: ["cloudfront:CreateInvalidation"],
+        notResources: [distributionArn],
+      }),
+    );
 
     // ---- Writer role (optional) -----------------------------------------------------------------------------
     // For a publisher outside the stack (a scheduled pipeline, CI, another account): publish to catalog/ with
@@ -273,7 +332,7 @@ export class RegolithStack extends Stack {
     writerRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"],
-        resources: [Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":distribution/", distribution.distributionId])],
+        resources: [distributionArn],
       }),
     );
     applyCondition(writer, hasWriter);

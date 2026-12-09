@@ -34,6 +34,20 @@ From code, the same three steps are an STS `AssumeRole`, the upload with those c
 `CreateInvalidation`. The pipeline's own role needs `sts:AssumeRole` on `WriterRoleArn`. To change who may
 publish, update the stack with a new `WriterPrincipal`.
 
+## Undoing a bad push
+
+The catalog bucket keeps every replaced or deleted object as an old version for 30 days. To bring a file back,
+open it in the S3 console, choose **Versions**, and restore (copy) the version you want; or with the CLI:
+
+```bash
+aws s3api list-object-versions --bucket "$CATALOG_BUCKET" --prefix catalog/path/to/file.json
+aws s3api copy-object --bucket "$CATALOG_BUCKET" --key catalog/path/to/file.json \
+  --copy-source "$CATALOG_BUCKET/catalog/path/to/file.json?versionId=<VersionId>"
+```
+
+Then invalidate the path. A run that rewrites large files every day keeps up to 30 days of old copies, which
+shows up on the storage bill.
+
 ## Cache lifetimes
 
 | Path                      | Default lifetime | Longest  | What it covers                                                                       |
