@@ -59,10 +59,9 @@ export class AddData extends Construct {
     });
     const adminEmail = new CfnParameter(stack, "AdminEmail", {
       type: "String",
-      default: "",
-      allowedPattern: "^([^@\\s]+@[^@\\s]+\\.[^@\\s]+)?$",
-      constraintDescription: "an email address, or blank",
-      description: "Cognito only. The first admin: Cognito emails them a temporary password. Add more people in the Cognito console (group: admins).",
+      allowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+      constraintDescription: "an email address",
+      description: "The first admin. With Cognito, it emails them a temporary password. With your own provider, this verified email is an admin.",
     });
     const oidcIssuer = new CfnParameter(stack, "OidcIssuer", {
       type: "String",
@@ -96,9 +95,6 @@ export class AddData extends Construct {
 
     const useCognito = new CfnCondition(stack, "UseCognito", { expression: Fn.conditionEquals(signIn.valueAsString, "Cognito") });
     const useOidc = new CfnCondition(stack, "UseOidc", { expression: Fn.conditionEquals(signIn.valueAsString, "OIDC") });
-    const firstAdmin = new CfnCondition(stack, "HasFirstAdmin", {
-      expression: Fn.conditionAnd(useCognito, Fn.conditionNot(Fn.conditionEquals(adminEmail.valueAsString, ""))),
-    });
     this.signInOn = new CfnCondition(stack, "SignInOn", { expression: Fn.conditionOr(useCognito, useOidc) });
 
     // ---- Cognito (the default provider) -----------------------------------------------------------------------
@@ -148,8 +144,8 @@ export class AddData extends Construct {
     });
     membership.node.addDependency(admin);
     membership.node.addDependency(this.node.findChild("Admins"));
-    admin.cfnOptions.condition = firstAdmin;
-    membership.cfnOptions.condition = firstAdmin;
+    admin.cfnOptions.condition = useCognito;
+    membership.cfnOptions.condition = useCognito;
     for (const c of pool.node.findAll()) {
       if (c instanceof cognito.CfnUserPool || c instanceof cognito.CfnUserPoolDomain || c instanceof cognito.CfnUserPoolClient)
         c.cfnOptions.condition = useCognito;
@@ -263,6 +259,7 @@ export class AddData extends Construct {
         OIDC_CLIENT_ID: clientId,
         ADMIN_CLAIM: adminClaim.valueAsString,
         ADMIN_VALUE: adminValue.valueAsString,
+        ADMIN_EMAIL: adminEmail.valueAsString,
         WORK_BUCKET: work.bucketName,
         CLUSTER_ARN: cluster.clusterArn,
         TASK_DEFINITION_ARN: task.taskDefinitionArn,

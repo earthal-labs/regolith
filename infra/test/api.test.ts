@@ -8,6 +8,7 @@ type Handler = (event: unknown) => Promise<{ statusCode: number; body: string }>
 type Verify = (token: string) => Promise<Record<string, unknown>>;
 const createHandler = apiModule.createHandler as unknown as (options: Record<string, unknown>) => Handler;
 const createVerifier = oidcModule.createVerifier as unknown as (options: { issuer: string; clientId: string; fetchFn: unknown }) => Verify;
+const isFirstAdmin = apiModule.isFirstAdmin as unknown as (claims: Record<string, unknown>, adminEmail?: string) => boolean;
 const claimHas = oidcModule.claimHas as unknown as (claims: Record<string, unknown>, path: string, value: string) => boolean;
 
 const ISSUER = "https://id.example.org/realms/regolith";
@@ -65,7 +66,7 @@ describe("OIDC token check", () => {
 describe("Add Data API", () => {
   const { privateKey, fetchFn } = provider();
   const settings = { issuer: ISSUER, clientId: CLIENT, adminClaim: "groups", adminValue: "admins", region: "us-east-1", workBucket: "work" };
-  function setup() {
+  function setup(extra: Record<string, unknown> = {}) {
     const written: Record<string, unknown> = {};
     const tasks: string[] = [];
     const aws = {
@@ -74,7 +75,7 @@ describe("Add Data API", () => {
       uploadUrl: (key: string) => `https://work.s3.amazonaws.com/${key}?X-Amz-Signature=x`,
       runTask: async (id: string) => void tasks.push(id),
     };
-    const handler = createHandler({ settings, verify: createVerifier({ issuer: ISSUER, clientId: CLIENT, fetchFn }), aws });
+    const handler = createHandler({ settings: { ...settings, ...extra }, verify: createVerifier({ issuer: ISSUER, clientId: CLIENT, fetchFn }), aws });
     return { handler, written, tasks };
   }
   const call = async (
@@ -102,6 +103,18 @@ describe("Add Data API", () => {
       status: 200,
       body: { user: { sub: "u1", name: "Viewer", email: "", picture: "" }, admin: false },
     });
+  });
+
+  it("treats the stack's AdminEmail as an admin under any provider, but only once the provider has verified it", async () => {
+    expect(isFirstAdmin({ email: "Pat@Example.org ", email_verified: true }, "pat@example.org")).toBe(true);
+    expect(isFirstAdmin({ email: "pat@example.org", email_verified: "true" }, "pat@example.org")).toBe(true);
+    expect(isFirstAdmin({ email: "pat@example.org" }, "pat@example.org")).toBe(false);
+    expect(isFirstAdmin({ email: "pat@example.org", email_verified: false }, "pat@example.org")).toBe(false);
+    expect(isFirstAdmin({ email: "someone@example.org", email_verified: true }, "pat@example.org")).toBe(false);
+    expect(isFirstAdmin({ email: "", email_verified: true }, "")).toBe(false);
+    const { handler } = setup({ adminEmail: "boss@example.org" });
+    expect((await call(handler, "GET", "/api/session", { groups: [], email: "boss@example.org", email_verified: true })).body).toMatchObject({ admin: true });
+    expect((await call(handler, "GET", "/api/session", { groups: [], email: "boss@example.org" })).body).toMatchObject({ admin: false });
   });
 
   it("hands out upload URLs under a fresh upload id, and refuses unusable file names", async () => {

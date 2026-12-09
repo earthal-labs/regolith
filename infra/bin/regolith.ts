@@ -10,9 +10,9 @@ const app = new App();
 //    stack's own region, so the template works from a CloudFormation "Launch stack" (quick-create) link with
 //    no bootstrap. See scripts/package-release.mjs and docs/deploy.md.
 const release = app.node.tryGetContext("release") as string | undefined;
-// The ingest task's image: built from ingest/ on deploy by default (needs Docker); a release names a published image.
-const ingestImage =
-  (app.node.tryGetContext("ingestImage") as string | undefined) ?? (release ? `public.ecr.aws/earthal-labs/regolith-ingest:${release}` : "build");
+// The ingest task's image, prebuilt by .github/workflows/ingest-image.yml so no one needs Docker: :main for development,
+// the release tag for a release. `-c ingestImage=build` builds ingest/ locally instead (needs Docker).
+const ingestImage = (app.node.tryGetContext("ingestImage") as string | undefined) ?? `ghcr.io/earthal-labs/regolith-ingest:${release ?? "main"}`;
 const releaseBucket = (app.node.tryGetContext("releaseBucket") as string | undefined) ?? "earthal-regolith-releases";
 
 new RegolithStack(app, "Regolith", {

@@ -23,6 +23,16 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * The stack's AdminEmail is always an admin, whichever provider signs people in, so a new stack has someone who can add
+ * data before any group exists. Only a verified email counts: an unverified one could be anybody's.
+ */
+export function isFirstAdmin(claims, adminEmail) {
+  if (!adminEmail || typeof claims.email !== "string") return false;
+  const verified = claims.email_verified === true || claims.email_verified === "true";
+  return verified && claims.email.trim().toLowerCase() === adminEmail.trim().toLowerCase();
+}
+
 /** The settings the stack passes in, read once. */
 export function settingsFrom(env = process.env) {
   return {
@@ -31,6 +41,7 @@ export function settingsFrom(env = process.env) {
     clientId: env.OIDC_CLIENT_ID,
     adminClaim: env.ADMIN_CLAIM,
     adminValue: env.ADMIN_VALUE,
+    adminEmail: env.ADMIN_EMAIL,
     workBucket: env.WORK_BUCKET,
     cluster: env.CLUSTER_ARN,
     taskDefinition: env.TASK_DEFINITION_ARN,
@@ -133,7 +144,7 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   verify ??= settings.issuer ? createVerifier({ issuer: settings.issuer, clientId: settings.clientId }) : null;
   async function admin(event) {
     const claims = await verify(bearer(event.headers));
-    const isAdmin = !settings.adminClaim || claimHas(claims, settings.adminClaim, settings.adminValue ?? "");
+    const isAdmin = isFirstAdmin(claims, settings.adminEmail) || !settings.adminClaim || claimHas(claims, settings.adminClaim, settings.adminValue ?? "");
     return { claims, isAdmin };
   }
 

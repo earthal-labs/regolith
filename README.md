@@ -16,7 +16,7 @@ From your computer with the AWS CDK, for testing:
 ```bash
 pnpm install
 pnpm stack:bootstrap   # once per account and region
-pnpm stack:deploy
+pnpm stack:deploy --parameters AdminEmail=you@example.com
 ```
 
 Then publish a catalog with the `PublishCommand` the stack prints (`portolan push s3://<bucket>/catalog`). The full walkthrough, parameters, outputs, a test
@@ -29,9 +29,7 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 | `PriceClass`      | `PriceClass_100` | CloudFront edge locations (100 = North America and Europe, the cheapest)             |
 | `WriterPrincipal` | blank            | Account ID or role ARN that may publish to `catalog/` and invalidate the cache       |
 | `SignIn`          | `Cognito`        | Add Data sign-in: `Cognito` (in the stack), `OIDC` (any provider) or `None`          |
-| `AdminEmail`      | blank            | Cognito: the first admin                                                             |
-
-`stack:deploy` needs Docker running: it builds the Add Data worker image.
+| `AdminEmail`      | **required**     | The first admin (Cognito emails them a temporary password)                           |
 
 ## What's in it
 
