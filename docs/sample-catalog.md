@@ -37,9 +37,10 @@ documentation for the `regolith:join` collection field (0.2.0 and later).
 ## Rebuild it
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install portolan-cli
-.venv/bin/python scripts/make-sample-catalog.py
+uv run --with portolan-cli python scripts/make-sample-catalog.py
 ```
+
+Without uv: make a virtual environment, `pip install portolan-cli` into it, and run the script with its Python.
 
 The script writes the grids, runs `portolan init` and `portolan add` for each day, fills in the title, providers and
 README that Portolan asks for, and finishes with `portolan check`. It was last run with Portolan CLI 0.10.0. In

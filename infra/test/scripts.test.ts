@@ -1,7 +1,12 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { credentialsEnv, takeProfile } from "../../scripts/lib/aws-env.mjs";
+import { cdkBin, credentialsEnv, isProfileName, takeProfile } from "../../scripts/lib/cdk.mjs";
 
-describe("scripts/cdk.mjs helpers", () => {
+describe("scripts/lib/cdk.mjs", () => {
+  it("finds the CDK CLI installed in infra/", () => {
+    expect(existsSync(cdkBin)).toBe(true);
+  });
+
   it("takes --profile <name> and --profile=<name> out of the CDK arguments", () => {
     const a = ["deploy", "Regolith", "--profile", "sso-admin", "--parameters", "SiteTitle=x"];
     expect(takeProfile(a)).toBe("sso-admin");
@@ -10,6 +15,11 @@ describe("scripts/cdk.mjs helpers", () => {
     expect(takeProfile(b)).toBe("dev");
     expect(b).toEqual(["diff"]);
     expect(takeProfile(["deploy"])).toBeUndefined();
+  });
+
+  it("accepts profile names and refuses anything a shell would interpret", () => {
+    for (const ok of ["default", "mantle", "sso-admin", "org.dev@team+1", "my_profile"]) expect(isProfileName(ok)).toBe(true);
+    for (const bad of ["a b", "x&calc", "x|y", "$(id)", "x;y", '"q"', ""]) expect(isProfileName(bad)).toBe(false);
   });
 
   it("turns export-credentials output into environment variables CDK reads", () => {

@@ -14,6 +14,9 @@ outputs its ARN as `WriterRoleArn`. The role can do only these things:
 It can't touch the viewer or anything else in the account. Leave `WriterPrincipal` blank and the role
 isn't created.
 
+Prefer a role ARN. An account ID trusts every role in that account that is allowed to assume roles, which is
+fine for your own test account but broad for production.
+
 A pipeline in another stack or account publishes like this:
 
 ```bash

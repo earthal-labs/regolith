@@ -22,8 +22,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 - The viewer uses regolith-ui 0.5.0: animated raster layers (`regolith:animate`, `regolith:zoom`), viewer settings from the root catalog (`regolith:viewer`), mobile layout, time slider and thumbnail fixes.
 - `pnpm test` finds a working Python 3 on Windows instead of calling `python3`, which is often the Microsoft Store alias there.
 - `pnpm stack:*` scripts work with SSO and other AWS CLI profiles: they pass the profile's temporary credentials to CDK. New `pnpm stack:bootstrap`.
-- The viewer uses regolith-ui 0.2.1: single-band COGs are coloured with a legend, and item-only dated collections can be switched on, so the
-  sample no longer needs an `overview` asset.
+- `pnpm release:package` runs CDK without `npx`, so it works on Windows, and its upload steps use a pinned `cdk-assets` instead of `@latest`.
+- `scripts/cdk.mjs` refuses profile names a shell would interpret. CI pins `cfn-lint` and cancels superseded runs. The viewer build no longer
+  typechecks twice in `pnpm check`.
 
 [#2]: https://github.com/earthal-labs/regolith/issues/2
 [#4]: https://github.com/earthal-labs/regolith/issues/4

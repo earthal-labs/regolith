@@ -5,8 +5,8 @@ static files built from [regolith-ui](https://github.com/earthal-labs/regolith-u
 
 ## Status
 
-Milestone 1 of 4 ([plan](https://claude.ai/artifact/AdM8P9CCKfH9CDA9Su8m6Z)). The stack passes `cdk synth`, `cfn-lint` and unit tests, but it has
-**not yet run in AWS**, and the one-click "Launch stack" link isn't published. Data is added with Portolan CLI. An upload pipeline (milestone 2), private
+Milestone 1 of 4 ([plan](https://claude.ai/artifact/AdM8P9CCKfH9CDA9Su8m6Z)). A test stack runs in AWS, deployed by hand with `pnpm stack:deploy`
+(December 2026). The one-click "Launch stack" link isn't published yet. Data is added with Portolan CLI. An upload pipeline (milestone 2), private
 catalogs (milestone 3) and customer-ready releases (milestone 4) come next.
 
 ## Deploy
@@ -51,7 +51,7 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 
 ## Develop
 
-Needs Node 22, pnpm 10, Python 3 and `cfn-lint` (`pip install cfn-lint`).
+Needs Node 22, pnpm 10, Python 3 and `cfn-lint` (`pip install cfn-lint`). Works on Windows, macOS and Linux.
 
 | Command                    | What it does                                                                                        |
 | -------------------------- | --------------------------------------------------------------------------------------------------- |

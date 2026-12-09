@@ -1,9 +1,8 @@
 # Deploying Regolith by hand (milestone 1)
 
-These are the steps to put a Regolith stack in an AWS account from your own computer and test it. Nothing in
-this repository has been deployed to AWS yet: the template is checked with `cdk synth`, `cfn-lint` and unit
-tests only, so the first deploy is also the first real test. Report anything that differs from what's written
-here.
+These are the steps to put a Regolith stack in an AWS account from your own computer and test it. They were
+first followed in December 2026 from Windows with an SSO profile. Report anything that differs from what's
+written here.
 
 Time: about 15 minutes the first time, most of it waiting for CloudFront.
 
@@ -11,7 +10,7 @@ Time: about 15 minutes the first time, most of it waiting for CloudFront.
 
 | Tool                       | Check                         | Install                                                                         |
 | -------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
-| Node.js 20 or newer        | `node -v`                     | <https://nodejs.org>                                                            |
+| Node.js 22                 | `node -v`                     | <https://nodejs.org>                                                            |
 | pnpm 10                    | `pnpm -v`                     | `npm install -g pnpm@10`                                                        |
 | AWS CLI v2, signed in      | `aws sts get-caller-identity` | <https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html> |
 | Git                        | `git --version`               | <https://git-scm.com>                                                           |

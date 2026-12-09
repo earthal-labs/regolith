@@ -4,8 +4,7 @@ Three synthetic daily temperature grids over Washington State, one Cloud Optimiz
 added with Portolan CLI so the result is exactly what `portolan push` publishes. Pushed to a Regolith stack, it
 shows a map with a time slider (regolith-ui 0.2.1 and later) without any custom code.
 
-    python3 -m venv .venv && .venv/bin/pip install portolan-cli
-    .venv/bin/python scripts/make-sample-catalog.py
+    uv run --with portolan-cli python scripts/make-sample-catalog.py
 
 Needs portolan-cli (it brings rasterio, numpy and pyproj). The values are made up: they are not a forecast.
 """
