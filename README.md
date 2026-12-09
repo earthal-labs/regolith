@@ -15,7 +15,7 @@ From your computer with the AWS CDK, for testing:
 
 ```bash
 pnpm install
-pnpm --filter infra exec cdk bootstrap   # once per account and region
+pnpm stack:bootstrap   # once per account and region
 pnpm stack:deploy
 ```
 
@@ -59,8 +59,9 @@ Needs Node 22, pnpm 10, Python 3 and `cfn-lint` (`pip install cfn-lint`).
 | `pnpm check`               | Typecheck, lint, format check, tests, build (viewer and `cdk synth`), then `cfn-lint`. CI runs this |
 | `pnpm --filter viewer dev` | Viewer at <http://localhost:5173>. `VITE_CATALOG_URL=<catalog.json>` points it at a catalog         |
 | `pnpm format`              | Prettier                                                                                            |
+| `pnpm stack:bootstrap`     | CDK bootstrap, once per account and region (needed for `stack:deploy` only)                         |
 | `pnpm stack:diff`          | What a deploy would change in your AWS account                                                      |
-| `pnpm stack:deploy`        | Deploys to the AWS account in your environment                                                      |
+| `pnpm stack:deploy`        | Deploys to the AWS account in your environment (`AWS_PROFILE` or `--profile`, SSO included)         |
 | `pnpm stack:destroy`       | Deletes the stack                                                                                   |
 
 ## Releasing

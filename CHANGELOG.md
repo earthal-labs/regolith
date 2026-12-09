@@ -19,6 +19,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- `pnpm test` finds a working Python 3 on Windows instead of calling `python3`, which is often the Microsoft Store alias there.
+- `pnpm stack:*` scripts work with SSO and other AWS CLI profiles: they pass the profile's temporary credentials to CDK. New `pnpm stack:bootstrap`.
 - The viewer uses regolith-ui 0.2.1: single-band COGs are coloured with a legend, and item-only dated collections can be switched on, so the
   sample no longer needs an `overview` asset.
 
