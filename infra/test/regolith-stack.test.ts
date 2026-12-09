@@ -19,6 +19,7 @@ function synth(release?: string) {
   const stack = new RegolithStack(app, "Regolith", {
     viewerDir,
     version: release ?? "dev",
+    ingestImage: release ? `public.ecr.aws/earthal-labs/regolith-ingest:${release}` : "build",
     synthesizer: release ? new CliCredentialsStackSynthesizer({ fileAssetsBucketName: "releases-${AWS::Region}", bucketPrefix: `${release}/` }) : undefined,
   });
   return Template.fromStack(stack);
@@ -138,9 +139,17 @@ describe("RegolithStack", () => {
       if (r.Type === "AWS::S3::Bucket") continue;
       expect([undefined, "Delete"], `${id} would be left behind`).toContain(r.DeletionPolicy);
     }
-    // Lambda log groups are created by the stack (not left to Lambda), so they go with it.
-    expect(ofType("AWS::Logs::LogGroup")).toHaveLength(2);
+    // Log groups are created by the stack (not left to Lambda or ECS), so they go with it: one per Lambda (catalog
+    // emptier, work-bucket emptier, viewer upload, API) and the ingest task's.
+    expect(ofType("AWS::Logs::LogGroup")).toHaveLength(5);
     for (const [, fn] of ofType("AWS::Lambda::Function")) expect(fn.Properties!.LoggingConfig).toBeDefined();
+    for (const [, task] of ofType("AWS::ECS::TaskDefinition")) {
+      const defs = task.Properties!.ContainerDefinitions as { LogConfiguration: { Options: Record<string, unknown> } }[];
+      for (const d of defs) expect(JSON.stringify(d.LogConfiguration.Options["awslogs-group"])).toContain("IngestLogs");
+    }
+    // The only bucket kept is the catalog; the work bucket (uploads, job records) is emptied and deleted.
+    const buckets = ofType("AWS::S3::Bucket");
+    expect(buckets.map(([, r]) => r.DeletionPolicy).sort()).toEqual(["Delete", { Ref: "CatalogOnDelete" }].sort());
   });
 
   it("serves the viewer at / and the catalog at /catalog/* through Origin Access Control", () => {
@@ -155,6 +164,7 @@ describe("RegolithStack", () => {
           Match.objectLike({ PathPattern: "/catalog/*.json", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/catalog/*items.parquet", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/catalog/*", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
+          Match.objectLike({ PathPattern: "/api/*", ViewerProtocolPolicy: "https-only" }),
         ],
       }),
     });
@@ -177,7 +187,7 @@ describe("RegolithStack", () => {
       ...ofType("AWS::CloudFront::ResponseHeadersPolicy").map(([, r]) => (r.Properties!.ResponseHeadersPolicyConfig as { Name: unknown }).Name),
       ...ofType("AWS::CloudFront::OriginAccessControl").map(([, r]) => (r.Properties!.OriginAccessControlConfig as { Name: unknown }).Name),
     ];
-    expect(names).toHaveLength(5);
+    expect(names).toHaveLength(6);
     for (const name of names) {
       expect(JSON.stringify(name)).toContain('"AWS::StackName"');
       expect(JSON.stringify(name)).toContain('"AWS::Region"');
@@ -204,7 +214,7 @@ describe("RegolithStack", () => {
         CacheBehaviors: { PathPattern: string; CachePolicyId: { Ref: string } }[];
       }
     ).CacheBehaviors;
-    expect(behaviors.map((b) => b.PathPattern)).toEqual(["/catalog/*.json", "/catalog/*items.parquet", "/catalog/*"]);
+    expect(behaviors.map((b) => b.PathPattern)).toEqual(["/catalog/*.json", "/catalog/*items.parquet", "/catalog/*", "/api/*"]);
     expect(behaviors[0]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
     // Portolan rewrites items.parquet in place on every push, so it must not get the data files' day-long cache.
     expect(behaviors[1]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
@@ -230,6 +240,7 @@ describe("RegolithStack", () => {
 
   it("outputs what a person needs after launch", () => {
     expect(Object.keys(json.Outputs).sort()).toEqual([
+      "AddDataUrl",
       "CatalogBucketName",
       "CatalogUrl",
       "DistributionId",
@@ -242,12 +253,107 @@ describe("RegolithStack", () => {
 
   it("synthesizes a quick-create template for a release: no bootstrap, assets from the release bucket", () => {
     const release = synth("v9.9.9").toJSON() as { Parameters: Record<string, unknown>; Rules?: unknown };
-    expect(Object.keys(release.Parameters).sort()).toEqual(["CatalogOnDelete", "PriceClass", "SiteTitle", "WriterPrincipal"]);
+    expect(Object.keys(release.Parameters).sort()).toEqual([
+      "AdminClaim",
+      "AdminEmail",
+      "AdminValue",
+      "CatalogOnDelete",
+      "OidcClientId",
+      "OidcIssuer",
+      "OidcScopes",
+      "PriceClass",
+      "SignIn",
+      "SiteTitle",
+      "WriterPrincipal",
+    ]);
     expect(release.Rules).toBeUndefined();
     const text = JSON.stringify(release);
     expect(text).toContain("releases-${AWS::Region}");
     expect(text).toContain("v9.9.9/");
     expect(text).not.toContain("cdk-hnb659fds");
+    // The ingest image comes from ECR Public, which Fargate pulls in any account and region.
+    expect(text).toContain("public.ecr.aws/earthal-labs/regolith-ingest:v9.9.9");
+  });
+
+  describe("Add Data", () => {
+    const resources = (type: string) => ofType(type).map(([, r]) => r);
+
+    it("signs people in with Cognito by default, or any OIDC provider, or not at all", () => {
+      expect(json.Parameters.SignIn).toMatchObject({ Default: "Cognito", AllowedValues: ["Cognito", "OIDC", "None"] });
+      for (const type of ["AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::Cognito::UserPoolDomain", "AWS::Cognito::UserPoolGroup"]) {
+        expect(
+          resources(type).map((r) => r.Condition),
+          type,
+        ).toEqual(["UseCognito"]);
+      }
+      expect(resources("AWS::Cognito::UserPoolUser").map((r) => r.Condition)).toEqual(["HasFirstAdmin"]);
+      // Nobody signs themselves up: admins are invited.
+      template.hasResourceProperties("AWS::Cognito::UserPool", { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
+      // A public client with the authorization code flow (PKCE in the browser), returning to add.html.
+      template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
+        GenerateSecret: false,
+        AllowedOAuthFlows: ["code"],
+        CallbackURLs: [{ "Fn::Join": ["", ["https://", { "Fn::GetAtt": [Match.stringLikeRegexp("^Distribution"), "DomainName"] }, "/add.html"]] }],
+      });
+    });
+
+    it("gives the API the issuer and client of whichever provider is chosen", () => {
+      const [api] = ofType("AWS::Lambda::Function").filter(([id]) => id.startsWith("AddDataApi"));
+      const env = (api![1].Properties!.Environment as { Variables: Record<string, unknown> }).Variables;
+      expect(JSON.stringify(env.OIDC_ISSUER)).toMatch(/"Fn::If":\["UseCognito".*"Fn::If":\["UseOidc",\{"Ref":"OidcIssuer"\},""\]/);
+      expect(JSON.stringify(env.OIDC_CLIENT_ID)).toContain('{"Ref":"OidcClientId"}');
+      expect(env.ADMIN_CLAIM).toEqual({ Ref: "AdminClaim" });
+    });
+
+    it("sends /api/* to the API without caching, forwarding the Authorization header", () => {
+      const behaviors = (
+        Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig as {
+          CacheBehaviors: { PathPattern: string; AllowedMethods: string[]; CachePolicyId: { Ref: string } }[];
+        }
+      ).CacheBehaviors;
+      const api = behaviors.find((b) => b.PathPattern === "/api/*")!;
+      expect(api.AllowedMethods).toContain("POST");
+      const policy = json.Resources[api.CachePolicyId.Ref]!.Properties!.CachePolicyConfig as {
+        MaxTTL: number;
+        ParametersInCacheKeyAndForwardedToOrigin: { HeadersConfig: { Headers: string[] } };
+      };
+      expect(policy.MaxTTL).toBeLessThanOrEqual(1);
+      expect(policy.ParametersInCacheKeyAndForwardedToOrigin.HeadersConfig.Headers).toEqual(["Authorization"]);
+    });
+
+    it("lets the ingest task publish to catalog/ and nothing else in the catalog bucket", () => {
+      const policies = ofType("AWS::IAM::Policy").filter(([id]) => id.startsWith("AddDataIngestTaskTaskRole"));
+      expect(policies).toHaveLength(1);
+      const text = JSON.stringify(policies[0]![1].Properties!.PolicyDocument);
+      expect(text).toContain('"/catalog/*"');
+      expect(text).toContain('"s3:prefix":["catalog","catalog/*"]');
+      expect(text).not.toMatch(/"s3:\*"|"cloudfront:\*"|"ecs:\*"/);
+    });
+
+    it("lets the API start only the ingest task, in its own cluster", () => {
+      const [, policy] = ofType("AWS::IAM::Policy").find(([id]) => id.startsWith("AddDataApiServiceRole"))!;
+      const statements = (policy.Properties!.PolicyDocument as { Statement: { Action: string | string[]; Resource: unknown; Condition?: unknown }[] })
+        .Statement;
+      const run = statements.find((s) => s.Action === "ecs:RunTask")!;
+      expect(JSON.stringify(run.Resource)).toContain("AddDataIngestTask");
+      expect(JSON.stringify(run.Condition)).toContain("ecs:cluster");
+      expect(JSON.stringify(statements)).not.toContain("/catalog/");
+    });
+
+    it("runs the task in public subnets with no NAT gateway, so idle costs nothing", () => {
+      template.resourceCountIs("AWS::EC2::NatGateway", 0);
+      template.resourceCountIs("AWS::EC2::Subnet", 2);
+      template.hasResourceProperties("AWS::ECS::TaskDefinition", { RequiresCompatibilities: ["FARGATE"], EphemeralStorage: { SizeInGiB: 50 } });
+    });
+
+    it("tells the viewer how to sign in, with no secrets", () => {
+      const [, deploy] = ofType("Custom::CDKBucketDeployment")[0]!;
+      // config.json's values that come from the template are filled in at deploy time (SourceMarkers).
+      const text = JSON.stringify(deploy.Properties!.SourceMarkers);
+      expect(text).toContain('{"Ref":"AdminClaim"}');
+      expect(text).toContain('"UseCognito"');
+      expect(text).not.toMatch(/secret/i);
+    });
   });
 });
 

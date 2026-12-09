@@ -1,0 +1,312 @@
+import { fileURLToPath } from "node:url";
+import { Aws, CfnCondition, CfnParameter, Duration, Fn, RemovalPolicy, Stack } from "aws-cdk-lib";
+import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
+import * as integrations from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
+import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
+import * as cognito from "aws-cdk-lib/aws-cognito";
+import * as ec2 from "aws-cdk-lib/aws-ec2";
+import * as ecs from "aws-cdk-lib/aws-ecs";
+import * as iam from "aws-cdk-lib/aws-iam";
+import * as lambda from "aws-cdk-lib/aws-lambda";
+import * as logs from "aws-cdk-lib/aws-logs";
+import * as s3 from "aws-cdk-lib/aws-s3";
+import { Construct } from "constructs";
+
+/** Where the API lives on the viewer's own origin. */
+export const API_PREFIX = "api";
+/** Sign-in choices. Any OpenID Connect provider fits "OIDC": Keycloak, Clerk, Auth0, Entra ID, Okta, your own. */
+export const SIGN_IN = ["Cognito", "OIDC", "None"] as const;
+
+export interface AddDataProps {
+  catalogBucket: s3.IBucket;
+  catalogPrefix: string;
+  distribution: cloudfront.Distribution;
+  distributionArn: string;
+  siteTitle: string;
+  /** "build" builds ingest/Dockerfile on deploy (needs Docker); anything else is an image URI. */
+  ingestImage: string;
+  /** Makes a CloudFormation custom resource that empties a bucket when the stack is deleted. */
+  emptyOnDelete: (scope: Construct, bucket: s3.IBucket) => void;
+}
+
+/**
+ * Add Data: sign-in, an API at /api/*, a bucket for uploads and job records, and a Fargate task that runs
+ * Portolan CLI on each job (see ingest/ and docs/add-data.md).
+ *
+ * Sign-in is OpenID Connect throughout. The stack makes a Cognito user pool by default; with SignIn=OIDC it uses
+ * any other provider instead. With SignIn=None there is no sign-in and the API refuses every request.
+ * Everything here costs nothing while idle except a few cents of S3 storage.
+ */
+export class AddData extends Construct {
+  readonly viewerAuth: Record<string, string>;
+  readonly signInOn: CfnCondition;
+
+  constructor(scope: Construct, id: string, props: AddDataProps) {
+    super(scope, id);
+    const stack = Stack.of(this);
+    const { catalogBucket, distribution } = props;
+    const origin = `https://${distribution.distributionDomainName}`;
+    const addPage = `${origin}/add.html`;
+
+    // ---- Parameters -------------------------------------------------------------------------------------------
+    const signIn = new CfnParameter(stack, "SignIn", {
+      type: "String",
+      default: "Cognito",
+      allowedValues: [...SIGN_IN],
+      description:
+        "Who may add data from the browser. Cognito: the stack makes a user pool (set AdminEmail). OIDC: your own OpenID Connect provider (Keycloak, Clerk, Auth0, Entra ID...). None: no web sign-in; publish with Portolan CLI.",
+    });
+    const adminEmail = new CfnParameter(stack, "AdminEmail", {
+      type: "String",
+      default: "",
+      allowedPattern: "^([^@\\s]+@[^@\\s]+\\.[^@\\s]+)?$",
+      constraintDescription: "an email address, or blank",
+      description: "Cognito only. The first admin: Cognito emails them a temporary password. Add more people in the Cognito console (group: admins).",
+    });
+    const oidcIssuer = new CfnParameter(stack, "OidcIssuer", {
+      type: "String",
+      default: "",
+      allowedPattern: "^(https://[^\\s]+)?$",
+      constraintDescription: "an https:// URL, or blank",
+      description: "OIDC only. The provider's issuer URL (its /.well-known/openid-configuration must be public).",
+    });
+    const oidcClientId = new CfnParameter(stack, "OidcClientId", {
+      type: "String",
+      default: "",
+      description: "OIDC only. The client id of a public client (authorization code with PKCE) whose redirect URL is <viewer>/add.html.",
+    });
+    const oidcScopes = new CfnParameter(stack, "OidcScopes", {
+      type: "String",
+      default: "openid profile email",
+      description: "OIDC only. Scopes to ask for, separated by spaces.",
+    });
+    const adminClaim = new CfnParameter(stack, "AdminClaim", {
+      type: "String",
+      default: "cognito:groups",
+      description:
+        "The token claim that marks an admin, e.g. cognito:groups (Cognito), groups, roles, or realm_access.roles (Keycloak). Blank lets every signed-in person add data.",
+    });
+    const adminValue = new CfnParameter(stack, "AdminValue", {
+      type: "String",
+      default: "admins",
+      description: "The value that claim must hold for an admin.",
+    });
+    this.parameters = [signIn, adminEmail, oidcIssuer, oidcClientId, oidcScopes, adminClaim, adminValue].map((p) => p.logicalId);
+
+    const useCognito = new CfnCondition(stack, "UseCognito", { expression: Fn.conditionEquals(signIn.valueAsString, "Cognito") });
+    const useOidc = new CfnCondition(stack, "UseOidc", { expression: Fn.conditionEquals(signIn.valueAsString, "OIDC") });
+    const firstAdmin = new CfnCondition(stack, "HasFirstAdmin", {
+      expression: Fn.conditionAnd(useCognito, Fn.conditionNot(Fn.conditionEquals(adminEmail.valueAsString, ""))),
+    });
+    this.signInOn = new CfnCondition(stack, "SignInOn", { expression: Fn.conditionOr(useCognito, useOidc) });
+
+    // ---- Cognito (the default provider) -----------------------------------------------------------------------
+    const pool = new cognito.UserPool(this, "Users", {
+      selfSignUpEnabled: false,
+      signInAliases: { email: true },
+      autoVerify: { email: true },
+      accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      passwordPolicy: { minLength: 12 },
+      // People sign in here to change the catalog. Deleting the stack deletes them too: nothing but the catalog
+      // bucket outlives the stack.
+      removalPolicy: RemovalPolicy.DESTROY,
+      deletionProtection: false,
+    });
+    // The hosted sign-in page's address must be unique in the region; the stack's id makes it so.
+    pool.addDomain("Domain", {
+      cognitoDomain: { domainPrefix: Fn.join("-", ["regolith", Fn.select(2, Fn.split("/", Aws.STACK_ID))]) },
+    });
+    const client = pool.addClient("Viewer", {
+      generateSecret: false,
+      authFlows: { userSrp: false },
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+        callbackUrls: [addPage],
+        logoutUrls: [addPage],
+      },
+      preventUserExistenceErrors: true,
+      accessTokenValidity: Duration.hours(1),
+      idTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.days(1),
+    });
+    new cognito.CfnUserPoolGroup(this, "Admins", { userPoolId: pool.userPoolId, groupName: "admins", description: "May add data to the catalog" });
+    const admin = new cognito.CfnUserPoolUser(this, "FirstAdmin", {
+      userPoolId: pool.userPoolId,
+      username: adminEmail.valueAsString,
+      userAttributes: [
+        { name: "email", value: adminEmail.valueAsString },
+        { name: "email_verified", value: "true" },
+      ],
+      desiredDeliveryMediums: ["EMAIL"],
+    });
+    const membership = new cognito.CfnUserPoolUserToGroupAttachment(this, "FirstAdminIsAdmin", {
+      userPoolId: pool.userPoolId,
+      username: adminEmail.valueAsString,
+      groupName: "admins",
+    });
+    membership.node.addDependency(admin);
+    membership.node.addDependency(this.node.findChild("Admins"));
+    admin.cfnOptions.condition = firstAdmin;
+    membership.cfnOptions.condition = firstAdmin;
+    for (const c of pool.node.findAll()) {
+      if (c instanceof cognito.CfnUserPool || c instanceof cognito.CfnUserPoolDomain || c instanceof cognito.CfnUserPoolClient)
+        c.cfnOptions.condition = useCognito;
+    }
+    (this.node.findChild("Admins") as cognito.CfnUserPoolGroup).cfnOptions.condition = useCognito;
+
+    const pick = (cognitoValue: string, oidcValue: string) =>
+      Fn.conditionIf(useCognito.logicalId, cognitoValue, Fn.conditionIf(useOidc.logicalId, oidcValue, "")).toString();
+    const issuer = pick(pool.userPoolProviderUrl, oidcIssuer.valueAsString);
+    const clientId = pick(client.userPoolClientId, oidcClientId.valueAsString);
+    const scopes = Fn.conditionIf(useCognito.logicalId, "openid email profile", oidcScopes.valueAsString).toString();
+
+    // What the viewer needs to sign people in (config.json). No secrets: the client is public and uses PKCE.
+    this.viewerAuth = {
+      issuer,
+      clientId,
+      scopes,
+      adminClaim: adminClaim.valueAsString,
+      adminValue: adminValue.valueAsString,
+      provider: signIn.valueAsString,
+    };
+
+    // ---- Work bucket: uploads and job records -----------------------------------------------------------------
+    const work = new s3.Bucket(this, "WorkBucket", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.DESTROY,
+      lifecycleRules: [
+        { id: "expire-uploads", prefix: "uploads/", expiration: Duration.days(3), abortIncompleteMultipartUploadAfter: Duration.days(1) },
+        { id: "expire-jobs", prefix: "jobs/", expiration: Duration.days(30) },
+      ],
+      // The browser uploads straight to S3 with a presigned URL from the API.
+      cors: [{ allowedMethods: [s3.HttpMethods.PUT], allowedOrigins: [origin], allowedHeaders: ["content-type"], exposedHeaders: ["ETag"], maxAge: 3600 }],
+    });
+    props.emptyOnDelete(this, work);
+
+    // ---- Network for the task: public subnets only (no NAT gateway, so no hourly cost) ---------------------------
+    const vpc = new ec2.Vpc(this, "Network", {
+      maxAzs: 2,
+      natGateways: 0,
+      subnetConfiguration: [{ name: "public", subnetType: ec2.SubnetType.PUBLIC, cidrMask: 24 }],
+      // CDK would add a Lambda for this, with a log group that outlives the stack. The task uses its own group.
+      restrictDefaultSecurityGroup: false,
+    });
+    vpc.addGatewayEndpoint("S3", { service: ec2.GatewayVpcEndpointAwsService.S3 });
+    const taskSecurityGroup = new ec2.SecurityGroup(this, "TaskSecurityGroup", {
+      vpc,
+      description: "Regolith ingest task: outbound only",
+      allowAllOutbound: true,
+    });
+
+    // ---- The ingest task --------------------------------------------------------------------------------------
+    const cluster = new ecs.Cluster(this, "Cluster", { vpc, containerInsightsV2: ecs.ContainerInsights.DISABLED });
+    const task = new ecs.FargateTaskDefinition(this, "IngestTask", {
+      cpu: 2048,
+      memoryLimitMiB: 8192,
+      ephemeralStorageGiB: 50,
+      runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.X86_64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
+    });
+    const taskLogs = new logs.LogGroup(this, "IngestLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
+    const image =
+      props.ingestImage === "build"
+        ? ecs.ContainerImage.fromAsset(fileURLToPath(new URL("../../ingest", import.meta.url)))
+        : ecs.ContainerImage.fromRegistry(props.ingestImage);
+    const container = task.addContainer("ingest", {
+      image,
+      logging: ecs.LogDrivers.awsLogs({ logGroup: taskLogs, streamPrefix: "ingest" }),
+      environment: {
+        WORK_BUCKET: work.bucketName,
+        CATALOG_BUCKET: catalogBucket.bucketName,
+        CATALOG_PREFIX: props.catalogPrefix,
+        DISTRIBUTION_ID: distribution.distributionId,
+        CATALOG_TITLE: props.siteTitle,
+        PUBLIC_URL: `${origin}/`,
+      },
+    });
+    work.grantRead(task.taskRole, "uploads/*");
+    work.grantRead(task.taskRole, "jobs/*");
+    work.grantPut(task.taskRole, "jobs/*");
+    task.taskRole.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        actions: ["s3:ListBucket"],
+        resources: [catalogBucket.bucketArn],
+        conditions: { StringLike: { "s3:prefix": [props.catalogPrefix, `${props.catalogPrefix}/*`] } },
+      }),
+    );
+    task.taskRole.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        actions: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+        resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*`)],
+      }),
+    );
+    task.taskRole.addToPrincipalPolicy(
+      new iam.PolicyStatement({ actions: ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"], resources: [props.distributionArn] }),
+    );
+
+    // ---- API --------------------------------------------------------------------------------------------------
+    const apiLogs = new logs.LogGroup(this, "ApiLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
+    const fn = new lambda.Function(this, "Api", {
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: "index.handler",
+      code: lambda.Code.fromAsset(fileURLToPath(new URL("../lambda/api", import.meta.url))),
+      timeout: Duration.seconds(15),
+      memorySize: 256,
+      logGroup: apiLogs,
+      description: "Regolith Add Data API: sign-in check, upload URLs, ingest jobs",
+      environment: {
+        OIDC_ISSUER: issuer,
+        OIDC_CLIENT_ID: clientId,
+        ADMIN_CLAIM: adminClaim.valueAsString,
+        ADMIN_VALUE: adminValue.valueAsString,
+        WORK_BUCKET: work.bucketName,
+        CLUSTER_ARN: cluster.clusterArn,
+        TASK_DEFINITION_ARN: task.taskDefinitionArn,
+        CONTAINER_NAME: container.containerName,
+        SUBNETS: Fn.join(
+          ",",
+          vpc.publicSubnets.map((s) => s.subnetId),
+        ),
+        SECURITY_GROUP: taskSecurityGroup.securityGroupId,
+      },
+    });
+    work.grantReadWrite(fn, "jobs/*");
+    work.grantPut(fn, "uploads/*"); // presigned upload URLs carry the function's own permission
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ecs:RunTask"],
+        resources: [task.taskDefinitionArn],
+        conditions: { ArnEquals: { "ecs:cluster": cluster.clusterArn } },
+      }),
+    );
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["iam:PassRole"], resources: [task.taskRole.roleArn, task.obtainExecutionRole().roleArn] }));
+
+    const api = new apigw.HttpApi(this, "HttpApi", { description: "Regolith Add Data API (reached through CloudFront at /api/*)", createDefaultStage: true });
+    api.addRoutes({ path: `/${API_PREFIX}/{proxy+}`, methods: [apigw.HttpMethod.ANY], integration: new integrations.HttpLambdaIntegration("Lambda", fn) });
+
+    // CloudFront forwards the Authorization header only when it is part of the cache key, and a cache key needs a
+    // TTL above zero. The API answers `Cache-Control: no-store`, so nothing is actually cached.
+    const apiCache = new cloudfront.CachePolicy(this, "ApiCachePolicy", {
+      cachePolicyName: Fn.join("-", [Aws.STACK_NAME, Aws.REGION, "api"]),
+      comment: "Regolith API: Authorization in the key, nothing kept",
+      defaultTtl: Duration.seconds(0),
+      minTtl: Duration.seconds(0),
+      maxTtl: Duration.seconds(1),
+      headerBehavior: cloudfront.CacheHeaderBehavior.allowList("Authorization"),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.all(),
+    });
+    distribution.addBehavior(`/${API_PREFIX}/*`, new origins.HttpOrigin(Fn.select(2, Fn.split("/", api.apiEndpoint))), {
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+      cachePolicy: apiCache,
+      originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+    });
+  }
+
+  /** Parameter logical ids, for the console's parameter groups. */
+  readonly parameters: string[];
+}

@@ -16,6 +16,10 @@ Time: about 15 minutes the first time, most of it waiting for CloudFront.
 | Git                        | `git --version`               | <https://git-scm.com>                                                           |
 | Python 3 (for `pnpm test`) | `python --version`            | <https://www.python.org/downloads/> or `uv python install`                      |
 | Portolan CLI (to add data) | `portolan --version`          | `uv tool install portolan-cli` or `pip install portolan-cli`                    |
+| Docker Desktop, running    | `docker info`                 | <https://www.docker.com/products/docker-desktop/>                               |
+
+`pnpm stack:deploy` builds the Add Data worker's container image (`ingest/`) and pushes it to the CDK bootstrap
+repository, so Docker must be running. The one-click template doesn't need Docker: it uses a published image.
 
 The viewer installs regolith-ui (public) from GitHub at a pinned release tag until it is on npm, so `pnpm
 install` needs Git and network access to github.com, and no sign-in.
@@ -79,12 +83,16 @@ Parameters (all optional) go on the end:
 pnpm stack:deploy --parameters SiteTitle="Olympia test" --parameters CatalogOnDelete=Delete
 ```
 
-| Parameter         | Default          | Meaning                                                                                                                                                     |
-| ----------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SiteTitle`       | blank            | Header title. Blank uses the catalog's title.                                                                                                               |
-| `CatalogOnDelete` | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted. `Delete` empties and removes it. For a throwaway test stack, `Delete` saves a manual clean-up. |
-| `PriceClass`      | `PriceClass_100` | CloudFront edge locations. 100 covers North America and Europe and is the cheapest.                                                                         |
-| `WriterPrincipal` | blank            | An account ID or role ARN allowed to publish to `catalog/` and invalidate the cache, e.g. a scheduled pipeline. See [publishing.md](publishing.md).         |
+| Parameter                                  | Default                    | Meaning                                                                                                                                                     |
+| ------------------------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SiteTitle`                                | blank                      | Header title. Blank uses the catalog's title.                                                                                                               |
+| `CatalogOnDelete`                          | `Retain`                   | `Retain` keeps the catalog bucket when the stack is deleted. `Delete` empties and removes it. For a throwaway test stack, `Delete` saves a manual clean-up. |
+| `PriceClass`                               | `PriceClass_100`           | CloudFront edge locations. 100 covers North America and Europe and is the cheapest.                                                                         |
+| `WriterPrincipal`                          | blank                      | An account ID or role ARN allowed to publish to `catalog/` and invalidate the cache, e.g. a scheduled pipeline. See [publishing.md](publishing.md).         |
+| `SignIn`                                   | `Cognito`                  | Who may use Add Data. `Cognito` makes a user pool in the stack, `OIDC` uses your own provider, `None` turns Add Data off. See [add-data.md](add-data.md).   |
+| `AdminEmail`                               | blank                      | Cognito only: the first admin. Cognito emails them a temporary password.                                                                                    |
+| `OidcIssuer`, `OidcClientId`, `OidcScopes` | blank                      | OIDC only: your provider's issuer URL and a public client (code + PKCE) with redirect URL `<ViewerUrl>/add.html`.                                           |
+| `AdminClaim`, `AdminValue`                 | `cognito:groups`, `admins` | The token claim (dotted path) and value that make someone an admin.                                                                                         |
 
 When it finishes it prints the outputs:
 
@@ -92,6 +100,7 @@ When it finishes it prints the outputs:
 | ------------------- | ------------------------------------------------------------------------------------------- |
 | `ViewerUrl`         | The map. Open it: a new stack shows "Your stack is running. It doesn't have a catalog yet." |
 | `PortalUrl`         | The dataset portal (gallery and item pages).                                                |
+| `AddDataUrl`        | The Add Data wizard (unless `SignIn=None`).                                                 |
 | `CatalogUrl`        | The root `catalog.json`, for QGIS, STAC Browser or code.                                    |
 | `CatalogBucketName` | The private bucket.                                                                         |
 | `PublishCommand`    | The exact `portolan push` command for this stack.                                           |
@@ -106,7 +115,10 @@ aws cloudformation describe-stacks --stack-name Regolith --query "Stacks[0].Outp
 
 ## 6. Add data
 
-In a folder on your computer:
+From the browser: open `AddDataUrl`, sign in with the `AdminEmail` account (Cognito asks you to set a password the
+first time), and follow the four steps. Details in [add-data.md](add-data.md).
+
+Or from a folder on your computer:
 
 ```bash
 portolan init --title "Olympia test" --license CC-BY-4.0
@@ -148,6 +160,9 @@ aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/
 - [ ] `CatalogUrl` opens in QGIS (Data Source Manager, STAC) or another STAC client.
 - [ ] `https://<bucket>.s3.amazonaws.com/catalog/catalog.json` is refused (the bucket is private).
 - [ ] With `WriterPrincipal` set to your own account ID: assume `WriterRoleArn`, `portolan push` works, and writing outside `catalog/` is refused.
+- [ ] Add Data: sign in at `AddDataUrl`; a non-admin user is refused; upload a GeoParquet or a zipped shapefile, check it, publish it, and
+      it appears in the portal within a minute with your name as publisher. Then add a raster as a new time step of an existing dataset.
+- [ ] Add Data from a URL and from a REST FeatureServer. A URL to a private address (e.g. `https://10.0.0.1/x.tif`) is refused.
 - [ ] Updating: change `SiteTitle` with `pnpm stack:deploy --parameters SiteTitle=New`, reload, the title changes and the data is untouched.
 
 ## 8. Delete

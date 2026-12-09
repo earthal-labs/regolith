@@ -1,0 +1,556 @@
+/* Add Data page. Library tokens only, so it matches the portal. Active and chosen things get a light fill, never a
+   coloured edge bar. */
+
+.regolith-addpage {
+  min-height: 100%;
+  background: var(--rgl-surface, #f5f7fa);
+  color: var(--rgl-text, #1c2430);
+  font-family: var(--rgl-font, system-ui, sans-serif);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.regolith-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.regolith-muted {
+  color: var(--rgl-muted, #5a6573);
+}
+
+/* ---- Top bar ------------------------------------------------------------------------------------------------- */
+.regolith-addbar {
+  background: var(--rgl-bg, #fff);
+  border-bottom: 1px solid var(--rgl-border, #d5dbe3);
+}
+
+.regolith-addbar__inner {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  max-width: 80rem;
+  min-height: 3.5rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.regolith-addbar__title {
+  font-weight: 600;
+  font-size: var(--rgl-font-md, 1rem);
+  color: inherit;
+  text-decoration: none;
+}
+
+.regolith-addbar__links {
+  display: flex;
+  gap: 0.25rem;
+  flex: 1;
+}
+
+.regolith-addbar__links a {
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--rgl-radius, 4px);
+  color: var(--rgl-text, #1c2430);
+  font-size: var(--rgl-font-sm, 0.875rem);
+  text-decoration: none;
+}
+
+.regolith-addbar__links a:hover {
+  background: var(--rgl-accent-soft, #e8f0fb);
+}
+
+.regolith-addbar__links a[aria-current="page"] {
+  background: var(--rgl-accent-soft, #e8f0fb);
+  color: var(--rgl-accent, #1d5fb8);
+  font-weight: 600;
+}
+
+.regolith-addbar__user {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--rgl-font-sm, 0.875rem);
+}
+
+/* ---- Page ---------------------------------------------------------------------------------------------------- */
+.regolith-addmain {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.regolith-addmain__h1 {
+  margin: 0 0 1.25rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.regolith-add {
+  display: grid;
+  gap: 1rem;
+}
+
+.regolith-add__panel {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1.5rem;
+  background: var(--rgl-bg, #fff);
+  border: 1px solid var(--rgl-border, #d5dbe3);
+  border-radius: calc(var(--rgl-radius, 4px) * 2);
+}
+
+.regolith-add__title {
+  margin: 0;
+  font-size: var(--rgl-font-lg, 1.25rem);
+  font-weight: 600;
+}
+
+.regolith-add__title:focus {
+  outline: none;
+}
+
+.regolith-add__lead {
+  margin: 0;
+  color: var(--rgl-muted, #5a6573);
+}
+
+.regolith-add__nav {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rgl-border, #d5dbe3);
+}
+
+/* ---- Stepper ------------------------------------------------------------------------------------------------- */
+.regolith-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.regolith-stepper__step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--rgl-radius, 4px);
+  color: var(--rgl-muted, #5a6573);
+  font-size: var(--rgl-font-sm, 0.875rem);
+}
+
+.regolith-stepper__step--current {
+  background: var(--rgl-accent-soft, #e8f0fb);
+  color: var(--rgl-accent, #1d5fb8);
+  font-weight: 600;
+}
+
+.regolith-stepper__step--done {
+  color: var(--rgl-text, #1c2430);
+}
+
+.regolith-stepper__mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: var(--rgl-font-xs, 0.75rem);
+  line-height: 1;
+}
+
+.regolith-stepper__step--current .regolith-stepper__mark {
+  background: var(--rgl-accent, #1d5fb8);
+  border-color: var(--rgl-accent, #1d5fb8);
+  color: #fff;
+}
+
+.regolith-stepper__step--done .regolith-stepper__mark {
+  background: var(--rgl-success-soft, #e6f4ea);
+  border-color: var(--rgl-success, #1e7b34);
+  color: var(--rgl-success, #1e7b34);
+}
+
+/* ---- Source tiles -------------------------------------------------------------------------------------------- */
+.regolith-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.regolith-source {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--rgl-border, #d5dbe3);
+  border-radius: var(--rgl-radius, 4px);
+  background: var(--rgl-bg, #fff);
+  cursor: pointer;
+}
+
+.regolith-source:hover {
+  border-color: var(--rgl-accent, #1d5fb8);
+}
+
+.regolith-source--on {
+  background: var(--rgl-accent-soft, #e8f0fb);
+  border-color: var(--rgl-accent, #1d5fb8);
+}
+
+.regolith-source input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.regolith-source:has(input:focus-visible) {
+  outline: 2px solid var(--rgl-focus, #1d5fb8);
+  outline-offset: 2px;
+}
+
+.regolith-source__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--rgl-surface, #f5f7fa);
+  color: var(--rgl-accent, #1d5fb8);
+}
+
+.regolith-source--on .regolith-source__icon {
+  background: var(--rgl-bg, #fff);
+}
+
+.regolith-source__text {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.regolith-source__label {
+  font-weight: 600;
+  font-size: var(--rgl-font-sm, 0.875rem);
+}
+
+.regolith-source__hint {
+  color: var(--rgl-muted, #5a6573);
+  font-size: var(--rgl-font-xs, 0.75rem);
+  line-height: 1.35;
+}
+
+/* ---- File drop ----------------------------------------------------------------------------------------------- */
+.regolith-drop-wrap {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.regolith-drop {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  border: 1px dashed var(--rgl-border, #b8c1cc);
+  border-radius: var(--rgl-radius, 4px);
+  background: var(--rgl-surface, #f5f7fa);
+  text-align: center;
+}
+
+.regolith-drop--over {
+  background: var(--rgl-accent-soft, #e8f0fb);
+  border-color: var(--rgl-accent, #1d5fb8);
+}
+
+.regolith-drop__icon {
+  color: var(--rgl-accent, #1d5fb8);
+}
+
+.regolith-drop__text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.regolith-drop__hint {
+  margin: 0;
+  color: var(--rgl-muted, #5a6573);
+  font-size: var(--rgl-font-xs, 0.75rem);
+}
+
+.regolith-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--rgl-border, #d5dbe3);
+  border-radius: var(--rgl-radius, 4px);
+}
+
+.regolith-files__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  font-size: var(--rgl-font-sm, 0.875rem);
+}
+
+.regolith-files__row + .regolith-files__row {
+  border-top: 1px solid var(--rgl-border, #d5dbe3);
+}
+
+.regolith-files__name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.regolith-files__size {
+  color: var(--rgl-muted, #5a6573);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Job progress -------------------------------------------------------------------------------------------- */
+.regolith-job__waiting {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--rgl-muted, #5a6573);
+}
+
+.regolith-job {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.regolith-job__step {
+  font-size: var(--rgl-font-sm, 0.8rem);
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2rem;
+  color: var(--rgl-muted, #5a6573);
+}
+
+.regolith-job__step--running {
+  color: var(--rgl-text, #1c2430);
+  font-weight: 600;
+}
+
+.regolith-job__step--done {
+  color: var(--rgl-text, #1c2430);
+}
+
+.regolith-job__step--failed {
+  color: var(--rgl-error, #b3261e);
+}
+
+.regolith-job__mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1px solid var(--rgl-border, #d5dbe3);
+  border-radius: 50%;
+}
+
+.regolith-job__step--done .regolith-job__mark {
+  border-color: var(--rgl-success, #1e7b34);
+  color: var(--rgl-success, #1e7b34);
+}
+
+.regolith-job__step--running .regolith-job__mark {
+  border-color: transparent;
+}
+
+/* ---- Facts and findings -------------------------------------------------------------------------------------- */
+.regolith-facts {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--rgl-border, #d5dbe3);
+  border-radius: var(--rgl-radius, 4px);
+}
+
+.regolith-facts__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.75rem 1.5rem;
+  margin: 0;
+}
+
+.regolith-facts__row dt,
+.regolith-facts__label {
+  margin: 0 0 0.125rem;
+  color: var(--rgl-muted, #5a6573);
+  font-size: var(--rgl-font-xs, 0.75rem);
+}
+
+.regolith-facts__row dd {
+  margin: 0;
+  font-size: var(--rgl-font-sm, 0.875rem);
+  overflow-wrap: anywhere;
+}
+
+.regolith-review {
+  padding: 1rem;
+  border: 1px solid var(--rgl-border, #d5dbe3);
+  border-radius: var(--rgl-radius, 4px);
+}
+
+.regolith-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.regolith-findings ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.regolith-findings__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: var(--rgl-font-sm, 0.875rem);
+}
+
+.regolith-findings__row > svg {
+  flex: none;
+  margin-top: 0.15em;
+}
+
+.regolith-findings__row--error > svg {
+  color: var(--rgl-error, #b3261e);
+}
+
+.regolith-findings__row--warning > svg {
+  color: var(--rgl-warning, #8a5a00);
+}
+
+.regolith-ok {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--rgl-success, #1e7b34);
+  font-size: var(--rgl-font-sm, 0.875rem);
+}
+
+.regolith-layers {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--rgl-border, #d5dbe3);
+  border-radius: var(--rgl-radius, 4px);
+}
+
+.regolith-layers legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+  font-size: var(--rgl-font-sm, 0.875rem);
+}
+
+.regolith-layers__row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--rgl-font-sm, 0.875rem);
+}
+
+/* ---- Form ---------------------------------------------------------------------------------------------------- */
+.regolith-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.regolith-form__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.regolith-select,
+.regolith-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--rgl-border, #b8c1cc);
+  border-radius: var(--rgl-radius, 4px);
+  background: var(--rgl-bg, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: var(--rgl-font-sm, 0.875rem);
+}
+
+.regolith-select {
+  min-height: 2.25rem;
+}
+
+.regolith-textarea {
+  resize: vertical;
+}
+
+.regolith-select:focus-visible,
+.regolith-textarea:focus-visible {
+  outline: 2px solid var(--rgl-focus, #1d5fb8);
+  outline-offset: 1px;
+}
+
+.regolith-add__nav a {
+  text-decoration: none;
+}
+
+@media (max-width: 720px) {
+  .regolith-addbar__inner {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding-block: 0.5rem;
+  }
+  .regolith-addbar__name {
+    display: none;
+  }
+  .regolith-addmain {
+    padding: 1.25rem 0.75rem 3rem;
+  }
+  .regolith-add__panel {
+    padding: 1rem;
+  }
+  .regolith-stepper__label {
+    display: none;
+  }
+  .regolith-stepper__step--current .regolith-stepper__label {
+    display: inline;
+  }
+  .regolith-form__pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+.regolith-tags {
+  display: grid;
+  gap: 0.5rem;
+}

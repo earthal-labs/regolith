@@ -10,11 +10,15 @@ const app = new App();
 //    stack's own region, so the template works from a CloudFormation "Launch stack" (quick-create) link with
 //    no bootstrap. See scripts/package-release.mjs and docs/deploy.md.
 const release = app.node.tryGetContext("release") as string | undefined;
+// The ingest task's image: built from ingest/ on deploy by default (needs Docker); a release names a published image.
+const ingestImage =
+  (app.node.tryGetContext("ingestImage") as string | undefined) ?? (release ? `public.ecr.aws/earthal-labs/regolith-ingest:${release}` : "build");
 const releaseBucket = (app.node.tryGetContext("releaseBucket") as string | undefined) ?? "earthal-regolith-releases";
 
 new RegolithStack(app, "Regolith", {
   viewerDir: fileURLToPath(new URL("../../viewer/dist", import.meta.url)),
   version: release ?? "dev",
+  ingestImage,
   description: `Regolith ${release ?? "dev"}: a Portolan catalog on S3 and CloudFront with a map viewer (Earthal Labs)`,
   synthesizer: release
     ? new CliCredentialsStackSynthesizer({

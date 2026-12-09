@@ -5,6 +5,7 @@ import { defineConfig } from "vitest/config";
 // Two pages, both static files under the stack's viewer/ prefix:
 //   /            the map explorer (CatalogExplorerApp)
 //   /portal.html the dataset portal (CatalogPortalApp)
+//   /add.html    Add Data: sign in, then the wizard (src/add)
 // Both use hash URLs, so CloudFront needs no rewrite rules.
 export default defineConfig({
   plugins: [react()],
@@ -16,6 +17,7 @@ export default defineConfig({
       input: {
         index: resolve(import.meta.dirname, "index.html"),
         portal: resolve(import.meta.dirname, "portal.html"),
+        add: resolve(import.meta.dirname, "add.html"),
       },
     },
   },
