@@ -58,8 +58,8 @@ importers:
   viewer:
     dependencies:
       '@earthal-labs/regolith-ui':
-        specifier: github:earthal-labs/regolith-ui#v0.7.0
-        version: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/91154b3776e2c8e6c6060aff6e59f879ebb348f8(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: github:earthal-labs/regolith-ui#v0.8.0
+        version: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/2e3bed9511aebced4a10af52649857333c7eb53d(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       maplibre-gl:
         specifier: ^6.21.0
         version: 6.21.0(@types/react@19.3.3)(react@19.3.1)
@@ -174,9 +174,9 @@ packages:
     resolution: {integrity: sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg==}
     engines: {node: '>=6.9.0'}
 
-  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/91154b3776e2c8e6c6060aff6e59f879ebb348f8':
-    resolution: {tarball: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/91154b3776e2c8e6c6060aff6e59f879ebb348f8}
-    version: 0.7.0
+  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/2e3bed9511aebced4a10af52649857333c7eb53d':
+    resolution: {tarball: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/2e3bed9511aebced4a10af52649857333c7eb53d}
+    version: 0.8.0
     engines: {node: '>=20'}
     peerDependencies:
       '@clerk/react': '>=6.0.0'
@@ -1762,7 +1762,7 @@ snapshots:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
 
-  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/91154b3776e2c8e6c6060aff6e59f879ebb348f8(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/2e3bed9511aebced4a10af52649857333c7eb53d(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@geomatico/maplibre-cog-protocol': 0.10.0(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))
       geotiff: 3.0.5
