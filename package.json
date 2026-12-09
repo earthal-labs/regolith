@@ -12,13 +12,14 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "pnpm -r test && python3 -m unittest discover -s infra/test -p \"test_*.py\"",
+    "test": "pnpm -r test && node scripts/python.mjs -m unittest discover -s infra/test -p \"test_*.py\"",
     "build": "pnpm --filter viewer build && pnpm --filter infra synth",
     "lint:template": "cfn-lint infra/cdk.out/Regolith.template.json",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm lint:template",
-    "stack:diff": "pnpm --filter viewer build && pnpm --filter infra exec cdk diff Regolith",
-    "stack:deploy": "pnpm --filter viewer build && pnpm --filter infra exec cdk deploy Regolith",
-    "stack:destroy": "pnpm --filter infra exec cdk destroy Regolith",
+    "stack:bootstrap": "node scripts/cdk.mjs bootstrap",
+    "stack:diff": "pnpm --filter viewer build && node scripts/cdk.mjs diff Regolith",
+    "stack:deploy": "pnpm --filter viewer build && node scripts/cdk.mjs deploy Regolith",
+    "stack:destroy": "node scripts/cdk.mjs destroy Regolith",
     "release:package": "pnpm --filter viewer build && node scripts/package-release.mjs"
   },
   "devDependencies": {

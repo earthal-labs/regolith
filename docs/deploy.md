@@ -15,14 +15,22 @@ Time: about 15 minutes the first time, most of it waiting for CloudFront.
 | pnpm 10                    | `pnpm -v`                     | `npm install -g pnpm@10`                                                        |
 | AWS CLI v2, signed in      | `aws sts get-caller-identity` | <https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html> |
 | Git                        | `git --version`               | <https://git-scm.com>                                                           |
+| Python 3 (for `pnpm test`) | `python --version`            | <https://www.python.org/downloads/> or `uv python install`                      |
 | Portolan CLI (to add data) | `portolan --version`          | `uv tool install portolan-cli` or `pip install portolan-cli`                    |
 
 The viewer installs regolith-ui (public) from GitHub at a pinned release tag until it is on npm, so `pnpm
 install` needs Git and network access to github.com, and no sign-in.
 
 The AWS identity needs rights to create S3, CloudFront, Lambda, IAM roles and CloudWatch log groups. An
-administrator profile is simplest for testing. If you use a named profile, add `--profile <name>` to the `cdk`
-commands below or set `AWS_PROFILE=<name>`.
+administrator profile is simplest for testing. If you use a named profile, set `AWS_PROFILE=<name>` or add
+`--profile <name>` to the `pnpm stack:*` commands below. SSO (IAM Identity Center) profiles work: run
+`aws sso login --profile <name>` first. The `stack:*` scripts ask the AWS CLI for the profile's temporary
+credentials and region and hand them to CDK, because CDK on its own can fail on SSO profiles with "Unable to
+resolve AWS account to use".
+
+`pnpm test` finds Python 3 as `python3`, `python`, `py -3` or through uv, in that order, and skips the Windows
+Store alias that answers to `python3` without being Python. Set `PYTHON` to choose one, for example
+`PYTHON="uv run python"`.
 
 ## 2. Choose a region
 
@@ -30,8 +38,11 @@ Any region works; CloudFront is global. `us-east-1` is the suggested first regio
 the session:
 
 ```bash
-export AWS_REGION=us-east-1
+export AWS_REGION=us-east-1          # bash, Git Bash, macOS, Linux
+$env:AWS_REGION = "us-east-1"        # PowerShell
 ```
+
+Without it, the region set on your profile is used.
 
 ## 3. Install and check
 
@@ -47,7 +58,7 @@ pnpm test
 ## 4. Bootstrap CDK (once per account and region)
 
 ```bash
-pnpm --filter infra exec cdk bootstrap
+pnpm stack:bootstrap
 ```
 
 This creates a `CDKToolkit` stack with a small bucket CDK uses to upload the viewer and Lambda code. It's only

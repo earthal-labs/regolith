@@ -10,6 +10,7 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
+    "allowJs": true,
     "types": ["node"]
   },
   "include": ["bin", "lib", "test"]
