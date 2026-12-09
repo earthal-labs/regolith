@@ -16,10 +16,6 @@ Time: about 15 minutes the first time, most of it waiting for CloudFront.
 | Git                        | `git --version`               | <https://git-scm.com>                                                           |
 | Python 3 (for `pnpm test`) | `python --version`            | <https://www.python.org/downloads/> or `uv python install`                      |
 | Portolan CLI (to add data) | `portolan --version`          | `uv tool install portolan-cli` or `pip install portolan-cli`                    |
-| Docker Desktop, running    | `docker info`                 | <https://www.docker.com/products/docker-desktop/>                               |
-
-`pnpm stack:deploy` builds the Add Data worker's container image (`ingest/`) and pushes it to the CDK bootstrap
-repository, so Docker must be running. The one-click template doesn't need Docker: it uses a published image.
 
 The viewer installs regolith-ui (public) from GitHub at a pinned release tag until it is on npm, so `pnpm
 install` needs Git and network access to github.com, and no sign-in.
@@ -77,11 +73,14 @@ pnpm stack:deploy
 It builds the viewer, synthesizes the template and asks you to approve the IAM changes (answer `y`). The first
 deploy takes 5 to 10 minutes, mostly CloudFront.
 
-Parameters (all optional) go on the end:
+`AdminEmail` is required the first time (later deploys reuse it); the rest are optional:
 
 ```bash
-pnpm stack:deploy --parameters SiteTitle="Olympia test" --parameters CatalogOnDelete=Delete
+pnpm stack:deploy --parameters AdminEmail=you@example.com --parameters SiteTitle="Olympia test" --parameters CatalogOnDelete=Delete
 ```
+
+The Add Data worker runs a prebuilt image (`ghcr.io/earthal-labs/regolith-ingest:main`, published by GitHub Actions), so you don't
+need Docker.
 
 | Parameter                                  | Default                    | Meaning                                                                                                                                                     |
 | ------------------------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -90,7 +89,7 @@ pnpm stack:deploy --parameters SiteTitle="Olympia test" --parameters CatalogOnDe
 | `PriceClass`                               | `PriceClass_100`           | CloudFront edge locations. 100 covers North America and Europe and is the cheapest.                                                                         |
 | `WriterPrincipal`                          | blank                      | An account ID or role ARN allowed to publish to `catalog/` and invalidate the cache, e.g. a scheduled pipeline. See [publishing.md](publishing.md).         |
 | `SignIn`                                   | `Cognito`                  | Who may use Add Data. `Cognito` makes a user pool in the stack, `OIDC` uses your own provider, `None` turns Add Data off. See [add-data.md](add-data.md).   |
-| `AdminEmail`                               | blank                      | Cognito only: the first admin. Cognito emails them a temporary password.                                                                                    |
+| `AdminEmail`                               | **required**               | The first admin. With Cognito it is emailed a temporary password; with your own provider, this verified email is an admin.                                  |
 | `OidcIssuer`, `OidcClientId`, `OidcScopes` | blank                      | OIDC only: your provider's issuer URL and a public client (code + PKCE) with redirect URL `<ViewerUrl>/add.html`.                                           |
 | `AdminClaim`, `AdminValue`                 | `cognito:groups`, `admins` | The token claim (dotted path) and value that make someone an admin.                                                                                         |
 

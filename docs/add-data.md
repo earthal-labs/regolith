@@ -34,7 +34,8 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
 ```
 
 - **Sign-in is plain OpenID Connect.** `SignIn=Cognito` (the default) makes a user pool, an `admins` group and the first admin from `AdminEmail`.
-  `SignIn=OIDC` uses any provider instead (Clerk, Keycloak, Auth0, Entra, your own): give `OidcIssuer` and the client id of a public client whose
+  `AdminEmail` is the one required parameter: with Cognito it gets a temporary password by email, and under any provider a
+  token with that email, verified, is an admin. `SignIn=OIDC` uses any provider instead (Clerk, Keycloak, Auth0, Entra, your own): give `OidcIssuer` and the client id of a public client whose
   redirect URL is `<viewer>/add.html`. `AdminClaim` (a dotted path into the token, default `cognito:groups`) and `AdminValue` (default `admins`)
   say who is an admin; with Keycloak that might be `realm_access.roles` and `regolith-admin`. `SignIn=None` turns Add Data off and the API answers 503.
 - **The API trusts only the token.** It accepts tokens whose `aud`, `client_id` or `azp` is the client id and whose issuer matches, rejects `alg: none`
@@ -60,7 +61,10 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
 - Nothing here has run in AWS. `pnpm check` covers synth, cfn-lint, the API (OIDC and routes, against forged and tampered tokens), and the worker
   (20 Python tests). The worker was also run end to end with the real Portolan CLI against a local S3 (moto): inspect, publish a new dataset,
   append a raster time step, id clash, SSRF refusal.
-- The Docker image has not been built (no Docker in the build container). `pnpm stack:deploy` builds it on your machine.
+- The worker image is built and smoke-tested (Portolan runs, DuckDB extensions load with no network) by GitHub Actions
+  (`.github/workflows/ingest-image.yml`) on every pull request that touches `ingest/`. Main publishes
+  `ghcr.io/earthal-labs/regolith-ingest:main`, which `pnpm stack:deploy` uses; a tag `vX.Y.Z` publishes the image that release's template names.
+  Nobody deploying Regolith needs Docker. The package must be made public once in its GitHub settings.
 
 ## Next: users, groups and sharing
 

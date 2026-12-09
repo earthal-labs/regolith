@@ -19,7 +19,7 @@ function synth(release?: string) {
   const stack = new RegolithStack(app, "Regolith", {
     viewerDir,
     version: release ?? "dev",
-    ingestImage: release ? `public.ecr.aws/earthal-labs/regolith-ingest:${release}` : "build",
+    ingestImage: release ? `ghcr.io/earthal-labs/regolith-ingest:${release}` : "build",
     synthesizer: release ? new CliCredentialsStackSynthesizer({ fileAssetsBucketName: "releases-${AWS::Region}", bucketPrefix: `${release}/` }) : undefined,
   });
   return Template.fromStack(stack);
@@ -272,7 +272,7 @@ describe("RegolithStack", () => {
     expect(text).toContain("v9.9.9/");
     expect(text).not.toContain("cdk-hnb659fds");
     // The ingest image comes from ECR Public, which Fargate pulls in any account and region.
-    expect(text).toContain("public.ecr.aws/earthal-labs/regolith-ingest:v9.9.9");
+    expect(text).toContain("ghcr.io/earthal-labs/regolith-ingest:v9.9.9");
   });
 
   describe("Add Data", () => {
@@ -286,7 +286,7 @@ describe("RegolithStack", () => {
           type,
         ).toEqual(["UseCognito"]);
       }
-      expect(resources("AWS::Cognito::UserPoolUser").map((r) => r.Condition)).toEqual(["HasFirstAdmin"]);
+      expect(resources("AWS::Cognito::UserPoolUser").map((r) => r.Condition)).toEqual(["UseCognito"]);
       // Nobody signs themselves up: admins are invited.
       template.hasResourceProperties("AWS::Cognito::UserPool", { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
       // A public client with the authorization code flow (PKCE in the browser), returning to add.html.

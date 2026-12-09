@@ -1,5 +1,5 @@
 # Regolith ingest task: Portolan CLI plus the small worker that runs one Add Data job (see docs/add-data.md).
-# Built by `pnpm stack:deploy` (CDK builds it; needs Docker) or published to ECR Public for a release.
+# Built and published by .github/workflows/ingest-image.yml (ghcr.io/earthal-labs/regolith-ingest), so deploys need no Docker.
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HOME=/home/ingest
