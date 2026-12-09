@@ -1,0 +1,81 @@
+// Checks an OpenID Connect access or ID token against the provider's published keys.
+// Works with any OIDC provider: Cognito (the stack's default), Keycloak, Clerk, Auth0, Entra ID, Okta, ...
+// The provider is configured by its issuer URL and the client id of the Regolith app registered with it.
+import { createPublicKey, verify as verifySignature } from "node:crypto";
+
+const ALGORITHMS = { RS256: "RSA-SHA256", RS384: "RSA-SHA384", RS512: "RSA-SHA512", ES256: "SHA256", ES384: "SHA384", ES512: "SHA512" };
+const CACHE_MS = 60 * 60 * 1000;
+
+export class AuthError extends Error {
+  constructor(message, status = 401) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const b64url = (s) => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+
+/** Reads a claim by dotted path, e.g. "realm_access.roles" (Keycloak) or "cognito:groups" (Cognito). */
+export function claimAt(claims, path) {
+  if (!path) return undefined;
+  if (path in claims) return claims[path];
+  return path.split(".").reduce((v, k) => (v && typeof v === "object" ? v[k] : undefined), claims);
+}
+
+/** Does the claim hold the value? Lists, single values and space-separated strings ("scope") all count. */
+export function claimHas(claims, path, value) {
+  const v = claimAt(claims, path);
+  if (Array.isArray(v)) return v.map(String).includes(value);
+  if (typeof v === "string") return v === value || v.split(/[\s,]+/).includes(value);
+  return v === true && (value === "true" || value === "");
+}
+
+export function createVerifier({ issuer, clientId, fetchFn = fetch, now = () => Date.now() }) {
+  const iss = issuer.replace(/\/+$/, "");
+  let keys = { at: 0, byKid: new Map() };
+
+  async function loadKeys(force = false) {
+    if (!force && now() - keys.at < CACHE_MS && keys.byKid.size) return keys.byKid;
+    const disco = await (await fetchFn(`${iss}/.well-known/openid-configuration`)).json();
+    if (disco.issuer && disco.issuer.replace(/\/+$/, "") !== iss) throw new Error(`The provider says its issuer is ${disco.issuer}, not ${iss}`);
+    const jwks = await (await fetchFn(disco.jwks_uri)).json();
+    keys = { at: now(), byKid: new Map((jwks.keys ?? []).map((k) => [k.kid, k])) };
+    return keys.byKid;
+  }
+
+  /** Returns the token's claims, or throws AuthError. */
+  return async function verify(token) {
+    const parts = typeof token === "string" ? token.split(".") : [];
+    if (parts.length !== 3) throw new AuthError("Sign in to continue");
+    let header, claims;
+    try {
+      header = JSON.parse(b64url(parts[0]).toString("utf8"));
+      claims = JSON.parse(b64url(parts[1]).toString("utf8"));
+    } catch {
+      throw new AuthError("The sign-in token is not readable");
+    }
+    const algorithm = ALGORITHMS[header.alg];
+    if (!algorithm) throw new AuthError("The sign-in token uses an algorithm Regolith does not accept");
+    let jwk = (await loadKeys()).get(header.kid);
+    if (!jwk) jwk = (await loadKeys(true)).get(header.kid); // the provider rotated its keys
+    if (!jwk) throw new AuthError("The sign-in token was not signed by the configured provider");
+    const key = createPublicKey({ key: jwk, format: "jwk" });
+    const ok = verifySignature(
+      algorithm,
+      Buffer.from(`${parts[0]}.${parts[1]}`),
+      header.alg.startsWith("ES") ? { key, dsaEncoding: "ieee-p1363" } : key,
+      b64url(parts[2]),
+    );
+    if (!ok) throw new AuthError("The sign-in token's signature is not valid");
+
+    const seconds = now() / 1000;
+    if (String(claims.iss ?? "").replace(/\/+$/, "") !== iss) throw new AuthError("The sign-in token is from another provider");
+    if (typeof claims.exp !== "number" || claims.exp < seconds - 60) throw new AuthError("Your sign-in has expired. Sign in again.");
+    if (typeof claims.nbf === "number" && claims.nbf > seconds + 60) throw new AuthError("The sign-in token is not valid yet");
+    // The token must be for this app. Providers say so differently: `aud` (ID tokens, Keycloak, Auth0, Entra),
+    // `client_id` (Cognito access tokens) or `azp` (Keycloak, Clerk).
+    const aud = Array.isArray(claims.aud) ? claims.aud : claims.aud ? [claims.aud] : [];
+    if (!(aud.includes(clientId) || claims.client_id === clientId || claims.azp === clientId)) throw new AuthError("The sign-in token is for another app");
+    return claims;
+  };
+}

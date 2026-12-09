@@ -7,6 +7,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Add Data ([docs/add-data.md](docs/add-data.md)): a four-step wizard at `/add.html` modelled on a hosted GIS portal's Add Item. Sources: file upload (zips
+  too), file URL, REST feature services, WFS, Carto, external link. A Fargate task runs Portolan CLI 0.10 to inspect, describe (licence, providers, uploader as
+  publisher, `created`/`updated`, [#25]) and publish, including new time steps of existing datasets. Sign-in is plain OIDC: Cognito in the stack
+  by default (`SignIn`, `AdminEmail`), or any provider (`OidcIssuer`, `OidcClientId`, `AdminClaim`, `AdminValue`).
 - Milestone 1: a CDK stack with a private S3 catalog bucket, CloudFront with Origin Access Control, CORS and range reads for `/catalog/*`, and the
   regolith-ui viewer (map and portal) with a getting-started screen for empty stacks.
 - `CatalogOnDelete` parameter: the catalog bucket is kept on stack delete by default, or emptied and removed with `Delete`.
@@ -34,3 +38,4 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 [#2]: https://github.com/earthal-labs/regolith/issues/2
 [#4]: https://github.com/earthal-labs/regolith/issues/4
+[#25]: https://github.com/earthal-labs/regolith/issues/25

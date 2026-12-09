@@ -1,0 +1,281 @@
+"""Unit tests for the ingest worker. No Portolan, AWS or network: Portolan and the store are fakes.
+
+An end-to-end run against real Portolan CLI and a local S3 is described in docs/add-data.md.
+"""
+
+import json
+import socket
+import sys
+import tempfile
+import unittest
+import unittest.mock
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from regolith_ingest import catalog, staging  # noqa: E402
+from regolith_ingest.jobs import Details, JobError, check_public_url, parse_job, slugify  # noqa: E402
+from regolith_ingest.portolan import Portolan, PortolanError, parse_report  # noqa: E402
+from regolith_ingest.runner import Settings, run_job  # noqa: E402
+
+
+def resolver(address):
+    return lambda host, port, proto=0: [(socket.AF_INET, socket.SOCK_STREAM, proto, "", (address, port))]
+
+
+PUBLIC = resolver("93.184.216.34")
+JOB_ID = "a1b2c3d4-0000-4000-8000-000000000001"
+UPLOAD_ID = "u1b2c3d4-0000-4000-8000-000000000001"
+
+
+def publish_job(**over):
+    job = {
+        "id": JOB_ID,
+        "kind": "publish",
+        "source": {"type": "upload", "uploadId": UPLOAD_ID, "files": ["parks.geojson"]},
+        "target": {"collection": "parks"},
+        "details": {"title": "Parks", "license": "CC-BY-4.0", "publisher": {"name": "Pat"}},
+    }
+    job.update(over)
+    return job
+
+
+class JobTests(unittest.TestCase):
+    def test_a_good_job_parses(self):
+        job = parse_job(publish_job(), resolve=PUBLIC)
+        self.assertEqual((job.kind, job.source, job.collection, job.files), ("publish", "upload", "parks", ["parks.geojson"]))
+
+    def test_ids_that_would_escape_a_path_are_refused(self):
+        for bad in ("../x", "Parks", "a/b", "", "x" * 64):
+            with self.subTest(bad=bad), self.assertRaises(JobError):
+                parse_job(publish_job(target={"collection": bad}), resolve=PUBLIC)
+        for bad in ("../job.json", "a/b.tif", "..", "x\x00y"):
+            with self.subTest(bad=bad), self.assertRaises(JobError):
+                parse_job(publish_job(source={"type": "upload", "uploadId": UPLOAD_ID, "files": [bad]}), resolve=PUBLIC)
+
+    def test_publishing_needs_a_licence(self):
+        with self.assertRaisesRegex(JobError, "licence"):
+            parse_job(publish_job(details={"title": "Parks"}), resolve=PUBLIC)
+        with self.assertRaisesRegex(JobError, "link"):
+            parse_job(publish_job(details={"license": "other"}), resolve=PUBLIC)
+
+    def test_urls_inside_the_stack_are_refused(self):
+        # The task reads its AWS credentials from 169.254.170.2; nothing a person types may reach it.
+        for address in ("169.254.170.2", "169.254.169.254", "10.0.0.5", "127.0.0.1", "::1", "fd00::1"):
+            with self.subTest(address=address), self.assertRaisesRegex(JobError, "not a public address"):
+                check_public_url("https://example.org/data.zip", resolve=resolver(address))
+        for url in ("http://example.org/x", "file:///etc/passwd", "ftp://example.org/x", "https://user:pw@example.org/x"):
+            with self.subTest(url=url), self.assertRaises(JobError):
+                check_public_url(url, resolve=PUBLIC)
+        self.assertEqual(check_public_url("https://example.org/x.tif", resolve=PUBLIC), "https://example.org/x.tif")
+        self.assertEqual(check_public_url("s3://bucket/x/*", schemes=("https", "s3"), resolve=PUBLIC), "s3://bucket/x/*")
+
+    def test_slugify(self):
+        self.assertEqual(slugify("Parks & Open Space (2024)"), "parks-open-space-2024")
+        self.assertEqual(slugify("!!!"), "dataset")
+
+
+class StagingTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+
+    def zip_with(self, *names):
+        path = self.dir / "a.zip"
+        with zipfile.ZipFile(path, "w") as z:
+            for n in names:
+                z.writestr(n, "x")
+        return path
+
+    def test_unzip_refuses_paths_outside_the_folder(self):
+        for bad in ("../evil.txt", "/etc/evil", "a/../../evil", "C:/evil"):
+            with self.subTest(bad=bad), self.assertRaises(JobError):
+                staging.unzip(self.zip_with("ok.shp", bad), self.dir / "out")
+
+    def test_unzip_flattens_and_skips_mac_debris(self):
+        files = staging.unzip(self.zip_with("data/roads.shp", "data/roads.dbf", "__MACOSX/data/._roads.shp", "x.gdb/a0000001.gdbtable"), self.dir / "out")
+        self.assertEqual(sorted(p.relative_to(self.dir / "out").as_posix() for p in files), ["roads.dbf", "roads.shp", "x.gdb/a0000001.gdbtable"])
+
+    def test_layout_puts_vectors_in_the_collection_and_rasters_in_items(self):
+        stage = self.dir / "s"
+        stage.mkdir()
+        for n in ("roads.shp", "roads.dbf", "notes.docx"):
+            (stage / n).write_text("x")
+        targets, skipped = staging.layout(sorted(stage.iterdir()), self.dir / "cat", "roads")
+        self.assertEqual((targets, skipped), (["roads"], ["notes.docx"]))
+        self.assertTrue((self.dir / "cat/roads/roads.shp").exists())
+
+        (stage / "t.tif").write_text("x")
+        targets, _ = staging.layout([stage / "t.tif"], self.dir / "cat", "temp", datetime="2026-12-09T15:00Z")
+        self.assertEqual(targets, ["temp/2026-12-09"])
+
+    def test_layout_refuses_mixed_rasters_and_vectors(self):
+        stage = self.dir / "s"
+        stage.mkdir()
+        for n in ("t.tif", "roads.gpkg"):
+            (stage / n).write_text("x")
+        with self.assertRaisesRegex(JobError, "separate"):
+            staging.layout(sorted(stage.iterdir()), self.dir / "cat", "x")
+
+    def test_download_refuses_a_redirect_into_the_stack(self):
+        handler = staging._NoPrivateRedirects()
+        with unittest.mock.patch("socket.getaddrinfo", resolver("169.254.170.2")), self.assertRaises(JobError):
+            handler.redirect_request(None, None, 302, "Found", {}, "https://internal.example/creds")
+
+
+class CatalogTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+
+    def test_rebase_keeps_the_published_catalog_and_adds_the_new_dataset(self):
+        catalog.write_json(self.dir / "catalog.json", {"id": "inspect", "title": "Wrong", "links": [{"rel": "child", "href": "./parks/collection.json"}]})
+        catalog.write_json(self.dir / "versions.json", {"collections": {"parks": {"current_version": "1.0.0"}}})
+        remote = {"id": "olympia", "title": "Olympia", "links": [{"rel": "root", "href": "./catalog.json"}, {"rel": "child", "href": "./roads/collection.json"}]}
+        added = catalog.rebase_root(self.dir, remote, {"collections": {"roads": {"current_version": "2.0.0"}}})
+        doc = catalog.read_json(self.dir / "catalog.json")
+        self.assertEqual((doc["id"], doc["title"]), ("olympia", "Olympia"))
+        self.assertEqual([link["href"] for link in doc["links"] if link["rel"] == "child"], ["./roads/collection.json", "./parks/collection.json"])
+        self.assertEqual(added, ["parks/collection.json"])
+        self.assertEqual(sorted(catalog.read_json(self.dir / "versions.json")["collections"]), ["parks", "roads"])
+
+    def test_details_land_in_the_collection(self):
+        path = self.dir / "collection.json"
+        catalog.write_json(path, {"id": "parks", "title": "Parks", "links": [], "assets": {"parks": {"type": "application/vnd.apache.parquet"}}})
+        d = Details(title="City parks", description="Every park", keywords=["parks"], license="CC-BY-4.0", provider="City of Olympia", provider_url="https://olympiawa.gov", publisher={"name": "Pat", "logo": "https://img.example/c.png"})
+        doc = catalog.apply_details(path, d, now="2026-12-09T00:00:00Z", new=True, host={"name": "Olympia data", "url": "https://d1.cloudfront.net/"})
+        self.assertEqual(doc["title"], "City parks")
+        self.assertEqual(doc["contacts"], [{"name": "Pat", "roles": ["publisher"], "logo": {"href": "https://img.example/c.png", "rel": "icon"}}])
+        self.assertEqual([p["roles"] for p in doc["providers"]], [["producer", "licensor"], ["host"]])
+        self.assertIn({"rel": "via", "href": "https://olympiawa.gov", "type": "text/html", "title": "City of Olympia"}, doc["links"])
+        self.assertEqual(doc["assets"]["parks"]["title"], "City parks (GeoParquet)")
+        self.assertEqual((doc["created"], doc["updated"]), ("2026-12-09T00:00:00Z", "2026-12-09T00:00:00Z"))
+
+        later = catalog.apply_details(path, Details(license="CC-BY-4.0", publisher={"name": "Someone else"}), now="2026-12-10T00:00:00Z", new=False)
+        self.assertEqual(later["created"], "2026-12-09T00:00:00Z", "adding to a dataset keeps when it was first published")
+        self.assertEqual(later["updated"], "2026-12-10T00:00:00Z")
+        self.assertEqual(later["contacts"][0]["name"], "Pat", "the first publisher stays the byline")
+
+
+class FakeStore:
+    def __init__(self, files=None):
+        self.objects = {}
+        self.files = files or {}
+        self.invalidations = []
+
+    def get_json(self, bucket, key):
+        return self.objects.get((bucket, key))
+
+    def put_json(self, bucket, key, doc):
+        self.objects[(bucket, key)] = json.loads(json.dumps(doc))
+
+    def download(self, bucket, key, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(self.files.get(key, b"x"))
+
+    def list_keys(self, bucket, prefix):
+        return [k for (b, k) in self.objects if b == bucket and k.startswith(prefix)]
+
+    def invalidate(self, distribution_id, paths):
+        self.invalidations.append(paths)
+
+
+class FakePortolan(Portolan):
+    """Answers like Portolan does, and makes the files `add` would make."""
+
+    def __init__(self, fail_on=None):
+        super().__init__(log=lambda line: None)
+        self.calls = []
+        self.fail_on = fail_on
+
+    def run(self, args, cwd, *, check=True):
+        self.calls.append(args)
+        if args[0] == self.fail_on:
+            raise PortolanError(args[0], ["parks.geojson: could not read the file"])
+        if args[0] == "init":
+            catalog.write_json(Path(cwd) / "catalog.json", {"id": args[args.index("--id") + 1], "links": []})
+            catalog.write_json(Path(cwd) / "versions.json", {"collections": {}})
+        if args[0] == "add":
+            for target in [a for a in args[1:] if not a.startswith("--")][:1]:
+                coll = Path(cwd) / target.split("/")[0]
+                catalog.write_json(coll / "collection.json", {"id": coll.name, "title": coll.name.title(), "links": [], "geoparquet:feature_count": 3})
+                doc = catalog.read_json(Path(cwd) / "catalog.json")
+                doc["links"].append({"rel": "child", "href": f"./{coll.name}/collection.json"})
+                catalog.write_json(Path(cwd) / "catalog.json", doc)
+        if args[0] == "check":
+            return {"success": False, "data": {"findings": [{"severity": "error", "rule_id": "PTL-X", "message": "m", "path": "parks/collection.json"}]}}
+        return {"success": True, "data": {}}
+
+    def readme(self, root, collection):
+        return True
+
+
+class RunnerTests(unittest.TestCase):
+    def run_job(self, job, store=None, portolan=None, resolve=PUBLIC):
+        store = store or FakeStore()
+        store.objects[("work", f"jobs/{JOB_ID}/job.json")] = job
+        portolan = portolan or FakePortolan()
+        with unittest.mock.patch("socket.getaddrinfo", resolve):
+            status = run_job(JOB_ID, Settings("work", "cat", distribution_id="E1"), store, portolan)
+        return status, store, portolan
+
+    def test_a_publish_job_converts_describes_checks_pushes_and_clears_the_cache(self):
+        store = FakeStore()
+        store.objects[("cat", "catalog/catalog.json")] = {"id": "olympia", "title": "Olympia", "links": []}
+        status, store, portolan = self.run_job(publish_job(), store)
+        self.assertEqual(status["state"], "succeeded", status["error"])
+        self.assertEqual([s["state"] for s in status["steps"]], ["done"] * 5)
+        self.assertEqual([c[0] for c in portolan.calls], ["init", "add", "check", "push"])
+        self.assertIn(["init", "--auto", "--json", "--id", "olympia", "--license", "CC-BY-4.0", "--title", "Olympia"], portolan.calls)
+        self.assertEqual(portolan.calls[-1], ["push", "s3://cat/catalog", "--collection", "parks", "--json"])
+        self.assertEqual(store.invalidations, [["/catalog/catalog.json", "/catalog/versions.json", "/catalog/parks/*"]])
+        self.assertEqual(status["result"]["findings"]["parks"][0]["rule_id"], "PTL-X")
+        self.assertEqual(store.objects[("work", f"jobs/{JOB_ID}/status.json")]["state"], "succeeded")
+
+    def test_a_dataset_id_already_in_the_catalog_is_not_overwritten(self):
+        store = FakeStore()
+        store.objects[("cat", "catalog/catalog.json")] = {"id": "olympia", "links": [{"rel": "child", "href": "./parks/collection.json"}]}
+        status, _, portolan = self.run_job(publish_job(), store)
+        self.assertEqual(status["state"], "failed")
+        self.assertIn("already has a dataset called parks", status["error"])
+        self.assertNotIn("push", [c[0] for c in portolan.calls])
+
+    def test_portolan_errors_reach_the_person(self):
+        status, _, _ = self.run_job(publish_job(), portolan=FakePortolan(fail_on="add"))
+        self.assertEqual(status["state"], "failed")
+        self.assertEqual(status["error"], "parks.geojson: could not read the file")
+        self.assertEqual([s["state"] for s in status["steps"]], ["done", "failed", "waiting", "waiting", "waiting"])
+
+    def test_a_bad_job_fails_without_running_anything(self):
+        status, _, portolan = self.run_job(publish_job(source={"type": "url", "url": "https://metadata.internal/x"}), resolve=resolver("169.254.169.254"))
+        self.assertEqual(status["state"], "failed")
+        self.assertEqual(portolan.calls, [])
+
+    def test_inspect_publishes_nothing(self):
+        status, store, portolan = self.run_job(publish_job(kind="inspect", target={}, details={}))
+        self.assertEqual(status["state"], "succeeded", status["error"])
+        self.assertEqual([c[0] for c in portolan.calls], ["init", "add", "check"])
+        self.assertEqual(status["result"]["datasets"][0]["featureCount"], 3)
+        self.assertEqual(store.invalidations, [])
+
+
+class PortolanTests(unittest.TestCase):
+    def test_reports_are_parsed_after_log_lines(self):
+        self.assertEqual(parse_report('Endpoint x\n→ Pulling\n{"success": true}'), {"success": True})
+
+    def test_a_failed_command_raises_with_portolan_s_messages(self):
+        out = json.dumps({"success": False, "errors": [{"message": "bad"}], "data": {"failures": [{"path": "/x/a.shp", "error": "no .prj"}]}})
+        p = Portolan(runner=lambda *a, **k: SimpleNamespace(returncode=1, stdout=out, stderr=""), log=lambda line: None)
+        with self.assertRaises(PortolanError) as ctx:
+            p.add(Path("."), ["a"])
+        self.assertEqual(ctx.exception.messages, ["bad", "a.shp: no .prj"])
+
+    def test_secrets_are_kept_out_of_the_log(self):
+        lines = []
+        p = Portolan(runner=lambda *a, **k: SimpleNamespace(returncode=0, stdout="{}", stderr=""), log=lines.append)
+        p.run(["extract", "arcgis", "https://x", "--token", "SECRET"], Path("."))
+        self.assertNotIn("SECRET", "".join(lines))
+
+
+if __name__ == "__main__":
+    unittest.main()

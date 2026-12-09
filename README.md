@@ -6,7 +6,7 @@ static files built from [regolith-ui](https://github.com/earthal-labs/regolith-u
 ## Status
 
 Milestone 1 of 4 ([plan](https://claude.ai/artifact/AdM8P9CCKfH9CDA9Su8m6Z)). A test stack runs in AWS, deployed by hand with `pnpm stack:deploy`
-(December 2026). The one-click "Launch stack" link isn't published yet. Data is added with Portolan CLI. An upload pipeline (milestone 2), private
+(December 2026). The one-click "Launch stack" link isn't published yet. Data is added with Portolan CLI or, in the browser, with the Add Data wizard (new, not yet deployed). The rest of milestone 2, private
 catalogs (milestone 3) and customer-ready releases (milestone 4) come next.
 
 ## Deploy
@@ -28,6 +28,10 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 | `CatalogOnDelete` | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted; `Delete` empties it too |
 | `PriceClass`      | `PriceClass_100` | CloudFront edge locations (100 = North America and Europe, the cheapest)             |
 | `WriterPrincipal` | blank            | Account ID or role ARN that may publish to `catalog/` and invalidate the cache       |
+| `SignIn`          | `Cognito`        | Add Data sign-in: `Cognito` (in the stack), `OIDC` (any provider) or `None`          |
+| `AdminEmail`      | blank            | Cognito: the first admin                                                             |
+
+`stack:deploy` needs Docker running: it builds the Add Data worker image.
 
 ## What's in it
 
@@ -39,6 +43,9 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
   until the first push.
 - **Publishing from outside**: an optional writer role for pipelines and short cache lifetimes for catalog
   JSON. See [docs/publishing.md](docs/publishing.md).
+- **Add Data**: a four-step wizard at `/add.html` (source, check, details, add) for uploads, file URLs, REST feature services, WFS and Carto services. A Fargate task
+  runs Portolan CLI and writes licence, providers, publisher and dates. Sign-in is any OpenID Connect provider, Cognito by default. See
+  [docs/add-data.md](docs/add-data.md).
 - **Locked-down pages**: the viewer sends a Content-Security-Policy that only runs its own scripts, and files opened straight from `catalog/` run no
   script at all.
 - **Clean deletes**: deleting the stack removes everything it made, log groups included, except the catalog bucket (unless `CatalogOnDelete=Delete`).
@@ -47,6 +54,8 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
 | `infra/`                      | AWS CDK app (`lib/regolith-stack.ts`) that synthesizes a plain CloudFormation template            |
 | `viewer/`                     | Vite + React app on `@earthal-labs/regolith-ui`                                                   |
+| `ingest/`                     | The Add Data worker: Python around Portolan CLI, and its Dockerfile                               |
+| `infra/lambda/api/`           | The Add Data API (Node, no dependencies): OIDC check, upload URLs, jobs                           |
 | `scripts/package-release.mjs` | Packages a one-click release (template and assets for the public release bucket)                  |
 | `samples/daily-temperature/`  | A small dated Portolan catalog for tests and trying the time map ([docs](docs/sample-catalog.md)) |
 | `docs/publishing.md`          | Writer role and cache lifetimes                                                                   |

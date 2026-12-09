@@ -47,7 +47,23 @@ cpSync(join(cdkOut, "Regolith.template.json"), template);
 const parsed = JSON.parse(readFileSync(template, "utf8"));
 if (parsed.Parameters?.BootstrapVersion) throw new Error("Release template still needs CDK bootstrap; check the synthesizer.");
 
-const lines = [`# Regolith ${version}`, "", "Upload, per region, with credentials for the release account:", ""];
+const image = `public.ecr.aws/earthal-labs/regolith-ingest:${version}`;
+const lines = [
+  `# Regolith ${version}`,
+  "",
+  "## Ingest image (once per release, needs Docker)",
+  "",
+  "The Add Data worker runs this image on Fargate; the template names it. ECR Public is global, so one push serves every region.",
+  "",
+  "```bash",
+  "aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws",
+  `docker build -t ${image} ingest`,
+  `docker push ${image}`,
+  "```",
+  "",
+  "Upload, per region, with credentials for the release account:",
+  "",
+];
 for (const region of regions) {
   const regionBucket = `${bucket}-${region}`;
   lines.push(

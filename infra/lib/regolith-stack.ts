@@ -8,6 +8,7 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as s3deploy from "aws-cdk-lib/aws-s3-deployment";
 import { Construct, type IConstruct } from "constructs";
+import { AddData, API_PREFIX } from "./add-data.ts";
 
 /** Where things live in the catalog bucket. Portolan CLI pushes to `s3://<bucket>/catalog`. */
 export const CATALOG_PREFIX = "catalog";
@@ -33,6 +34,11 @@ export interface RegolithStackProps extends StackProps {
   viewerDir: string;
   /** Release shown in the viewer and the template description, e.g. "v0.1.0" or "dev". */
   version: string;
+  /**
+   * The ingest task's container image: "build" builds ingest/Dockerfile when deploying (needs Docker), anything
+   * else is an image URI (releases use ECR Public). Default "build".
+   */
+  ingestImage?: string;
 }
 
 /**
@@ -83,6 +89,10 @@ export class RegolithStack extends Stack {
         ParameterGroups: [
           { Label: { default: "Your catalog" }, Parameters: [siteTitle.logicalId] },
           { Label: { default: "Publishing" }, Parameters: [writerPrincipal.logicalId] },
+          {
+            Label: { default: "Add Data sign-in" },
+            Parameters: ["SignIn", "AdminEmail", "OidcIssuer", "OidcClientId", "OidcScopes", "AdminClaim", "AdminValue"],
+          },
           { Label: { default: "Advanced" }, Parameters: [priceClass.logicalId, catalogOnDelete.logicalId] },
         ],
         ParameterLabels: {
@@ -90,6 +100,13 @@ export class RegolithStack extends Stack {
           [catalogOnDelete.logicalId]: { default: "Catalog data when the stack is deleted" },
           [priceClass.logicalId]: { default: "CloudFront price class" },
           [writerPrincipal.logicalId]: { default: "Who may publish (account ID or role ARN)" },
+          SignIn: { default: "Sign-in for Add Data" },
+          AdminEmail: { default: "First admin's email (Cognito)" },
+          OidcIssuer: { default: "Issuer URL (OIDC)" },
+          OidcClientId: { default: "Client id (OIDC)" },
+          OidcScopes: { default: "Scopes (OIDC)" },
+          AdminClaim: { default: "Admin claim" },
+          AdminValue: { default: "Admin claim value" },
         },
       },
     };
@@ -128,25 +145,7 @@ export class RegolithStack extends Stack {
     const deleteCatalog = new CfnCondition(this, "DeleteCatalogOnStackDelete", {
       expression: Fn.conditionEquals(catalogOnDelete.valueAsString, "Delete"),
     });
-    const emptier = new Construct(this, "CatalogEmptier");
-    const emptierLogs = new logs.LogGroup(emptier, "Logs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
-    const emptierFn = new lambda.Function(emptier, "Function", {
-      runtime: lambda.Runtime.PYTHON_3_13,
-      handler: "index.handler",
-      code: lambda.Code.fromInline(readFileSync(new URL("./catalog_emptier.py", import.meta.url), "utf8")),
-      timeout: Duration.minutes(15),
-      memorySize: 256,
-      logGroup: emptierLogs,
-      description: "Empties the Regolith catalog bucket when the stack is deleted with CatalogOnDelete=Delete.",
-    });
-    emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket", "s3:ListBucketVersions"], resources: [bucket.bucketArn] }));
-    emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:DeleteObject", "s3:DeleteObjectVersion"], resources: [bucket.arnForObjects("*")] }));
-    emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
-    new CustomResource(emptier, "Resource", {
-      serviceToken: emptierFn.functionArn,
-      resourceType: "Custom::CatalogEmptier",
-      properties: { BucketName: bucket.bucketName },
-    });
+    const emptier = bucketEmptier(this, "CatalogEmptier", bucket, "Custom::CatalogEmptier");
     applyCondition(emptier, deleteCatalog);
 
     // ---- CloudFront -----------------------------------------------------------------------------------------
@@ -263,6 +262,17 @@ export class RegolithStack extends Stack {
     (distribution.node.defaultChild as cloudfront.CfnDistribution).addPropertyOverride("DistributionConfig.PriceClass", priceClass.valueAsString);
     const distributionArn = Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":distribution/", distribution.distributionId]);
 
+    // ---- Add Data: sign-in, API, ingest task ------------------------------------------------------------------
+    const addData = new AddData(this, "AddData", {
+      catalogBucket: bucket,
+      catalogPrefix: CATALOG_PREFIX,
+      distribution,
+      distributionArn,
+      siteTitle: siteTitle.valueAsString,
+      ingestImage: props.ingestImage ?? "build",
+      emptyOnDelete: (scope, target) => void bucketEmptier(scope, "Emptier", target),
+    });
+
     // ---- Viewer ---------------------------------------------------------------------------------------------
     const viewerConfig = {
       title: siteTitle.valueAsString,
@@ -270,6 +280,9 @@ export class RegolithStack extends Stack {
       catalogBucket: bucket.bucketName,
       catalogPrefix: CATALOG_PREFIX,
       version: props.version,
+      // Blank issuer = no web sign-in (SignIn=None): the viewer hides Add Data.
+      auth: addData.viewerAuth,
+      api: API_PREFIX,
     };
     const viewerDeployment = new s3deploy.BucketDeployment(this, "Viewer", {
       sources: [s3deploy.Source.asset(props.viewerDir), s3deploy.Source.jsonData("config.json", viewerConfig)],
@@ -341,6 +354,7 @@ export class RegolithStack extends Stack {
     const base = `https://${distribution.distributionDomainName}`;
     new CfnOutput(this, "ViewerUrl", { value: `${base}/`, description: "The map viewer" });
     new CfnOutput(this, "PortalUrl", { value: `${base}/portal.html`, description: "The dataset portal" });
+    new CfnOutput(this, "AddDataUrl", { value: `${base}/add.html`, description: "Add data to the catalog (sign in as an admin)", condition: addData.signInOn });
     new CfnOutput(this, "CatalogUrl", { value: `${base}/${CATALOG_PREFIX}/catalog.json`, description: "Root catalog.json, for QGIS, STAC tools or code" });
     new CfnOutput(this, "CatalogBucketName", { value: bucket.bucketName, description: "The private bucket holding the catalog" });
     new CfnOutput(this, "PublishCommand", {
@@ -354,6 +368,29 @@ export class RegolithStack extends Stack {
       condition: hasWriter,
     });
   }
+}
+
+/**
+ * A function and custom resource that empty `bucket` when the whole stack is deleted (never on an update).
+ * Each bucket gets its own function, so a function never holds delete rights on a bucket it doesn't empty.
+ */
+function bucketEmptier(scope: Construct, id: string, bucket: s3.IBucket, resourceType = "Custom::BucketEmptier") {
+  const emptier = new Construct(scope, id);
+  const emptierLogs = new logs.LogGroup(emptier, "Logs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
+  const emptierFn = new lambda.Function(emptier, "Function", {
+    runtime: lambda.Runtime.PYTHON_3_13,
+    handler: "index.handler",
+    code: lambda.Code.fromInline(readFileSync(new URL("./catalog_emptier.py", import.meta.url), "utf8")),
+    timeout: Duration.minutes(15),
+    memorySize: 256,
+    logGroup: emptierLogs,
+    description: "Empties a Regolith bucket when the stack is deleted.",
+  });
+  emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket", "s3:ListBucketVersions"], resources: [bucket.bucketArn] }));
+  emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:DeleteObject", "s3:DeleteObjectVersion"], resources: [bucket.arnForObjects("*")] }));
+  emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
+  new CustomResource(emptier, "Resource", { serviceToken: emptierFn.functionArn, resourceType, properties: { BucketName: bucket.bucketName } });
+  return emptier;
 }
 
 /** Puts every CloudFormation resource under `scope` behind `condition`. */

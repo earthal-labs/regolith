@@ -13,6 +13,13 @@ export interface ViewerConfig {
   catalogPrefix?: string;
   /** The stack's release, shown in the getting-started screen. */
   version?: string;
+  /**
+   * Sign-in for Add Data: any OpenID Connect provider (the stack's Cognito pool by default). A blank issuer means
+   * the stack has no web sign-in.
+   */
+  auth?: { issuer: string; clientId: string; scopes?: string; adminClaim?: string; adminValue?: string; provider?: string };
+  /** The Add Data API, relative to the page. */
+  api?: string;
 }
 
 export const DEFAULT_CATALOG_URL: string = import.meta.env.VITE_CATALOG_URL ?? "catalog/catalog.json";
