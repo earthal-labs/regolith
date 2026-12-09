@@ -69,6 +69,54 @@ describe("RegolithStack", () => {
     expect(JSON.stringify(json)).not.toContain("WebsiteConfiguration");
   });
 
+  it("keeps replaced and deleted catalog objects for 30 days, so a bad push can be undone", () => {
+    template.hasResourceProperties("AWS::S3::Bucket", {
+      VersioningConfiguration: { Status: "Enabled" },
+      LifecycleConfiguration: {
+        Rules: Match.arrayWith([Match.objectLike({ NoncurrentVersionExpiration: { NoncurrentDays: 30 }, Status: "Enabled" })]),
+      },
+    });
+  });
+
+  it("sends a Content-Security-Policy with the viewer that only runs the viewer's own scripts", () => {
+    const policies = Object.fromEntries(
+      ofType("AWS::CloudFront::ResponseHeadersPolicy").map(([id, r]) => [
+        id.replace(/[0-9A-F]{8}$/, ""),
+        (r.Properties!.ResponseHeadersPolicyConfig as { SecurityHeadersConfig: { ContentSecurityPolicy?: { ContentSecurityPolicy: string } } })
+          .SecurityHeadersConfig.ContentSecurityPolicy?.ContentSecurityPolicy,
+      ]),
+    );
+    const directives = Object.fromEntries(
+      policies.ViewerHeadersPolicy!.split(";").map((d) => {
+        const [name, ...values] = d.trim().split(/\s+/);
+        return [name, values];
+      }),
+    );
+    expect(directives["script-src"]).toEqual(["'self'", "'wasm-unsafe-eval'"]);
+    expect(directives["object-src"]).toEqual(["'none'"]);
+    expect(directives["frame-ancestors"]).toEqual(["'self'"]);
+    const distribution = ofType("AWS::CloudFront::Distribution")[0]![1].Properties!.DistributionConfig as {
+      DefaultCacheBehavior: { ResponseHeadersPolicyId: { Ref: string } };
+    };
+    expect(distribution.DefaultCacheBehavior.ResponseHeadersPolicyId.Ref).toMatch(/^ViewerHeadersPolicy/);
+    // A file opened straight from catalog/ shares the viewer's origin, so it gets no script at all.
+    expect(policies.CatalogHeadersPolicy).toMatch(/default-src 'none'.*sandbox/);
+  });
+
+  it("denies CDK's viewer upload function the catalog and every other distribution", () => {
+    const denies = ofType("AWS::IAM::Policy")
+      .filter(([id]) => id.startsWith("CustomCDKBucketDeployment"))
+      .flatMap(([, r]) => (r.Properties!.PolicyDocument as { Statement: { Effect: string; Action: unknown; NotResource?: unknown }[] }).Statement)
+      .filter((st) => st.Effect === "Deny");
+    expect(denies).toHaveLength(2);
+    const text = JSON.stringify(denies);
+    expect(text).toContain('"s3:PutObject*"');
+    expect(text).toContain('"s3:DeleteObject*"');
+    expect(text).toContain('"/viewer/*"');
+    expect(text).toContain('"cloudfront:CreateInvalidation"');
+    expect(text).toContain('"Ref":"Distribution');
+  });
+
   it("creates the bucket emptier only when CatalogOnDelete is Delete", () => {
     const emptierResources = Object.entries(json.Resources).filter(([id]) => id.startsWith("CatalogEmptier"));
     expect(emptierResources.map(([, r]) => r.Type).sort()).toEqual(
@@ -129,7 +177,7 @@ describe("RegolithStack", () => {
       ...ofType("AWS::CloudFront::ResponseHeadersPolicy").map(([, r]) => (r.Properties!.ResponseHeadersPolicyConfig as { Name: unknown }).Name),
       ...ofType("AWS::CloudFront::OriginAccessControl").map(([, r]) => (r.Properties!.OriginAccessControlConfig as { Name: unknown }).Name),
     ];
-    expect(names).toHaveLength(4);
+    expect(names).toHaveLength(5);
     for (const name of names) {
       expect(JSON.stringify(name)).toContain('"AWS::StackName"');
       expect(JSON.stringify(name)).toContain('"AWS::Region"');
