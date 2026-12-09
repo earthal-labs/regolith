@@ -62,17 +62,18 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
   append a raster time step, id clash, SSRF refusal.
 - The Docker image has not been built (no Docker in the build container). `pnpm stack:deploy` builds it on your machine.
 
-## Next: groups and sharing
+## Next: users, groups and sharing
 
-The owner asked (2026-12-09) for portal-style groups and sharing. The plan, building on [#26] (restricted data must never reach someone without
-access, not even its name):
+The owner decided (2026-12-09) that users, roles and groups live in Regolith's own store (DynamoDB), portal-style, not in the sign-in token.
+The sign-in provider only proves who someone is (`sub`, `email`); members create groups and invite people inside Regolith.
 
-- Each dataset gets a sharing level: **owner**, **groups** (one or more), **organization** (anyone signed in) or **public**. It is chosen in the
-  Details step and changeable later.
-- Groups come from the sign-in token (`GroupsClaim`, default `cognito:groups`), so Cognito groups, Keycloak roles or Clerk organizations all work.
-- The server enforces it: public data stays under `catalog/`; everything else is published to a separate root per audience, behind CloudFront signed
-  cookies the API issues after sign-in. The public `catalog.json`, `versions.json` and Portolan's side files never mention a restricted collection,
-  and a leak test proves it.
+- The API will implement the REST contract regolith-ui's `createHttpPortal` speaks (regolith-ui `docs/portal-api.md`: `/me`, `/roles`, `/users`,
+  `/groups`, `/groups/:id/members`, `/items/:id/sharing`, `/featured`), with the library's reference rules for who sees what.
+- The first admin comes from `AdminEmail`. `AdminClaim`/`AdminValue` stay only until the role store lands, then go.
+- Each dataset is shared with its **owner**, **groups**, the **organization** (anyone signed in) or **everyone**, chosen in the Details step.
+- The server enforces it ([#26]): public data stays under `catalog/`; everything else is published to a separate root per audience, behind CloudFront
+  signed cookies the API issues after sign-in. The public `catalog.json`, `versions.json` and Portolan's side files never mention a restricted
+  collection, and a leak test proves it.
 
 [#25]: https://github.com/earthal-labs/regolith/issues/25
 [#26]: https://github.com/earthal-labs/regolith/issues/26
