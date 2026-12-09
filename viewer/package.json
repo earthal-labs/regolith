@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@earthal-labs/regolith-ui": "github:earthal-labs/regolith-ui#v0.4.1",
+    "@earthal-labs/regolith-ui": "github:earthal-labs/regolith-ui#v0.4.2",
     "maplibre-gl": "^6.21.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
