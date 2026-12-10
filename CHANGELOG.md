@@ -31,6 +31,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- The Add Data page falls back to the root catalog's title when the stack sets no SiteTitle, like the map and portal (it showed "Regolith").
+
 - The viewer and portal pages have a favicon, so browsers no longer request a missing `/favicon.ico` (a 403 in the console).
 
 - The catalog bucket is versioned: replaced and deleted objects are kept for 30 days, then expire. Incomplete uploads are cleaned up after 7 days.

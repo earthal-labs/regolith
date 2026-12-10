@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCatalog, loadConfig, pushCommand } from "./config";
+import { catalogTitle, checkCatalog, loadConfig, pushCommand } from "./config";
 
 const BASE = "https://d111.cloudfront.net/";
 const json =
@@ -53,5 +53,22 @@ describe("pushCommand", () => {
   });
   it("is undefined without a bucket", () => {
     expect(pushCommand({ catalogUrl: "" })).toBeUndefined();
+  });
+});
+
+describe("catalogTitle", () => {
+  const url = BASE + "catalog/catalog.json";
+  it("returns the root catalog's trimmed title", async () => {
+    expect(await catalogTitle(url, json({ type: "Catalog", title: " Weather demo " }))).toBe("Weather demo");
+  });
+  it("is undefined when the title is missing or blank, or the catalog can't be read", async () => {
+    expect(await catalogTitle(url, json({ type: "Catalog" }))).toBeUndefined();
+    expect(await catalogTitle(url, json({ title: "  " }))).toBeUndefined();
+    expect(await catalogTitle(url, status(404))).toBeUndefined();
+    expect(
+      await catalogTitle(url, async () => {
+        throw new TypeError("network");
+      }),
+    ).toBeUndefined();
   });
 });
