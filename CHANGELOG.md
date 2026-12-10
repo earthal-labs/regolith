@@ -105,6 +105,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- Viewer on regolith-ui v0.30.0: owners and admins get an Edit button on dataset and saved web map pages (title,
+  summary, Markdown description, terms of use, acknowledgements, tags, licence).
 - Viewer on regolith-ui v0.29.0 (includes v0.25.0 round 6 polish): Datasets keeps only Add data and its cards fill large
   windows; a rebuilt Account page; every item page (datasets and web maps) has the same Overview sections (summary,
   description, terms of use, acknowledgements), the same Details rows and tags; one loading placeholder style.
