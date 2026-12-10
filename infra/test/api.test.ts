@@ -249,6 +249,12 @@ describe("Add Data API", () => {
     expect((await call(handler, "PUT", "/api/portal/featured", admin, { items: [], groups: [], home })).status).toBe(200);
     expect((await call(handler, "PUT", "/api/portal/featured", admin, { items: [], groups: [] })).status).toBe(200);
     expect((await call(handler, "GET", "/api/portal/featured", admin)).body).toMatchObject({ home });
+    // Visitors who aren't signed in see the same home page.
+    const visitor = await call(handler, "GET", "/api/portal/featured");
+    expect(visitor.status).toBe(200);
+    expect(visitor.body).toMatchObject({ home });
+    // Everything else in the portal still needs a sign-in.
+    expect((await call(handler, "GET", "/api/portal/groups")).status).toBe(401);
   });
 
   it("refuses to restrict a dataset until its files can be restricted too", async () => {

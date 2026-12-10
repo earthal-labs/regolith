@@ -68,6 +68,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- The home page's title, tagline and featured datasets showed only to signed-in people: signed out, the API refused
+  `GET /api/portal/featured`, so visitors saw the catalog's own title. It now answers everyone (public items only), and the
+  smoke test checks it.
 - Sign out works with Cognito again (regolith-ui v0.19.0): the pool's logout page needs `logout_uri`, which the viewer now
   sends.
 - Signing in from the portal or the map showed the sign-in provider's error page: only `/add.html` was a registered return address. Cognito now
