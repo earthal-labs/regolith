@@ -125,7 +125,6 @@ export function ReceiptApp({ config, demo }: { config: ViewerConfig; demo?: Rece
       home
       mapHref="./"
       inside
-      back={{ label: "Back to the portal", href: "./portal.html" }}
     >
       <div className="regolith-addmain regolith-receipt">
         <h1 className="regolith-addmain__h1">Install receipt</h1>

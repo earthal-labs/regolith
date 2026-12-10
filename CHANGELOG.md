@@ -82,6 +82,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- Viewer on regolith-ui v0.22.0: the site bar has one tab (Datasets) and the site's name leads Home; the map viewer's
+  bar has no tabs; Datasets shows six datasets a page with a New map button beside Add data; Organization is laid out
+  like Groups; Settings is now Account; the Add Data and receipt pages lose their back arrows.
 - regolith-ui v0.20.0 (from v0.16.0): Datasets shows Home's title, text and numbers, item pages open on the dark band with
   fact tiles, map tools grouped with Download and Save at the bottom of the bar and the map's title centred, My content
   laid out like Groups, a new Settings page whose Sign out and Delete account ask first; and from v0.19.0: one hero for Home and Datasets, Save in the map viewer's tool bar, matching My content,
