@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ViewerConfig } from "../config";
 import { AddDataWizard, type CatalogDataset } from "./AddDataWizard";
 import { httpApi, type Api } from "./api";
-import { useOidcAdapter, type OidcSettings } from "./oidc";
+import { useOidcAdapter, type OidcSettings } from "@earthal-labs/regolith-ui/oidc";
 
 /** Reads the datasets already in the catalog: its child links and their titles. */
 export async function catalogDatasets(catalogUrl: string): Promise<CatalogDataset[]> {
