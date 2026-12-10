@@ -5,7 +5,22 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Security
+
+- The API checks that a sign-in token's key is published for the token's algorithm (an RSA key only for RS*, an EC key only
+  for ES*, and never a key marked for another algorithm or for encryption), and re-reads the provider's keys for an unknown key
+  id at most once every five minutes, so made-up key ids can't make every request call the provider.
+- Add Data no longer writes the uploader's email into the catalog's publisher contact: the catalog is public files. Name and
+  picture stay.
+- The ingest task checks the address a download actually connected to, not only the one the name resolved to first, so a name
+  that changes its answer between the two (DNS rebinding) can't reach the task's network or its credentials endpoint.
+- A malformed `%` escape in an API path answers 400 instead of 500.
+
 ### Added
+
+- Python is linted and formatted with ruff (`ruff.toml`, `pnpm lint:python`, part of `pnpm lint` and CI). `pnpm check` names the
+  `pip install` line when `cfn-lint` or `ruff` is missing, instead of the shell's "not found". The CDK CLI no longer phones home
+  for notices or telemetry during synth.
 
 - Deploys from GitHub Actions ([docs/ci.md](docs/ci.md)): every green `main` goes to a staging stack (`RegolithStaging`, with the
   sample catalog), is smoke-tested (pages, assets, security headers, sign-in redirect, API, catalog, and a browser load with no

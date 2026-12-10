@@ -118,6 +118,31 @@ class StagingTests(unittest.TestCase):
         with self.assertRaisesRegex(JobError, "separate"):
             staging.layout(sorted(stage.iterdir()), self.dir / "cat", "x")
 
+    def test_download_refuses_a_connection_that_reached_a_private_address(self):
+        # DNS rebinding: the name passed the first check, then resolved inside the network when the download connected.
+        sock = unittest.mock.Mock()
+        sock.getpeername.return_value = ("169.254.170.2", 443)
+        with self.assertRaises(JobError):
+            staging.check_peer(sock)
+        sock.close.assert_called_once()
+        sock.getpeername.return_value = ("93.184.215.14", 443)
+        staging.check_peer(sock)
+
+    def test_download_uses_the_checked_connection(self):
+        built = []
+
+        def build_opener(*handlers):
+            built.extend(handlers)
+            raise RuntimeError("stop before the network")
+
+        with (
+            unittest.mock.patch.object(staging, "check_public_url"),
+            unittest.mock.patch.object(staging.urllib.request, "build_opener", build_opener),
+            self.assertRaises(RuntimeError),
+        ):
+            staging.download("https://example.org/x.zip", Path(tempfile.mkdtemp()))
+        self.assertTrue(any(isinstance(h, staging._PublicHTTPSHandler) for h in built))
+
     def test_download_refuses_a_redirect_into_the_stack(self):
         handler = staging._NoPrivateRedirects()
         with unittest.mock.patch("socket.getaddrinfo", resolver("169.254.170.2")), self.assertRaises(JobError):
@@ -131,7 +156,11 @@ class CatalogTests(unittest.TestCase):
     def test_rebase_keeps_the_published_catalog_and_adds_the_new_dataset(self):
         catalog.write_json(self.dir / "catalog.json", {"id": "inspect", "title": "Wrong", "links": [{"rel": "child", "href": "./parks/collection.json"}]})
         catalog.write_json(self.dir / "versions.json", {"collections": {"parks": {"current_version": "1.0.0"}}})
-        remote = {"id": "olympia", "title": "Olympia", "links": [{"rel": "root", "href": "./catalog.json"}, {"rel": "child", "href": "./roads/collection.json"}]}
+        remote = {
+            "id": "olympia",
+            "title": "Olympia",
+            "links": [{"rel": "root", "href": "./catalog.json"}, {"rel": "child", "href": "./roads/collection.json"}],
+        }
         added = catalog.rebase_root(self.dir, remote, {"collections": {"roads": {"current_version": "2.0.0"}}})
         doc = catalog.read_json(self.dir / "catalog.json")
         self.assertEqual((doc["id"], doc["title"]), ("olympia", "Olympia"))
@@ -142,7 +171,15 @@ class CatalogTests(unittest.TestCase):
     def test_details_land_in_the_collection(self):
         path = self.dir / "collection.json"
         catalog.write_json(path, {"id": "parks", "title": "Parks", "links": [], "assets": {"parks": {"type": "application/vnd.apache.parquet"}}})
-        d = Details(title="City parks", description="Every park", keywords=["parks"], license="CC-BY-4.0", provider="City of Olympia", provider_url="https://olympiawa.gov", publisher={"name": "Ada", "logo": "https://img.example/c.png"})
+        d = Details(
+            title="City parks",
+            description="Every park",
+            keywords=["parks"],
+            license="CC-BY-4.0",
+            provider="City of Olympia",
+            provider_url="https://olympiawa.gov",
+            publisher={"name": "Ada", "logo": "https://img.example/c.png"},
+        )
         doc = catalog.apply_details(path, d, now="2026-12-09T00:00:00Z", new=True, host={"name": "Olympia data", "url": "https://d1.cloudfront.net/"})
         self.assertEqual(doc["title"], "City parks")
         self.assertEqual(doc["contacts"], [{"name": "Ada", "roles": ["publisher"], "logo": {"href": "https://img.example/c.png", "rel": "icon"}}])

@@ -63,6 +63,21 @@ describe("OIDC token check", () => {
     await expect(verify("")).rejects.toThrow("Sign in");
   });
 
+  it("never uses a key for an algorithm it was not published for", async () => {
+    await expect(verify(token(privateKey, { aud: CLIENT }, { alg: "ES256", kid: "k1" }))).rejects.toThrow("key doesn't match");
+    await expect(verify(token(privateKey, { aud: CLIENT }, { alg: "RS384", kid: "k1" }))).rejects.toThrow("key doesn't match");
+  });
+
+  it("fetches the keys again for an unknown key id at most once every few minutes", async () => {
+    let fetches = 0;
+    const counting = async (url: string, init?: { headers?: Record<string, string> }) => (url.endsWith("/certs") && fetches++, fetchFn(url, init));
+    const v = createVerifier({ issuer: ISSUER, clientId: CLIENT, fetchFn: counting });
+    await v(token(privateKey, { aud: CLIENT }));
+    for (let i = 0; i < 5; i++)
+      await expect(v(token(privateKey, { aud: CLIENT }, { alg: "RS256", kid: `made-up-${i}` }))).rejects.toThrow("configured provider");
+    expect(fetches).toBe(1);
+  });
+
   it("finds the admin claim wherever the provider puts it", () => {
     expect(claimHas({ "cognito:groups": ["admins"] }, "cognito:groups", "admins")).toBe(true);
     expect(claimHas({ realm_access: { roles: ["user", "admins"] } }, "realm_access.roles", "admins")).toBe(true);
@@ -217,11 +232,15 @@ describe("Add Data API", () => {
     });
     expect(res.status).toBe(200);
     const job = written[`jobs/${res.body.id}/job.json`] as { details: { publisher: unknown }; requestedBy: string };
-    expect(job.details.publisher).toEqual({ name: "Ada Admin", email: ADMIN });
+    // The email stays out of the public catalog.
+    expect(job.details.publisher).toEqual({ name: "Ada Admin" });
     expect(job.requestedBy).toBe("admin-sub");
     expect(tasks).toEqual([res.body.id]);
     expect((await call(handler, "GET", `/api/jobs/${res.body.id}`, admin)).body.state).toBe("queued");
     expect((await call(handler, "GET", "/api/jobs/..%2Fx", admin)).status).toBe(400);
+    // A malformed escape is the caller's mistake, not a server error.
+    expect((await call(handler, "GET", "/api/maps/%E0%A4%A", admin)).status).toBe(400);
+    expect((await call(handler, "GET", "/api/portal/groups/%E0%A4%A", admin)).status).toBe(400);
   });
 
   describe("saved web maps", () => {

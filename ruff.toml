@@ -1,0 +1,10 @@
+# Python lint and format for the ingest worker and the stack's small Python Lambdas. `pnpm lint:python` runs it;
+# line length matches Prettier's printWidth.
+line-length = 160
+target-version = "py313"
+extend-exclude = ["infra/cdk.out", "**/node_modules"]
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+# The formatter wraps code; long strings and comments are left as written.
+ignore = ["E501"]

@@ -1,12 +1,12 @@
 """Unit tests for lib/catalog_emptier.py with fake S3, CloudFormation and response endpoint (no AWS)."""
+
 import importlib.util
 import json
 import os
 import unittest
 from unittest import mock
 
-spec = importlib.util.spec_from_file_location(
-    "catalog_emptier", os.path.join(os.path.dirname(__file__), "..", "lib", "catalog_emptier.py"))
+spec = importlib.util.spec_from_file_location("catalog_emptier", os.path.join(os.path.dirname(__file__), "..", "lib", "catalog_emptier.py"))
 emptier = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(emptier)
 
@@ -43,8 +43,14 @@ class Context:
 
 
 def event(kind):
-    return {"RequestType": kind, "ResponseURL": "https://example.invalid/r", "StackId": "arn:stack",
-            "RequestId": "req", "LogicalResourceId": "CatalogEmptier", "ResourceProperties": {"BucketName": "b"}}
+    return {
+        "RequestType": kind,
+        "ResponseURL": "https://example.invalid/r",
+        "StackId": "arn:stack",
+        "RequestId": "req",
+        "LogicalResourceId": "CatalogEmptier",
+        "ResourceProperties": {"BucketName": "b"},
+    }
 
 
 class EmptierTest(unittest.TestCase):
@@ -83,6 +89,7 @@ class EmptierTest(unittest.TestCase):
         class Broken(FakeS3):
             def delete_objects(self, Bucket, Delete):
                 return {"Errors": [{"Key": "x", "Code": "AccessDenied"}]}
+
         reply = self.run_handler("Delete", Broken(["x"]), FakeCfn("DELETE_IN_PROGRESS"))
         self.assertEqual(reply["Status"], "FAILED")
         self.assertIn("AccessDenied", reply["Reason"])

@@ -5,6 +5,11 @@ import { createPublicKey, verify as verifySignature } from "node:crypto";
 
 const ALGORITHMS = { RS256: "RSA-SHA256", RS384: "RSA-SHA384", RS512: "RSA-SHA512", ES256: "SHA256", ES384: "SHA384", ES512: "SHA512" };
 const CACHE_MS = 60 * 60 * 1000;
+// A token naming a key we don't have makes us fetch the keys again (the provider may have rotated them), but at most
+// this often: otherwise anyone could make every request cost two calls to the provider with made-up key ids.
+const REFRESH_MIN_MS = 5 * 60 * 1000;
+// The key type each algorithm needs. A key is never used for an algorithm of another family.
+const KEY_TYPES = { RS: "RSA", ES: "EC" };
 
 export class AuthError extends Error {
   constructor(message, status = 401) {
@@ -36,7 +41,8 @@ export function createVerifier({ issuer, clientId, fetchFn = fetch, now = () => 
   let discovery = null;
 
   async function loadKeys(force = false) {
-    if (!force && now() - keys.at < CACHE_MS && keys.byKid.size) return keys.byKid;
+    const age = now() - keys.at;
+    if (keys.byKid.size && (force ? age < REFRESH_MIN_MS : age < CACHE_MS)) return keys.byKid;
     const disco = await (await fetchFn(`${iss}/.well-known/openid-configuration`)).json();
     if (disco.issuer && disco.issuer.replace(/\/+$/, "") !== iss) throw new Error(`The provider says its issuer is ${disco.issuer}, not ${iss}`);
     discovery = disco;
@@ -80,6 +86,8 @@ export function createVerifier({ issuer, clientId, fetchFn = fetch, now = () => 
     let jwk = (await loadKeys()).get(header.kid);
     if (!jwk) jwk = (await loadKeys(true)).get(header.kid); // the provider rotated its keys
     if (!jwk) throw new AuthError("The sign-in token was not signed by the configured provider");
+    if (jwk.kty !== KEY_TYPES[header.alg.slice(0, 2)] || (jwk.alg && jwk.alg !== header.alg) || (jwk.use && jwk.use !== "sig"))
+      throw new AuthError("The sign-in token's key doesn't match its algorithm");
     const key = createPublicKey({ key: jwk, format: "jwk" });
     const ok = verifySignature(
       algorithm,

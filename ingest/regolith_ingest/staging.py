@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import http.client
+import ipaddress
 import re
 import shutil
 import urllib.request
@@ -14,8 +16,30 @@ from .jobs import JobError, check_public_url, slugify
 RASTER_EXT = {".tif", ".tiff", ".jp2", ".img", ".vrt", ".nc", ".asc"}
 # Files Portolan reads, or reads beside another file. Anything else in an upload is left out, with a note.
 KNOWN_EXT = RASTER_EXT | {
-    ".geojson", ".json", ".gpkg", ".shp", ".shx", ".dbf", ".prj", ".cpg", ".qix", ".sbn", ".sbx", ".fgb", ".parquet",
-    ".geoparquet", ".csv", ".tsv", ".kml", ".kmz", ".gml", ".xml", ".pmtiles", ".zip", ".gdb", ".gpx",
+    ".geojson",
+    ".json",
+    ".gpkg",
+    ".shp",
+    ".shx",
+    ".dbf",
+    ".prj",
+    ".cpg",
+    ".qix",
+    ".sbn",
+    ".sbx",
+    ".fgb",
+    ".parquet",
+    ".geoparquet",
+    ".csv",
+    ".tsv",
+    ".kml",
+    ".kmz",
+    ".gml",
+    ".xml",
+    ".pmtiles",
+    ".zip",
+    ".gdb",
+    ".gpx",
 }
 MAX_UNZIPPED = 40 * 1024**3  # the task has 50 GiB of disk
 MAX_ZIP_ENTRIES = 5000
@@ -70,10 +94,34 @@ class _NoPrivateRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def check_peer(sock) -> None:
+    """Refuse a connection that reached a non-public address.
+
+    check_public_url resolves the name before the download, but the download resolves it again: a name that answers
+    a public address the first time and 169.254.170.2 the second (DNS rebinding) would slip through. This checks the
+    address the socket actually connected to.
+    """
+    address = ipaddress.ip_address(sock.getpeername()[0])
+    if not address.is_global:
+        sock.close()
+        raise JobError("The link leads to an address inside the network, which is not allowed")
+
+
+class _PublicHTTPSConnection(http.client.HTTPSConnection):
+    def connect(self):
+        super().connect()
+        check_peer(self.sock)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PublicHTTPSConnection, req, context=self._context)
+
+
 def download(url: str, dest: Path, *, opener=None) -> Path:
     """Fetch a file from a public https URL. Redirects are checked the same way as the URL itself."""
     check_public_url(url)
-    opener = opener or urllib.request.build_opener(_NoPrivateRedirects())
+    opener = opener or urllib.request.build_opener(_NoPrivateRedirects(), _PublicHTTPSHandler())
     req = urllib.request.Request(url, headers={"User-Agent": "Regolith-ingest"})
     with opener.open(req, timeout=120) as res:
         name = ""

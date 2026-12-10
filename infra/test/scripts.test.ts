@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cdkBin, credentialsEnv, isProfileName, takeProfile } from "../../scripts/lib/cdk.mjs";
+import { PYTHON_TOOLS } from "../../scripts/lib/pytools.mjs";
 
 describe("scripts/lib/cdk.mjs", () => {
   it("finds the CDK CLI installed in infra/", () => {
@@ -31,5 +32,10 @@ describe("scripts/lib/cdk.mjs", () => {
       AWS_REGION: "us-east-1",
     });
     expect(credentialsEnv(JSON.stringify({ AccessKeyId: "A", SecretAccessKey: "S" }), "")).toEqual({ AWS_ACCESS_KEY_ID: "A", AWS_SECRET_ACCESS_KEY: "S" });
+  });
+
+  it("installs in CI the Python tool versions the local check asks for", () => {
+    const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+    for (const pin of Object.values(PYTHON_TOOLS)) expect(ci).toContain(pin);
   });
 });

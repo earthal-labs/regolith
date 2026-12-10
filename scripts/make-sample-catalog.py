@@ -51,10 +51,14 @@ def main():
     ROOT.mkdir(parents=True)
     portolan(
         "init",
-        "--id", "regolith-sample",
-        "--title", "Regolith sample: daily temperature",
-        "--description", "Synthetic daily temperature grids over Washington State, for testing time maps. Not real data.",
-        "--license", "CC0-1.0",
+        "--id",
+        "regolith-sample",
+        "--title",
+        "Regolith sample: daily temperature",
+        "--description",
+        "Synthetic daily temperature grids over Washington State, for testing time maps. Not real data.",
+        "--license",
+        "CC0-1.0",
     )
     for i, day in enumerate(DAYS):
         folder = ROOT / COLLECTION / day
@@ -72,7 +76,9 @@ def main():
     for day in DAYS:
         item_path = ROOT / COLLECTION / day / f"{day}.json"
         item = json.loads(item_path.read_text())
-        item["assets"]["data"].update(title=f"Temperature, {day}", description="Daily mean temperature in °C (synthetic), Cloud Optimized GeoTIFF in EPSG:3857.")
+        item["assets"]["data"].update(
+            title=f"Temperature, {day}", description="Daily mean temperature in °C (synthetic), Cloud Optimized GeoTIFF in EPSG:3857."
+        )
         item["assets"]["thumbnail"].update(title=f"Preview, {day}", description="Small preview image of the grid.")
         item_path.write_text(json.dumps(item, indent=2) + "\n")
     (ROOT / COLLECTION / "README.md").write_text(

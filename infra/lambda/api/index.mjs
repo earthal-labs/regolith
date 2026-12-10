@@ -136,6 +136,15 @@ function bearer(headers) {
   return h.startsWith("Bearer ") ? h.slice(7) : "";
 }
 
+/** decodeURIComponent that answers 400 for a malformed %-escape instead of failing the request with a 500. */
+export function decodeComponent(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    throw new HttpError(400, "The address is not valid");
+  }
+}
+
 function json(status, body) {
   return { statusCode: status, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: JSON.stringify(body) };
 }
@@ -197,7 +206,7 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     try {
       const token = bearer(event.headers);
       const claims = token ? await verify(token) : null;
-      const id = subPath.startsWith("/") ? decodeURIComponent(subPath.slice(1)) : "";
+      const id = subPath.startsWith("/") ? decodeComponent(subPath.slice(1)) : "";
       if (id.includes("/")) return json(404, { message: "Not found" });
       let value;
       if (method === "GET" && !id) value = { maps: await maps.list(claims) };
@@ -226,9 +235,9 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   }
 
   async function portalRoute(event, method, subPath) {
-    const route = matchPortalRoute(method, subPath);
-    if (!route) return json(404, { message: "Not found" });
     try {
+      const route = matchPortalRoute(method, subPath);
+      if (!route) return json(404, { message: "Not found" });
       const body = method === "GET" || method === "DELETE" ? {} : parseBody(event);
       const query = new URLSearchParams(event.rawQueryString ?? "");
       const { member, value } = await runAs(event, (engine) => route.fn(engine, route.params, query, body ?? {}));
@@ -303,10 +312,9 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         ...(who.member?.imageUrl ? { picture: who.member.imageUrl } : {}),
       });
       const details = typeof body.details === "object" && body.details ? body.details : {};
-      // The publisher is whoever is signed in. The browser can't name someone else.
-      const publisher = person.name
-        ? { name: person.name, ...(person.email ? { email: person.email } : {}), ...(person.picture ? { logo: person.picture } : {}) }
-        : undefined;
+      // The publisher is whoever is signed in. The browser can't name someone else. Their email stays out: the
+      // catalog is public files, and a published address is a harvested one.
+      const publisher = person.name ? { name: person.name, ...(person.picture ? { logo: person.picture } : {}) } : undefined;
       const job = {
         id,
         kind: body.kind,
