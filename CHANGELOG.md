@@ -18,6 +18,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- regolith-ui v0.28.0: Organization > Members has Invite from CSV. Administrators download a template, choose a CSV file,
+  review every row (bad emails, unknown roles, duplicates, people already in) before anything is sent, and download the rows
+  that weren't invited to fix and try again.
+
 - Account > Edit profile (regolith-ui v0.27.0): `PATCH /api/portal/me` changes the caller's own name and picture (an https
   address, or none for initials). Nothing else about them, such as their role, can change this way.
 
@@ -30,7 +34,7 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 - **Invite many members at once.** `POST /api/portal/users/bulk` takes up to 100 invitations and answers each on its own
   (invited, already a member, bad email or role). With Cognito, every invitation gets its sign-in, four at a time; one whose
   email can't be sent is taken back out and reported, and once Cognito's daily email limit is reached the rest are reported as
-  not sent instead of being tried. The Members page's CSV import arrives with the next regolith-ui pin.
+  not sent instead of being tried.
 - regolith-ui v0.24.0: administrators brand the site on Organization > Site (name in the bar and browser tab, logo, tab
   icon, accent colour), and Organization > Home page shows a live preview. Stored with the Home page on `/featured`, whose
   `PUT` now accepts up to 192 KB so a small logo and tab icon fit inline.
