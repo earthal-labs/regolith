@@ -2,7 +2,7 @@
 import { Avatar, EmptyState, Loader, Notice } from "@earthal-labs/regolith-ui";
 import { LogIn, LogOut, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import type { ViewerConfig } from "../config";
+import { catalogTitle, type ViewerConfig } from "../config";
 import { AddDataWizard, type CatalogDataset } from "./AddDataWizard";
 import { httpApi, type Api } from "./api";
 import { useOidcAdapter, type OidcSettings } from "@earthal-labs/regolith-ui/oidc";
@@ -33,7 +33,17 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
   const [admin, setAdmin] = useState<boolean | null>(injected ? true : null);
   const [member, setMember] = useState(true);
   const [datasets, setDatasets] = useState<CatalogDataset[]>([]);
+  const [rootTitle, setRootTitle] = useState<string>();
   const signedIn = injected ? true : auth.status === "signed-in";
+
+  useEffect(() => {
+    if (config.title) return;
+    let live = true;
+    void catalogTitle(config.catalogUrl).then((t) => live && setRootTitle(t));
+    return () => {
+      live = false;
+    };
+  }, [config.title, config.catalogUrl]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -53,7 +63,7 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
     };
   }, [signedIn, api, injected, config.catalogUrl]);
 
-  const title = config.title ?? "Regolith";
+  const title = config.title ?? rootTitle ?? "Regolith";
   const portal = (id: string) => `./portal.html#item=${encodeURIComponent(id)}`;
 
   let body;
