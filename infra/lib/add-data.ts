@@ -49,7 +49,9 @@ export class AddData extends Construct {
     const stack = Stack.of(this);
     const { catalogBucket, distribution } = props;
     const origin = `https://${distribution.distributionDomainName}`;
-    const addPage = `${origin}/add.html`;
+    // Every page with the site bar can start a sign-in, and the provider sends people back to that page (without query
+    // or hash). Cognito refuses a return address it doesn't list, with a bare error page.
+    const signInPages = ["/", "/index.html", "/portal.html", "/add.html"].map((page) => `${origin}${page}`);
 
     // ---- Parameters -------------------------------------------------------------------------------------------
     const signIn = new CfnParameter(stack, "SignIn", {
@@ -75,7 +77,8 @@ export class AddData extends Construct {
     const oidcClientId = new CfnParameter(stack, "OidcClientId", {
       type: "String",
       default: "",
-      description: "OIDC only. The client id of a public client (authorization code with PKCE) whose redirect URL is <viewer>/add.html.",
+      description:
+        "OIDC only. The client id of a public client (authorization code with PKCE) whose redirect URLs are <viewer>/, /index.html, /portal.html and /add.html.",
     });
     const oidcScopes = new CfnParameter(stack, "OidcScopes", {
       type: "String",
@@ -110,8 +113,8 @@ export class AddData extends Construct {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: [addPage],
-        logoutUrls: [addPage],
+        callbackUrls: signInPages,
+        logoutUrls: signInPages,
       },
       preventUserExistenceErrors: true,
       accessTokenValidity: Duration.hours(1),

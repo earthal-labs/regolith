@@ -33,7 +33,7 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
 ```
 
 - **Sign-in is plain OpenID Connect.** `SignIn=Cognito` (the default) makes a user pool in the stack; `SignIn=OIDC` uses any provider
-  instead: give `OidcIssuer` and the client id of a public client whose redirect URL is `<viewer>/add.html`. `SignIn=None` turns
+  instead: give `OidcIssuer` and the client id of a public client whose redirect URLs are the viewer's pages (`<viewer>/`, `/index.html`, `/portal.html`, `/add.html`). `SignIn=None` turns
   Add Data off and the API answers 503.
 - **Roles are Regolith's, not the token's.** The provider only proves who someone is. `AdminEmail`, the one required parameter, becomes
   the first administrator on their first sign-in with that email verified (Cognito also emails them a temporary password). Everyone

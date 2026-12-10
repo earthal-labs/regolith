@@ -78,13 +78,16 @@ if (config.auth?.issuer) {
   const oidc = discovery.ok ? await discovery.json() : {};
   check(Boolean(oidc.authorization_endpoint), `the sign-in provider's discovery document loads (got ${discovery.status})`);
   if (oidc.authorization_endpoint) {
-    // The provider must accept this stack's Add Data page as the redirect: a wrong callback URL or client id only shows up live.
-    const res = await get(authorizeUrl(oidc.authorization_endpoint, config.auth, pages.add), { redirect: "manual" }, { want: (r) => r.status < 500 });
-    const where = res.headers.get("location") ?? "";
-    check(
-      res.status >= 200 && res.status < 400 && !/[?&]error=/.test(where),
-      `the sign-in provider accepts ${pages.add} as the redirect (got ${res.status} ${where.slice(0, 120)})`,
-    );
+    // Every page with the site bar can start a sign-in and asks to come back to itself, so the provider must accept each
+    // one: a wrong callback URL or client id only shows up live (the portal and map once got the provider's error page).
+    for (const page of Object.values(pages)) {
+      const res = await get(authorizeUrl(oidc.authorization_endpoint, config.auth, page), { redirect: "manual" }, { want: (r) => r.status < 500 });
+      const where = res.headers.get("location") ?? "";
+      check(
+        res.status >= 200 && res.status < 400 && !/[?&]error=/.test(where),
+        `the sign-in provider accepts ${page} as the redirect (got ${res.status} ${where.slice(0, 120)})`,
+      );
+    }
   }
   const session = await get(new URL(`${config.api ?? "api"}/session`, viewer).href, {}, { want: (r) => r.status < 500 });
   check(

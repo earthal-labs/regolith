@@ -313,11 +313,16 @@ describe("RegolithStack", () => {
       expect(resources("AWS::Cognito::UserPoolUser").map((r) => r.Condition)).toEqual(["UseCognito"]);
       // Nobody signs themselves up: admins are invited.
       template.hasResourceProperties("AWS::Cognito::UserPool", { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
-      // A public client with the authorization code flow (PKCE in the browser), returning to add.html.
+      // A public client with the authorization code flow (PKCE in the browser). Every page with the site bar can sign
+      // in and is sent back to itself, so Cognito must list each one (it showed a bare error page for the portal).
+      const pages = ["/", "/index.html", "/portal.html", "/add.html"].map((page) => ({
+        "Fn::Join": ["", ["https://", { "Fn::GetAtt": [Match.stringLikeRegexp("^Distribution"), "DomainName"] }, page]],
+      }));
       template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
         GenerateSecret: false,
         AllowedOAuthFlows: ["code"],
-        CallbackURLs: [{ "Fn::Join": ["", ["https://", { "Fn::GetAtt": [Match.stringLikeRegexp("^Distribution"), "DomainName"] }, "/add.html"]] }],
+        CallbackURLs: pages,
+        LogoutURLs: pages,
       });
     });
 
