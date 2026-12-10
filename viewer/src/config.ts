@@ -60,18 +60,6 @@ export async function checkCatalog(catalogUrl: string, fetchFn: FetchLike = fetc
 }
 
 /** The Portolan CLI command that publishes a local catalog to this stack. */
-/** The root catalog's own title: what a page shows when the stack sets no SiteTitle (the map and portal do the same). */
-export async function catalogTitle(catalogUrl: string, fetchFn: FetchLike = fetch): Promise<string | undefined> {
-  try {
-    const res = await fetchFn(catalogUrl);
-    if (!res.ok) return undefined;
-    const cat = (await res.json()) as { title?: unknown };
-    return typeof cat.title === "string" && cat.title.trim() ? cat.title.trim() : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export function pushCommand(config: ViewerConfig): string | undefined {
   if (!config.catalogBucket) return undefined;
   const prefix = (config.catalogPrefix ?? "catalog").replace(/^\/+|\/+$/g, "");

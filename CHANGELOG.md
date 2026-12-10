@@ -39,7 +39,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
-- The Add Data page falls back to the root catalog's title when the stack sets no SiteTitle, like the map and portal (it showed "Regolith").
+- One site bar on every page (regolith-ui 0.16.0): Home, Datasets and Map tabs, with My content, Groups, Organization and Settings in
+  the user menu. The portal opens on its Home page and the catalog moves to `#datasets`. The Add Data page uses the same bar (with a
+  way back to the datasets) instead of its own, and the Add data tab is gone: members who may add content get an Add data button on
+  Datasets. Like the map and portal, the Add Data page falls back to the root catalog's title when the stack sets no SiteTitle.
 
 - The viewer and portal pages have a favicon, so browsers no longer request a missing `/favicon.ico` (a 403 in the console).
 

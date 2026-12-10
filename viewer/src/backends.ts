@@ -7,7 +7,8 @@ import { useMemo } from "react";
 import type { ViewerConfig } from "./config";
 
 export interface Backends {
-  auth?: AuthAdapter;
+  /** The stack's OIDC sign-in, with the last sign-in error. Undefined when the stack has no sign-in. */
+  auth?: AuthAdapter & { error?: string | null };
   portal?: PortalAdapter;
   webMaps: WebMapAdapter;
   /** Catalog requests go out as they are: the catalog is public files, and needs no token. */

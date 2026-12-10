@@ -17,10 +17,8 @@ function MapPage({ config }: { config: ViewerConfig }) {
       auth={auth}
       portal={portal}
       webMaps={webMaps}
-      links={[
-        { label: "Datasets", href: "./portal.html" },
-        { label: "Map", href: "./", current: true },
-      ]}
+      portalHref="./portal.html"
+      home
     />
   );
 }

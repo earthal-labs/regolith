@@ -1,11 +1,12 @@
-// The Add Data page (add.html): sign in, then the wizard. Sign-in is whatever OIDC provider the stack names.
-import { Avatar, EmptyState, Loader, Notice } from "@earthal-labs/regolith-ui";
-import { LogIn, LogOut, ShieldAlert } from "lucide-react";
+// The Add Data page (add.html): sign in, then the wizard, under the same site bar as the portal and the map. Sign-in is
+// whatever OIDC provider the stack names.
+import { EmptyState, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
+import { LogIn, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { catalogTitle, type ViewerConfig } from "../config";
+import { useBackends } from "../backends";
+import type { ViewerConfig } from "../config";
 import { AddDataWizard, type CatalogDataset } from "./AddDataWizard";
 import { httpApi, type Api } from "./api";
-import { useOidcAdapter, type OidcSettings } from "@earthal-labs/regolith-ui/oidc";
 
 /** Reads the datasets already in the catalog: its child links and their titles. */
 export async function catalogDatasets(catalogUrl: string): Promise<CatalogDataset[]> {
@@ -27,23 +28,18 @@ export async function catalogDatasets(catalogUrl: string): Promise<CatalogDatase
 }
 
 export function AddDataApp({ config, api: injected }: { config: ViewerConfig; api?: Api }) {
-  const settings = useMemo<OidcSettings | null>(() => (config.auth?.issuer && config.auth.clientId ? { ...config.auth } : null), [config.auth]);
-  const auth = useOidcAdapter(injected ? null : settings);
-  const api = useMemo(() => injected ?? httpApi(new URL(config.api ?? "api", document.baseURI).href, auth.getToken!), [injected, config.api, auth.getToken]);
+  const backends = useBackends(config);
+  const auth = injected ? undefined : backends.auth;
+  const portal = injected ? undefined : backends.portal;
+  const getToken = auth?.getToken;
+  const api = useMemo(
+    () => injected ?? httpApi(new URL(config.api ?? "api", document.baseURI).href, getToken ?? (async () => null)),
+    [injected, config.api, getToken],
+  );
   const [admin, setAdmin] = useState<boolean | null>(injected ? true : null);
   const [member, setMember] = useState(true);
   const [datasets, setDatasets] = useState<CatalogDataset[]>([]);
-  const [rootTitle, setRootTitle] = useState<string>();
-  const signedIn = injected ? true : auth.status === "signed-in";
-
-  useEffect(() => {
-    if (config.title) return;
-    let live = true;
-    void catalogTitle(config.catalogUrl).then((t) => live && setRootTitle(t));
-    return () => {
-      live = false;
-    };
-  }, [config.title, config.catalogUrl]);
+  const signedIn = injected ? true : auth?.status === "signed-in";
 
   useEffect(() => {
     if (!signedIn) return;
@@ -63,11 +59,10 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
     };
   }, [signedIn, api, injected, config.catalogUrl]);
 
-  const title = config.title ?? rootTitle ?? "Regolith";
-  const portal = (id: string) => `./portal.html#item=${encodeURIComponent(id)}`;
+  const datasetHref = (id: string) => `./portal.html#item=${encodeURIComponent(id)}`;
 
   let body;
-  if (!settings && !injected) {
+  if (!auth && !injected) {
     body = (
       <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading="Adding data from the browser is off">
         <p>
@@ -76,7 +71,7 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
         </p>
       </EmptyState>
     );
-  } else if (!injected && auth.status === "loading") {
+  } else if (auth && auth.status === "loading") {
     body = <Loader label="Checking your sign-in" />;
   } else if (!signedIn) {
     body = (
@@ -84,12 +79,12 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
         icon={<LogIn size={32} aria-hidden="true" />}
         heading="Sign in to add data"
         action={
-          <button type="button" className="rgl-button rgl-button--primary" onClick={auth.signIn}>
+          <button type="button" className="rgl-button rgl-button--primary" onClick={() => void auth?.signIn?.()}>
             Sign in
           </button>
         }
       >
-        {auth.error ? (
+        {auth?.error ? (
           <Notice kind="error" title="Sign-in didn't finish">
             {auth.error}
           </Notice>
@@ -111,38 +106,27 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
       </EmptyState>
     );
   } else {
-    body = <AddDataWizard api={api} datasets={datasets} datasetHref={portal} />;
+    body = <AddDataWizard api={api} datasets={datasets} datasetHref={datasetHref} />;
   }
 
   return (
-    <div className="regolith-addpage">
-      <header className="regolith-addbar">
-        <div className="regolith-addbar__inner">
-          <a className="regolith-addbar__title" href="./portal.html">
-            {title}
-          </a>
-          <nav className="regolith-addbar__links" aria-label="Pages">
-            <a href="./portal.html">Datasets</a>
-            <a href="./">Map</a>
-            <a href="./add.html" aria-current="page">
-              Add data
-            </a>
-          </nav>
-          {auth.user ? (
-            <div className="regolith-addbar__user">
-              <Avatar name={auth.user.name ?? auth.user.email ?? "You"} src={auth.user.imageUrl} size="sm" decorative />
-              <span className="regolith-addbar__name">{auth.user.name ?? auth.user.email}</span>
-              <button type="button" className="rgl-button rgl-button--quiet" onClick={auth.signOut} aria-label="Sign out">
-                <LogOut size={16} aria-hidden="true" />
-              </button>
-            </div>
-          ) : null}
-        </div>
-      </header>
-      <main className="regolith-addmain">
+    <SitePage
+      catalogUrl={config.catalogUrl}
+      title={config.title}
+      fetch={backends.catalogFetch}
+      auth={auth}
+      portal={portal}
+      portalHref="./portal.html"
+      home
+      mapHref="./"
+      current="datasets"
+      inside
+      back={{ label: "Back to all datasets", href: "./portal.html#datasets" }}
+    >
+      <div className="regolith-addmain">
         <h1 className="regolith-addmain__h1">Add data</h1>
         {body}
-      </main>
-    </div>
+      </div>
+    </SitePage>
   );
 }
