@@ -307,6 +307,18 @@ describe("Add Data API", () => {
     expect((await call(handler, "GET", "/api/portal/groups")).status).toBe(401);
   });
 
+  it("keeps the site's brand, with an inline logo and tab icon, and shows it to visitors", async () => {
+    const { handler } = setup();
+    const icon = "data:image/png;base64," + "A".repeat(39_000);
+    const site = { name: "County Open Data", accent: "#0f6f74", logo: icon, favicon: icon };
+    expect((await call(handler, "PUT", "/api/portal/featured", admin, { items: [], groups: [], site })).status).toBe(200);
+    expect((await call(handler, "PUT", "/api/portal/featured", admin, { items: [], groups: [], home: { title: "Hi" } })).status).toBe(200);
+    expect((await call(handler, "GET", "/api/portal/featured")).body).toMatchObject({ site, home: { title: "Hi" } });
+    // Unsafe pictures are dropped, not stored.
+    await call(handler, "PUT", "/api/portal/featured", admin, { items: [], groups: [], site: { name: "X", logo: "javascript:alert(1)" } });
+    expect((await call(handler, "GET", "/api/portal/featured")).body.site).toEqual({ name: "X" });
+  });
+
   it("refuses to restrict a dataset until its files can be restricted too", async () => {
     const { handler } = setup();
     const res = await call(handler, "PUT", "/api/portal/items/parks/sharing", admin, { access: "org", groups: [] });
