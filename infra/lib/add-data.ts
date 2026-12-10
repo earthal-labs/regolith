@@ -15,6 +15,7 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import { Construct } from "constructs";
 import { logGroupName } from "./names.ts";
+import { signInBranding } from "./sign-in-branding.ts";
 
 /** Where the API lives on the viewer's own origin. */
 export const API_PREFIX = "api";
@@ -99,14 +100,19 @@ export class AddData extends Construct {
       autoVerify: { email: true },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       passwordPolicy: { minLength: 12 },
+      // Essentials is the plan that includes the branded sign-in page (managed login). It is free up to AWS's monthly
+      // active user allowance, like the lighter plan.
+      featurePlan: cognito.FeaturePlan.ESSENTIALS,
       // People sign in here to change the catalog. Deleting the stack deletes them too: nothing but the catalog
       // bucket outlives the stack.
       removalPolicy: RemovalPolicy.DESTROY,
       deletionProtection: false,
     });
     // The hosted sign-in page's address must be unique in the region; the stack's id makes it so.
-    pool.addDomain("Domain", {
+    const domain = pool.addDomain("Domain", {
       cognitoDomain: { domainPrefix: Fn.join("-", ["regolith", Fn.select(2, Fn.split("/", Aws.STACK_ID))]) },
+      // The newer sign-in page, which takes the branding below. The classic one can't be styled to match the site.
+      managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
     });
     const client = pool.addClient("Viewer", {
       generateSecret: false,
@@ -122,6 +128,15 @@ export class AddData extends Construct {
       idTokenValidity: Duration.hours(1),
       refreshTokenValidity: Duration.days(1),
     });
+    // The sign-in page in Regolith's colours with its mark above the form (signInBranding in sign-in-branding.ts).
+    const branding = new cognito.CfnManagedLoginBranding(this, "SignInBranding", {
+      userPoolId: pool.userPoolId,
+      clientId: client.userPoolClientId,
+      useCognitoProvidedValues: false,
+      ...signInBranding(),
+    });
+    branding.cfnOptions.condition = useCognito;
+    branding.node.addDependency(domain);
     const admin = new cognito.CfnUserPoolUser(this, "FirstAdmin", {
       userPoolId: pool.userPoolId,
       username: adminEmail.valueAsString,

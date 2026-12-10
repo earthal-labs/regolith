@@ -82,6 +82,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- The Cognito sign-in page is the newer managed sign-in page in the site's colours, with its mark above the form (pool on
+  the Essentials plan, which is free up to AWS's monthly active user allowance). New resource: the sign-in page style.
 - Viewer on regolith-ui v0.22.0: the site bar has one tab (Datasets) and the site's name leads Home; the map viewer's
   bar has no tabs; Datasets shows six datasets a page with a New map button beside Add data; Organization is laid out
   like Groups; Settings is now Account; the Add Data and receipt pages lose their back arrows.

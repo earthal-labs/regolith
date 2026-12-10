@@ -246,6 +246,15 @@ export const RESOURCES = [
     when: "SignIn=Cognito",
   },
   {
+    prefix: "AddDataSignInBranding",
+    type: "AWS::Cognito::ManagedLoginBranding",
+    component: "sign-in",
+    title: "Sign-in page style",
+    purpose: "The hosted sign-in page's colours and logo, so it looks like the site.",
+    cost: FREE,
+    when: "SignIn=Cognito",
+  },
+  {
     prefix: "AddDataFirstAdmin",
     type: "AWS::Cognito::UserPoolUser",
     component: "sign-in",
