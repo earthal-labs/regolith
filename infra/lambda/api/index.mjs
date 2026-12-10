@@ -165,10 +165,28 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   verify ??= settings.issuer ? createVerifier({ issuer: settings.issuer, clientId: settings.clientId }) : null;
   const portal = createPortal({ call: (target, body) => aws.dynamo(target, body), table: settings.portalTable, adminEmail: settings.adminEmail });
 
+  /**
+   * Runs fn for the person behind the request. A first sign-in is matched by verified email, which many providers
+   * (Cognito among them) leave out of access tokens: then the provider's UserInfo supplies it, once, and the member is
+   * matched by sub from then on.
+   */
+  async function runAs(event, fn) {
+    const token = bearer(event.headers);
+    let claims = await verify(token);
+    let out = await portal.run(claims, fn);
+    if (!out.member && !claims.email && verify.userinfo) {
+      const info = await verify.userinfo(token, claims.sub);
+      if (info.email) {
+        claims = { ...info, ...claims, email: info.email, email_verified: info.email_verified };
+        out = await portal.run(claims, fn);
+      }
+    }
+    return { ...out, claims };
+  }
+
   /** The signed-in person: token claims, their portal membership (null if none) and whether they may add data. */
   async function admin(event) {
-    const claims = await verify(bearer(event.headers));
-    const { member, value: self } = await portal.run(claims, (engine) => engine.me());
+    const { claims, member, value: self } = await runAs(event, (engine) => engine.me());
     const isAdmin = !!self && self.privileges.includes("content:create");
     return { claims, member, isAdmin };
   }
@@ -177,10 +195,9 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     const route = matchPortalRoute(method, subPath);
     if (!route) return json(404, { message: "Not found" });
     try {
-      const claims = await verify(bearer(event.headers));
       const body = method === "GET" || method === "DELETE" ? {} : parseBody(event);
       const query = new URLSearchParams(event.rawQueryString ?? "");
-      const { member, value } = await portal.run(claims, (engine) => route.fn(engine, route.params, query, body ?? {}));
+      const { member, value } = await runAs(event, (engine) => route.fn(engine, route.params, query, body ?? {}));
       if (!member) return json(401, { message: "You're signed in, but not a member of this organization. Ask an administrator to invite you." });
       // After the portal saved the invitation: with Cognito, the person also needs a sign-in. With another provider,
       // the administrator creates it there; the portal matches it by verified email on first sign-in.
@@ -205,7 +222,12 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   const routes = {
     "GET /api/session": async (event) => {
       const { claims, member, isAdmin } = await admin(event);
-      return { user: personOf(claims), member: !!member, admin: isAdmin };
+      const person = personOf(claims);
+      return {
+        user: { ...person, name: member?.name || person.name, email: member?.email || person.email },
+        member: !!member,
+        admin: isAdmin,
+      };
     },
 
     "POST /api/uploads": async (event, who) => {
@@ -239,7 +261,13 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
       if (body.kind !== "inspect" && body.kind !== "publish") throw new HttpError(400, "kind must be inspect or publish");
       if (!SOURCES.includes(body.source?.type)) throw new HttpError(400, "Unknown source type");
       const id = randomUUID();
-      const person = personOf(who.claims);
+      // The portal's record of the member is the reliable name: access tokens often carry none.
+      const person = personOf({
+        ...who.claims,
+        ...(who.member?.name ? { name: who.member.name } : {}),
+        ...(who.member?.email ? { email: who.member.email } : {}),
+        ...(who.member?.imageUrl ? { picture: who.member.imageUrl } : {}),
+      });
       const details = typeof body.details === "object" && body.details ? body.details : {};
       // The publisher is whoever is signed in. The browser can't name someone else.
       const publisher = person.name

@@ -33,18 +33,39 @@ export function claimHas(claims, path, value) {
 export function createVerifier({ issuer, clientId, fetchFn = fetch, now = () => Date.now() }) {
   const iss = issuer.replace(/\/+$/, "");
   let keys = { at: 0, byKid: new Map() };
+  let discovery = null;
 
   async function loadKeys(force = false) {
     if (!force && now() - keys.at < CACHE_MS && keys.byKid.size) return keys.byKid;
     const disco = await (await fetchFn(`${iss}/.well-known/openid-configuration`)).json();
     if (disco.issuer && disco.issuer.replace(/\/+$/, "") !== iss) throw new Error(`The provider says its issuer is ${disco.issuer}, not ${iss}`);
+    discovery = disco;
     const jwks = await (await fetchFn(disco.jwks_uri)).json();
     keys = { at: now(), byKid: new Map((jwks.keys ?? []).map((k) => [k.kid, k])) };
     return keys.byKid;
   }
 
+  /**
+   * The provider's UserInfo for an access token, which is where providers put the email when the access token itself
+   * doesn't carry it (Cognito never does). Only call it after verify() accepted the token; the answer must be about
+   * the same subject, or it is ignored.
+   */
+  verify.userinfo = async function userinfo(token, sub) {
+    if (!discovery) await loadKeys(true);
+    if (!discovery?.userinfo_endpoint) return {};
+    const res = await fetchFn(discovery.userinfo_endpoint, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
+    if (!res.ok) return {};
+    const info = await res.json().catch(() => ({}));
+    if (String(info.sub ?? "") !== String(sub)) return {};
+    const out = {};
+    for (const k of ["email", "email_verified", "name", "given_name", "family_name", "preferred_username", "picture"])
+      if (info[k] !== undefined) out[k] = info[k];
+    return out;
+  };
+  return verify;
+
   /** Returns the token's claims, or throws AuthError. */
-  return async function verify(token) {
+  async function verify(token) {
     const parts = typeof token === "string" ? token.split(".") : [];
     if (parts.length !== 3) throw new AuthError("Sign in to continue");
     let header, claims;
@@ -77,5 +98,5 @@ export function createVerifier({ issuer, clientId, fetchFn = fetch, now = () => 
     const aud = Array.isArray(claims.aud) ? claims.aud : claims.aud ? [claims.aud] : [];
     if (!(aud.includes(clientId) || claims.client_id === clientId || claims.azp === clientId)) throw new AuthError("The sign-in token is for another app");
     return claims;
-  };
+  }
 }
