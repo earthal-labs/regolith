@@ -6,7 +6,7 @@ import { useBackends } from "./backends";
 import { Boot } from "./Boot";
 import type { ViewerConfig } from "./config";
 
-/** The Datasets tab: datasets and web maps, each with an item page. A map opens in the Map tab. */
+/** The portal: Home, Datasets (datasets and web maps, each with an item page) and the user menu's pages. A map opens in the Map tab. */
 function PortalPage({ config }: { config: ViewerConfig }) {
   const { auth, portal, webMaps, catalogFetch } = useBackends(config);
   return (
@@ -19,7 +19,8 @@ function PortalPage({ config }: { config: ViewerConfig }) {
       webMaps={webMaps}
       addHref="./add.html"
       mapViewerHref={(id) => `./?webmap=${encodeURIComponent(id)}`}
-      links={[{ label: "Map", href: "./" }]}
+      home
+      mapHref="./"
     />
   );
 }

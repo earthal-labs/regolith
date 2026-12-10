@@ -181,6 +181,14 @@ describe("Add Data API", () => {
     expect((await call(handler, "GET", "/api/portal/groups?member=true", admin)).body.map((g: { title: string }) => g.title)).toEqual(["Board only"]);
   });
 
+  it("keeps the home page an administrator designs, and keeps it when a later save leaves it out", async () => {
+    const { handler } = setup();
+    const home = { title: "City data", tagline: "Open data for the city.", align: "center" };
+    expect((await call(handler, "PUT", "/api/portal/featured", admin, { items: [], groups: [], home })).status).toBe(200);
+    expect((await call(handler, "PUT", "/api/portal/featured", admin, { items: [], groups: [] })).status).toBe(200);
+    expect((await call(handler, "GET", "/api/portal/featured", admin)).body).toMatchObject({ home });
+  });
+
   it("refuses to restrict a dataset until its files can be restricted too", async () => {
     const { handler } = setup();
     const res = await call(handler, "PUT", "/api/portal/items/parks/sharing", admin, { access: "org", groups: [] });
