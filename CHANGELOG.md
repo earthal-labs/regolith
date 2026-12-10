@@ -68,6 +68,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- regolith-ui v0.18.0 (from v0.16.0): no layout jumps while the catalog loads, Home with more character, member and content
+  cards on phones, empty states in map widgets, 24 px tap targets.
 - Clearer names: log groups are `/regolith/<stack>/<part>` (the old generated groups and their 30 days of logs are replaced on the
   next deploy), the ingest task family is `<stack>-ingest`, the HTTP API is `<stack>-api`, and the VPC is named after the stack.
   IAM roles and Lambda functions that CDK left without a description have one.
