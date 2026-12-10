@@ -288,7 +288,8 @@ export class AddData extends Construct {
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["dynamodb:GetItem", "dynamodb:PutItem"], resources: [portalTable.tableArn] }));
     fn.addToRolePolicy(
       new iam.PolicyStatement({
-        actions: ["cognito-idp:AdminCreateUser"],
+        // Invitations make a sign-in; Delete account (DELETE /api/portal/me) removes the caller's own.
+        actions: ["cognito-idp:AdminCreateUser", "cognito-idp:AdminDeleteUser"],
         // Only Cognito stacks have a pool; the others get an ARN that matches nothing.
         resources: [
           Fn.conditionIf(

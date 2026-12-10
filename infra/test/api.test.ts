@@ -110,6 +110,7 @@ describe("Add Data API", () => {
     const written: Record<string, unknown> = {};
     const tasks: string[] = [];
     const invited: string[] = [];
+    const deleted: string[] = [];
     const cfCalls: Record<string, string>[] = [];
     const db = fakeDynamo();
     const aws = {
@@ -120,13 +121,14 @@ describe("Add Data API", () => {
       uploadUrl: (key: string) => `https://work.s3.amazonaws.com/${key}?X-Amz-Signature=x`,
       runTask: async (id: string) => void tasks.push(id),
       inviteToUserPool: async (email: string) => void invited.push(email),
+      deleteFromUserPool: async (sub: string) => void deleted.push(sub),
       cloudformation: async (params: Record<string, string>) => {
         cfCalls.push(params);
         return params.Action === "DescribeStacks" ? STACK_XML : RESOURCES_XML;
       },
     };
     const handler = createHandler({ settings: { ...settings, ...extra }, verify: createVerifier({ issuer: ISSUER, clientId: CLIENT, fetchFn }), aws });
-    return { handler, written, tasks, invited, db, cfCalls };
+    return { handler, written, tasks, invited, deleted, db, cfCalls };
   }
   const call = async (
     handler: (e: unknown) => Promise<{ statusCode: number; body: string }>,
@@ -155,6 +157,31 @@ describe("Add Data API", () => {
     const me = await call(handler, "GET", "/api/portal/me", admin);
     expect(me.status).toBe(200);
     expect(me.body).toMatchObject({ id: "admin-sub", role: "administrator", status: "active" });
+  });
+
+  it("keeps each member's last sign-in from the token's auth_time", async () => {
+    const { handler } = setup();
+    await call(handler, "GET", "/api/portal/me", { ...admin, auth_time: 1765375200 });
+    const users = await call(handler, "GET", "/api/portal/users", { ...admin, auth_time: 1765375200 });
+    expect(users.body.find((u: { id: string }) => u.id === "admin-sub")).toMatchObject({ lastSeen: "2025-12-10T14:00:00.000Z" });
+    // A Cognito access token carries auth_time too, and UserInfo doesn't take it away.
+    const access = { sub: "admin-sub", client_id: CLIENT, aud: undefined, token_use: "access", username: "admin-sub", auth_time: 1765461600 };
+    const again = await call(handler, "GET", "/api/portal/users", access);
+    expect(again.body.find((u: { id: string }) => u.id === "admin-sub")).toMatchObject({ lastSeen: "2025-12-11T14:00:00.000Z" });
+  });
+
+  it("lets a member delete their own account, and their Cognito sign-in with it", async () => {
+    const { handler, deleted } = setup({ userPoolId: "us-east-1_pool" });
+    await call(handler, "GET", "/api/portal/me", admin);
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+    expect((await call(handler, "GET", "/api/portal/me", viewer)).status).toBe(200);
+    // The last administrator can't leave; nothing is deleted from the pool.
+    expect((await call(handler, "DELETE", "/api/portal/me", admin)).status).toBe(409);
+    expect(deleted).toEqual([]);
+    expect((await call(handler, "DELETE", "/api/portal/me", viewer)).status).toBe(204);
+    expect(deleted).toEqual(["viewer-sub"]);
+    expect((await call(handler, "GET", "/api/portal/me", viewer)).status).toBe(401);
   });
 
   it("finds the first administrator's email in UserInfo when the access token has none (Cognito access tokens never do)", async () => {
