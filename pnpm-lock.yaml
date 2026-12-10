@@ -59,7 +59,7 @@ importers:
     dependencies:
       '@earthal-labs/regolith-ui':
         specifier: github:earthal-labs/regolith-ui#v0.11.0
-        version: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/a182bc353391fb6e928dc5de6d9b7d303ca696b4(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/fd3a018af8878d0424c83a7b1de1d7992409a6a3(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: ^1.89.0
         version: 1.89.0(@types/react@19.3.3)(react@19.3.1)
@@ -177,8 +177,8 @@ packages:
     resolution: {integrity: sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg==}
     engines: {node: '>=6.9.0'}
 
-  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/a182bc353391fb6e928dc5de6d9b7d303ca696b4':
-    resolution: {tarball: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/a182bc353391fb6e928dc5de6d9b7d303ca696b4}
+  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/fd3a018af8878d0424c83a7b1de1d7992409a6a3':
+    resolution: {tarball: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/fd3a018af8878d0424c83a7b1de1d7992409a6a3}
     version: 0.11.0
     engines: {node: '>=20'}
     peerDependencies:
@@ -1765,7 +1765,7 @@ snapshots:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
 
-  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/a182bc353391fb6e928dc5de6d9b7d303ca696b4(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/fd3a018af8878d0424c83a7b1de1d7992409a6a3(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@geomatico/maplibre-cog-protocol': 0.10.0(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))
       geotiff: 3.0.5
