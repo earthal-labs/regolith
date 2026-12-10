@@ -1,6 +1,21 @@
 import { readFileSync } from "node:fs";
-import { Aws, CfnCondition, CfnOutput, CfnParameter, CfnResource, CustomResource, Duration, Fn, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
+import {
+  Aws,
+  CfnCondition,
+  CfnOutput,
+  CfnParameter,
+  CfnResource,
+  CustomResource,
+  Duration,
+  Fn,
+  RemovalPolicy,
+  Stack,
+  Tags,
+  TagManager,
+  type StackProps,
+} from "aws-cdk-lib";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
+import * as ec2 from "aws-cdk-lib/aws-ec2";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
@@ -9,6 +24,8 @@ import * as s3 from "aws-cdk-lib/aws-s3";
 import * as s3deploy from "aws-cdk-lib/aws-s3-deployment";
 import { Construct, type IConstruct } from "constructs";
 import { AddData, API_PREFIX } from "./add-data.ts";
+import { logGroupName } from "./names.ts";
+import { describeResource } from "../lambda/api/inventory.mjs";
 
 /** Where things live in the catalog bucket. Portolan CLI pushes to `s3://<bucket>/catalog`. */
 export const CATALOG_PREFIX = "catalog";
@@ -52,7 +69,9 @@ export interface RegolithStackProps extends StackProps {
  */
 export class RegolithStack extends Stack {
   constructor(scope: Construct, id: string, props: RegolithStackProps) {
-    super(scope, id, props);
+    // No AWS::CDK::Metadata resource: it reports the CDK version and construct names to AWS, and a customer's account
+    // should hold only what Regolith needs (docs/resources.md).
+    super(scope, id, { analyticsReporting: false, ...props });
 
     // DeletionPolicy taken from a parameter needs the language extensions transform.
     this.addTransform("AWS::LanguageExtensions");
@@ -145,7 +164,7 @@ export class RegolithStack extends Stack {
     const deleteCatalog = new CfnCondition(this, "DeleteCatalogOnStackDelete", {
       expression: Fn.conditionEquals(catalogOnDelete.valueAsString, "Delete"),
     });
-    const emptier = bucketEmptier(this, "CatalogEmptier", bucket, "Custom::CatalogEmptier");
+    const emptier = bucketEmptier(this, "CatalogEmptier", bucket, "catalog-emptier", "Custom::CatalogEmptier");
     applyCondition(emptier, deleteCatalog);
 
     // ---- CloudFront -----------------------------------------------------------------------------------------
@@ -292,7 +311,7 @@ export class RegolithStack extends Stack {
       distributionArn,
       siteTitle: siteTitle.valueAsString,
       ingestImage: props.ingestImage ?? "build",
-      emptyOnDelete: (scope, target) => void bucketEmptier(scope, "Emptier", target),
+      emptyOnDelete: (scope, target) => void bucketEmptier(scope, "Emptier", target, "work-emptier"),
     });
 
     // ---- Viewer ---------------------------------------------------------------------------------------------
@@ -317,6 +336,7 @@ export class RegolithStack extends Stack {
       distributionPaths: ["/*"],
       memoryLimit: 512,
       logGroup: new logs.LogGroup(this, "ViewerDeploymentLogs", {
+        logGroupName: logGroupName("website-upload"),
         retention: logs.RetentionDays.ONE_MONTH,
         removalPolicy: RemovalPolicy.DESTROY,
       }),
@@ -372,11 +392,18 @@ export class RegolithStack extends Stack {
     );
     applyCondition(writer, hasWriter);
 
+    labelResources(this, props.version);
+
     // ---- Outputs --------------------------------------------------------------------------------------------
     const base = `https://${distribution.distributionDomainName}`;
     new CfnOutput(this, "ViewerUrl", { value: `${base}/`, description: "The map viewer" });
     new CfnOutput(this, "PortalUrl", { value: `${base}/portal.html`, description: "The dataset portal" });
     new CfnOutput(this, "AddDataUrl", { value: `${base}/add.html`, description: "Add data to the catalog (sign in as an admin)", condition: addData.signInOn });
+    new CfnOutput(this, "ReceiptUrl", {
+      value: `${base}/receipt.html`,
+      description: "Everything this stack installed, with purpose and cost (sign in as an administrator)",
+      condition: addData.signInOn,
+    });
     new CfnOutput(this, "CatalogUrl", { value: `${base}/${CATALOG_PREFIX}/catalog.json`, description: "Root catalog.json, for QGIS, STAC tools or code" });
     new CfnOutput(this, "CatalogBucketName", { value: bucket.bucketName, description: "The private bucket holding the catalog" });
     new CfnOutput(this, "PublishCommand", {
@@ -396,9 +423,13 @@ export class RegolithStack extends Stack {
  * A function and custom resource that empty `bucket` when the whole stack is deleted (never on an update).
  * Each bucket gets its own function, so a function never holds delete rights on a bucket it doesn't empty.
  */
-function bucketEmptier(scope: Construct, id: string, bucket: s3.IBucket, resourceType = "Custom::BucketEmptier") {
+function bucketEmptier(scope: Construct, id: string, bucket: s3.IBucket, logName: string, resourceType = "Custom::BucketEmptier") {
   const emptier = new Construct(scope, id);
-  const emptierLogs = new logs.LogGroup(emptier, "Logs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
+  const emptierLogs = new logs.LogGroup(emptier, "Logs", {
+    logGroupName: logGroupName(logName),
+    retention: logs.RetentionDays.ONE_MONTH,
+    removalPolicy: RemovalPolicy.DESTROY,
+  });
   const emptierFn = new lambda.Function(emptier, "Function", {
     runtime: lambda.Runtime.PYTHON_3_13,
     handler: "index.handler",
@@ -427,7 +458,11 @@ function signingKey(scope: Construct, id: string, parameterName: string) {
     code: lambda.Code.fromInline(readFileSync(new URL("./signing_key.cjs", import.meta.url), "utf8")),
     timeout: Duration.minutes(1),
     memorySize: 256,
-    logGroup: new logs.LogGroup(c, "Logs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY }),
+    logGroup: new logs.LogGroup(c, "Logs", {
+      logGroupName: logGroupName("key-maker"),
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.DESTROY,
+    }),
     description: "Makes the key pair Regolith signs CloudFront cookies with.",
   });
   const parameterArn = Fn.join("", ["arn:", Aws.PARTITION, ":ssm:", Aws.REGION, ":", Aws.ACCOUNT_ID, ":parameter", parameterName]);
@@ -438,6 +473,33 @@ function signingKey(scope: Construct, id: string, parameterName: string) {
     properties: { ParameterName: parameterName },
   });
   return { publicKey: resource.getAttString("PublicKey"), parameterName, parameterArn };
+}
+
+/**
+ * Tags every taggable resource with its stack, its part of the stack (docs/resources.md) and the Regolith version, and
+ * fills in the IAM role and Lambda descriptions CDK leaves blank, from the inventory in lambda/api/inventory.mjs. The
+ * tags work as cost allocation tags: activate `regolith:component` in Billing to see what each part costs.
+ */
+function labelResources(stack: Stack, version: string) {
+  Tags.of(stack).add("regolith:stack", Aws.STACK_NAME);
+  Tags.of(stack).add("regolith:version", version);
+  for (const c of stack.node.findAll()) {
+    if (!(c instanceof CfnResource)) continue;
+    const note = describeResource(stack.resolve(c.logicalId) as string, c.cfnResourceType);
+    if (!note) continue; // the inventory test names it
+    if (TagManager.isTaggable(c)) c.tags.setTag("regolith:component", note.component);
+    // CDK writes the S3 gateway endpoint's Tags itself (just a Name), so it misses the tags above.
+    else if (c instanceof ec2.CfnVPCEndpoint)
+      c.addPropertyOverride("Tags", [
+        { Key: "Name", Value: Fn.join(" ", [Aws.STACK_NAME, "S3 endpoint"]) },
+        { Key: "regolith:component", Value: note.component },
+        { Key: "regolith:stack", Value: Aws.STACK_NAME },
+        { Key: "regolith:version", Value: version },
+      ]);
+    const description = note.purpose.slice(0, 250);
+    if (c instanceof iam.CfnRole && !c.description) c.description = `Regolith: ${description}`.slice(0, 1000);
+    if (c instanceof lambda.CfnFunction && !c.description) c.description = `Regolith: ${description}`.slice(0, 256);
+  }
 }
 
 /** Puts every CloudFormation resource under `scope` behind `condition`. */

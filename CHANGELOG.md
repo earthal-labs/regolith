@@ -18,6 +18,14 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- **Install receipt.** Every resource the stack creates is described in one inventory (`infra/lambda/api/inventory.mjs`):
+  what it is, why it is there, what it costs idle and in use, and what happens to it when the stack is deleted. It drives
+  [docs/resources.md](docs/resources.md) (generated, `pnpm docs:resources`), a `regolith:component` tag on every taggable resource
+  (with `regolith:stack` and `regolith:version`; activate it as a cost allocation tag to see what each part costs), and the
+  receipt: administrators open `/receipt.html` (output `ReceiptUrl`) to see every resource of the live stack with its name and
+  status, `pnpm stack:receipt` prints it, and each Deploy run writes it (without names or ARNs) to its summary. A test fails when
+  the template holds anything the inventory doesn't describe.
+
 - Python is linted and formatted with ruff (`ruff.toml`, `pnpm lint:python`, part of `pnpm lint` and CI). `pnpm check` names the
   `pip install` line when `cfn-lint` or `ruff` is missing, instead of the shell's "not found". The CDK CLI no longer phones home
   for notices or telemetry during synth.
@@ -59,6 +67,12 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- Clearer names: log groups are `/regolith/<stack>/<part>` (the old generated groups and their 30 days of logs are replaced on the
+  next deploy), the ingest task family is `<stack>-ingest`, the HTTP API is `<stack>-api`, and the VPC is named after the stack.
+  IAM roles and Lambda functions that CDK left without a description have one.
+- The template no longer has CDK's `AWS::CDK::Metadata` resource, which reports the CDK version to AWS.
+- The deploy role (`infra/bootstrap/github-deploy.yaml`) may also list the stacks' resources, for the receipt in the run summary.
+  Update the `RegolithGitHubDeploy` stack to apply it; until then that step only warns.
 - One site bar on every page (regolith-ui 0.16.0): Home, Datasets and Map tabs, with My content, Groups, Organization and Settings in
   the user menu. The portal opens on its Home page and the catalog moves to `#datasets`. The Add Data page uses the same bar (with a
   way back to the datasets) instead of its own, and the Add data tab is gone: members who may add content get an Add data button on

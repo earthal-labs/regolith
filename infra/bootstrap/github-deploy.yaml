@@ -88,7 +88,8 @@ Resources:
                   - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-file-publishing-role-${AWS::AccountId}-${AWS::Region}
               - Sid: ReadStackOutputs
                 Effect: Allow
-                Action: cloudformation:DescribeStacks
+                # DescribeStacks for the smoke test; ListStackResources for the install receipt in the run summary.
+                Action: [cloudformation:DescribeStacks, cloudformation:ListStackResources]
                 Resource:
                   - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${ProductionStackName}/*
                   - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StagingStackName}/*

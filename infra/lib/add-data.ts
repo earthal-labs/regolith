@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { Aws, CfnCondition, CfnParameter, Duration, Fn, RemovalPolicy, Stack } from "aws-cdk-lib";
+import { Aws, CfnCondition, CfnParameter, Duration, Fn, RemovalPolicy, Stack, Tags } from "aws-cdk-lib";
 import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
 import * as integrations from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
@@ -14,6 +14,7 @@ import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import { Construct } from "constructs";
+import { logGroupName } from "./names.ts";
 
 /** Where the API lives on the viewer's own origin. */
 export const API_PREFIX = "api";
@@ -51,7 +52,7 @@ export class AddData extends Construct {
     const origin = `https://${distribution.distributionDomainName}`;
     // Every page with the site bar can start a sign-in, and the provider sends people back to that page (without query
     // or hash). Cognito refuses a return address it doesn't list, with a bare error page.
-    const signInPages = ["/", "/index.html", "/portal.html", "/add.html"].map((page) => `${origin}${page}`);
+    const signInPages = ["/", "/index.html", "/portal.html", "/add.html", "/receipt.html"].map((page) => `${origin}${page}`);
 
     // ---- Parameters -------------------------------------------------------------------------------------------
     const signIn = new CfnParameter(stack, "SignIn", {
@@ -78,7 +79,7 @@ export class AddData extends Construct {
       type: "String",
       default: "",
       description:
-        "OIDC only. The client id of a public client (authorization code with PKCE) whose redirect URLs are <viewer>/, /index.html, /portal.html and /add.html.",
+        "OIDC only. The client id of a public client (authorization code with PKCE) whose redirect URLs are <viewer>/, /index.html, /portal.html, /add.html and /receipt.html.",
     });
     const oidcScopes = new CfnParameter(stack, "OidcScopes", {
       type: "String",
@@ -176,6 +177,8 @@ export class AddData extends Construct {
       restrictDefaultSecurityGroup: false,
     });
     vpc.addGatewayEndpoint("S3", { service: ec2.GatewayVpcEndpointAwsService.S3 });
+    // The EC2 console lists networks by their Name tag; CDK's default is the construct path, the same for every stack.
+    Tags.of(vpc).add("Name", Fn.join(" ", [Aws.STACK_NAME, "Add Data jobs"]));
     const taskSecurityGroup = new ec2.SecurityGroup(this, "TaskSecurityGroup", {
       vpc,
       description: "Regolith ingest task: outbound only",
@@ -185,12 +188,17 @@ export class AddData extends Construct {
     // ---- The ingest task --------------------------------------------------------------------------------------
     const cluster = new ecs.Cluster(this, "Cluster", { vpc, containerInsightsV2: ecs.ContainerInsights.DISABLED });
     const task = new ecs.FargateTaskDefinition(this, "IngestTask", {
+      family: Fn.join("-", [Aws.STACK_NAME, "ingest"]),
       cpu: 2048,
       memoryLimitMiB: 8192,
       ephemeralStorageGiB: 50,
       runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.X86_64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
     });
-    const taskLogs = new logs.LogGroup(this, "IngestLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
+    const taskLogs = new logs.LogGroup(this, "IngestLogs", {
+      logGroupName: logGroupName("ingest"),
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
     const image =
       props.ingestImage === "build"
         ? ecs.ContainerImage.fromAsset(fileURLToPath(new URL("../../ingest", import.meta.url)))
@@ -236,7 +244,11 @@ export class AddData extends Construct {
       // Membership belongs to this stack: deleting the stack deletes it, like the sign-in pool.
       removalPolicy: RemovalPolicy.DESTROY,
     });
-    const apiLogs = new logs.LogGroup(this, "ApiLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
+    const apiLogs = new logs.LogGroup(this, "ApiLogs", {
+      logGroupName: logGroupName("api"),
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
     // Bundled with esbuild at synth: the API imports the portal rules from regolith-ui/core (about 12 kB).
     const fn = new nodejs.NodejsFunction(this, "Api", {
       runtime: lambda.Runtime.NODEJS_22_X,
@@ -263,8 +275,12 @@ export class AddData extends Construct {
           vpc.publicSubnets.map((s) => s.subnetId),
         ),
         SECURITY_GROUP: taskSecurityGroup.securityGroupId,
+        // The install receipt (GET /api/receipt) reads this stack's resource list.
+        STACK_ID: Aws.STACK_ID,
       },
     });
+    // The install receipt: read-only, and only this stack.
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks", "cloudformation:ListStackResources"], resources: [Aws.STACK_ID] }));
     work.grantReadWrite(fn, "jobs/*");
     // Saved web maps (maps/<id>.json): read, written and deleted only through the API, which checks sharing.
     work.grantReadWrite(fn, "maps/*");
@@ -293,7 +309,11 @@ export class AddData extends Construct {
     );
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["iam:PassRole"], resources: [task.taskRole.roleArn, task.obtainExecutionRole().roleArn] }));
 
-    const api = new apigw.HttpApi(this, "HttpApi", { description: "Regolith Add Data API (reached through CloudFront at /api/*)", createDefaultStage: true });
+    const api = new apigw.HttpApi(this, "HttpApi", {
+      apiName: Fn.join("-", [Aws.STACK_NAME, "api"]),
+      description: "Regolith Add Data API (reached through CloudFront at /api/*)",
+      createDefaultStage: true,
+    });
     api.addRoutes({ path: `/${API_PREFIX}/{proxy+}`, methods: [apigw.HttpMethod.ANY], integration: new integrations.HttpLambdaIntegration("Lambda", fn) });
 
     // CloudFront forwards the Authorization header only when it is part of the cache key, and a cache key needs a

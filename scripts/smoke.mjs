@@ -46,7 +46,12 @@ async function get(url, init = {}, { tries = 6, want = (r) => r.ok } = {}) {
 }
 
 // ---- Pages, headers and the files they load ----------------------------------------------------------------------
-const pages = { map: viewer, portal: new URL("portal.html", viewer).href, add: new URL("add.html", viewer).href };
+const pages = {
+  map: viewer,
+  portal: new URL("portal.html", viewer).href,
+  add: new URL("add.html", viewer).href,
+  receipt: new URL("receipt.html", viewer).href,
+};
 const html = {};
 for (const [name, url] of Object.entries(pages)) {
   const res = await get(url);
@@ -89,6 +94,9 @@ if (config.auth?.issuer) {
       );
     }
   }
+  // The install receipt names the account's resources: signed out, the API must refuse it (and not 404 or fail).
+  const receipt = await get(new URL(`${config.api ?? "api"}/receipt`, viewer).href, {}, { want: (r) => r.status < 500 });
+  check(receipt.status === 401, `the API refuses ${config.api ?? "api"}/receipt to a signed-out visitor (got ${receipt.status})`);
   const session = await get(new URL(`${config.api ?? "api"}/session`, viewer).href, {}, { want: (r) => r.status < 500 });
   check(
     session.status < 500 && (session.headers.get("content-type") ?? "").includes("json"),

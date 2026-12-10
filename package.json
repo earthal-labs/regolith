@@ -24,7 +24,9 @@
     "stack:diff": "pnpm --filter viewer build && node scripts/cdk.mjs diff Regolith",
     "stack:deploy": "pnpm --filter viewer build && node scripts/cdk.mjs deploy Regolith",
     "stack:destroy": "node scripts/cdk.mjs destroy Regolith",
-    "release:package": "pnpm --filter viewer build && node scripts/package-release.mjs"
+    "stack:receipt": "node scripts/receipt.mjs",
+    "release:package": "pnpm --filter viewer build && node scripts/package-release.mjs",
+    "docs:resources": "node scripts/resources-doc.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
