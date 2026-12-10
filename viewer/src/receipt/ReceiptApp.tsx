@@ -3,7 +3,7 @@
 import { EmptyState, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
 import { Download, LogIn, ReceiptText, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useBackends } from "../backends";
+import { useBackends, type Backends } from "../backends";
 import type { ViewerConfig } from "../config";
 
 export interface ReceiptResource {
@@ -45,7 +45,32 @@ const ok = (status: string) => /_COMPLETE$/.test(status) && !/ROLLBACK|DELETE/.t
 /** `demo` (dev server only, ?demo) shows a made-up receipt without sign-in, for working on the page without a stack. */
 export function ReceiptApp({ config, demo }: { config: ViewerConfig; demo?: Receipt }) {
   const backends = useBackends(config);
-  const auth = demo ? undefined : backends.auth;
+  return (
+    <SitePage
+      catalogUrl={config.catalogUrl}
+      title={config.title}
+      fetch={backends.catalogFetch}
+      auth={demo ? undefined : backends.auth}
+      portal={backends.portal}
+      portalHref="./portal.html"
+      home
+      mapHref="./"
+      inside
+    >
+      <div className="regolith-addmain regolith-receipt">
+        <h1 className="regolith-addmain__h1">Install receipt</h1>
+        <ReceiptBody config={config} auth={backends.auth} demo={demo} />
+      </div>
+    </SitePage>
+  );
+}
+
+/**
+ * The receipt with its loading, sign-in and error states, without a page around it: receipt.html wraps it in a page, and
+ * the portal shows it as Organization > Install receipt.
+ */
+export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfig; auth: Backends["auth"]; demo?: Receipt }) {
+  const auth = demo ? undefined : given;
   const signedIn = auth?.status === "signed-in";
   const getToken = auth?.getToken;
   const [state, setState] = useState<State>({ phase: "idle" });
@@ -113,25 +138,7 @@ export function ReceiptApp({ config, demo }: { config: ViewerConfig; demo?: Rece
       );
   else if (state.phase !== "done") body = <Loader label="Reading the stack from CloudFormation" />;
   else body = <ReceiptView receipt={state.receipt} />;
-
-  return (
-    <SitePage
-      catalogUrl={config.catalogUrl}
-      title={config.title}
-      fetch={backends.catalogFetch}
-      auth={auth}
-      portal={backends.portal}
-      portalHref="./portal.html"
-      home
-      mapHref="./"
-      inside
-    >
-      <div className="regolith-addmain regolith-receipt">
-        <h1 className="regolith-addmain__h1">Install receipt</h1>
-        {body}
-      </div>
-    </SitePage>
-  );
+  return body;
 }
 
 /** The receipt itself: a summary, then each part of the stack with what it holds. */
