@@ -26,6 +26,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install cfn-lint==1.62.0
+      # The versions scripts/pytool.mjs names.
+      - run: pip install cfn-lint==1.62.0 ruff==0.16.9
       - run: pnpm install --frozen-lockfile
       - run: pnpm check

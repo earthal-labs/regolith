@@ -13,10 +13,11 @@ import posixpath
 import shutil
 import tempfile
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 
 from . import catalog, staging
 from .jobs import SERVICE_SOURCES, Job, JobError, parse_job, slugify
@@ -59,7 +60,7 @@ class Settings:
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @dataclass
@@ -187,7 +188,9 @@ class Steps:
         if job.source in SERVICE_SOURCES:
             out = self.work / "extract"
             if job.kind == "inspect":
-                report = self.portolan.extract(job.source, job.url, out, catalog_id=catalog_id, layers=job.layers, license=licence, license_url=d.license_url, dry_run=True)
+                report = self.portolan.extract(
+                    job.source, job.url, out, catalog_id=catalog_id, layers=job.layers, license=licence, license_url=d.license_url, dry_run=True
+                )
                 self.status.result["layers"] = service_layers(report)
                 return
             self.portolan.extract(job.source, job.url, out, catalog_id=catalog_id, layers=job.layers, license=licence, license_url=d.license_url)

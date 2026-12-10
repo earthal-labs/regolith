@@ -110,7 +110,13 @@ export function matchPortalRoute(method, subPath) {
   for (const r of ROUTES) {
     if (r.method !== method) continue;
     const m = r.re.exec(subPath);
-    if (m) return { fn: r.fn, params: m.slice(1).map((p) => decodeURIComponent(p)) };
+    if (m) {
+      try {
+        return { fn: r.fn, params: m.slice(1).map((p) => decodeURIComponent(p)) };
+      } catch {
+        throw new PortalHttpError(400, "The address is not valid");
+      }
+    }
   }
   return null;
 }

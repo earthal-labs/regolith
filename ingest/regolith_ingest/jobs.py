@@ -177,7 +177,11 @@ def parse_job(raw: dict[str, Any], *, resolve=socket.getaddrinfo) -> Job:
         raise JobError("The licence must be an SPDX identifier such as CC-BY-4.0, or 'other'")
     if job.details.license == "other" and not job.details.license_url:
         raise JobError("A licence of 'other' needs a link to the licence text")
-    for name, link in (("Licence link", job.details.license_url), ("Provider link", job.details.provider_url), ("Publisher logo", job.details.publisher.get("logo", ""))):
+    for name, link in (
+        ("Licence link", job.details.license_url),
+        ("Provider link", job.details.provider_url),
+        ("Publisher logo", job.details.publisher.get("logo", "")),
+    ):
         if link and urlparse(link).scheme != "https":
             raise JobError(f"{name} must start with https://")
     if job.details.datetime and not DATE_RE.match(job.details.datetime):

@@ -97,7 +97,9 @@ class Portolan:
             args += ["--description", description]
         return self.run(args, root)
 
-    def extract(self, kind: str, url: str, out: Path, *, catalog_id: str, layers: list[str], license: str, license_url: str, dry_run: bool = False) -> dict[str, Any]:
+    def extract(
+        self, kind: str, url: str, out: Path, *, catalog_id: str, layers: list[str], license: str, license_url: str, dry_run: bool = False
+    ) -> dict[str, Any]:
         args = ["extract", kind, url, str(out), "--json", "--auto", "--id", catalog_id]
         option = {"arcgis": "--layers", "wfs": "--layers", "carto": "--tables"}[kind]
         if layers:
@@ -116,7 +118,14 @@ class Portolan:
     def readme(self, root: Path, collection: str) -> bool:
         """Regenerate one collection's README.md. Best effort: a stale README is not worth failing a job."""
         self.log(f"$ portolan readme {collection} --no-recursive")
-        proc = self.runner([self.executable, "readme", collection, "--no-recursive"], cwd=str(root), capture_output=True, text=True, timeout=600, env={**os.environ, **(self.env or {})})
+        proc = self.runner(
+            [self.executable, "readme", collection, "--no-recursive"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=600,
+            env={**os.environ, **(self.env or {})},
+        )
         if proc.returncode != 0:
             self.log((proc.stderr or proc.stdout or "")[-2000:])
         return proc.returncode == 0

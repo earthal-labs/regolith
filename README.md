@@ -61,18 +61,19 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 
 ## Develop
 
-Needs Node 22, pnpm 10, Python 3 and `cfn-lint` (`pip install cfn-lint`). Works on Windows, macOS and Linux.
+Needs Node 22, pnpm 10, Python 3, `cfn-lint` and `ruff` (`pip install cfn-lint==1.62.0 ruff==0.16.9`, the versions CI uses;
+`pnpm check` says so when one is missing). Works on Windows, macOS and Linux.
 
-| Command                    | What it does                                                                                        |
-| -------------------------- | --------------------------------------------------------------------------------------------------- |
-| `pnpm install`             | Installs everything, including regolith-ui from its release tag                                     |
-| `pnpm check`               | Typecheck, lint, format check, tests, build (viewer and `cdk synth`), then `cfn-lint`. CI runs this |
-| `pnpm --filter viewer dev` | Viewer at <http://localhost:5173>. `VITE_CATALOG_URL=<catalog.json>` points it at a catalog         |
-| `pnpm format`              | Prettier                                                                                            |
-| `pnpm stack:bootstrap`     | CDK bootstrap, once per account and region (needed for `stack:deploy` only)                         |
-| `pnpm stack:diff`          | What a deploy would change in your AWS account                                                      |
-| `pnpm stack:deploy`        | Deploys to the AWS account in your environment (`AWS_PROFILE` or `--profile`, SSO included)         |
-| `pnpm stack:destroy`       | Deletes the stack                                                                                   |
+| Command                    | What it does                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `pnpm install`             | Installs everything, including regolith-ui from its release tag                                                    |
+| `pnpm check`               | Typecheck, lint (ESLint, ruff), format check, tests, build (viewer and `cdk synth`), then `cfn-lint`. CI runs this |
+| `pnpm --filter viewer dev` | Viewer at <http://localhost:5173>. `VITE_CATALOG_URL=<catalog.json>` points it at a catalog                        |
+| `pnpm format`              | Prettier                                                                                                           |
+| `pnpm stack:bootstrap`     | CDK bootstrap, once per account and region (needed for `stack:deploy` only)                                        |
+| `pnpm stack:diff`          | What a deploy would change in your AWS account                                                                     |
+| `pnpm stack:deploy`        | Deploys to the AWS account in your environment (`AWS_PROFILE` or `--profile`, SSO included)                        |
+| `pnpm stack:destroy`       | Deletes the stack                                                                                                  |
 
 ## Releasing
 
