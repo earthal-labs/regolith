@@ -1,7 +1,7 @@
 // The Add Data wizard: choose a source, let Portolan check it, describe it, add it.
 // Each step only asks for what Portolan can't work out from the data itself.
-import { ActionButton, Chip, Notice, ProgressBar, SegmentedControl, Spinner, TextField } from "@earthal-labs/regolith-ui";
-import { AlertTriangle, Check, CircleAlert, Cloud, FileUp, Globe, Info, Link2, Server, Table2, Upload, X } from "lucide-react";
+import { ActionButton, Chip, FileDrop, Notice, ProgressBar, SegmentedControl, Spinner, Stepper, TextField } from "@earthal-labs/regolith-ui";
+import { AlertTriangle, Check, CircleAlert, Cloud, Globe, Info, Link2, Server, Table2, Upload, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { waitForJob, type Api, type DatasetSummary, type Finding, type JobRequest, type JobStatus, type SourceType } from "./api";
 import { LICENCES, slugify } from "./licences";
@@ -200,7 +200,13 @@ export function AddDataWizard({ api, datasets, datasetHref }: AddDataWizardProps
 
   return (
     <div className="regolith-add">
-      <Stepper steps={STEPS} current={index} done={publish?.state === "succeeded"} />
+      <Stepper
+        steps={STEPS}
+        current={index}
+        complete={publish?.state === "succeeded"}
+        label="Add data steps"
+        onStepClick={busy || publish ? undefined : (i) => setStep(STEPS[i]!.id)}
+      />
       <section className="regolith-add__panel" aria-labelledby="add-step-title">
         <h2 id="add-step-title" ref={heading} tabIndex={-1} className="regolith-add__title">
           {titleOf[step]}
@@ -300,29 +306,6 @@ function prettify(name: string): string {
   return words ? words[0]!.toUpperCase() + words.slice(1) : "";
 }
 
-// ---- Stepper --------------------------------------------------------------------------------------------------
-// TODO(regolith-ui#53): a generic Stepper belongs in the library; use it from there once released.
-function Stepper({ steps, current, done }: { steps: { id: string; label: string }[]; current: number; done: boolean }) {
-  return (
-    <ol className="regolith-stepper" aria-label="Steps">
-      {steps.map((s, i) => {
-        const state = done || i < current ? "done" : i === current ? "current" : "todo";
-        return (
-          <li key={s.id} className={`regolith-stepper__step regolith-stepper__step--${state}`} aria-current={state === "current" ? "step" : undefined}>
-            <span className="regolith-stepper__mark" aria-hidden="true">
-              {state === "done" ? <Check size={14} strokeWidth={2.5} /> : i + 1}
-            </span>
-            <span className="regolith-stepper__label">
-              {s.label}
-              {state === "done" ? <span className="regolith-sr"> (done)</span> : null}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 // ---- Step 1: source -------------------------------------------------------------------------------------------
 function SourceStep(props: {
   source: SourceType;
@@ -351,7 +334,12 @@ function SourceStep(props: {
         ))}
       </fieldset>
       {source === "upload" ? (
-        <FileDrop files={files} onChange={setFiles} />
+        <FileDrop
+          files={files}
+          onChange={setFiles}
+          maxSize={5 * 1024 ** 3}
+          hint="A shapefile's .shp, .dbf, .shx and .prj go together, or zip them. Up to 5 GB a file."
+        />
       ) : (
         <TextField
           label={source === "external" ? "Link to the data" : source === "url" ? "Link to the file" : `${chosen.label} URL`}
@@ -377,61 +365,6 @@ function SourceStep(props: {
         />
       )}
     </>
-  );
-}
-
-// TODO(regolith-ui#53): a generic FileDrop belongs in the library; use it from there once released.
-function FileDrop({ files, onChange }: { files: File[]; onChange: (f: File[]) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  const add = (list: FileList | null) => {
-    if (!list) return;
-    const byName = new Map(files.map((f) => [f.name, f]));
-    for (const f of Array.from(list)) byName.set(f.name, f);
-    onChange([...byName.values()]);
-  };
-  return (
-    <div className="regolith-drop-wrap">
-      <div
-        className={`regolith-drop${over ? " regolith-drop--over" : ""}`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          add(e.dataTransfer.files);
-        }}
-      >
-        <FileUp size={28} aria-hidden="true" className="regolith-drop__icon" />
-        <p className="regolith-drop__text">Drag files here</p>
-        <button type="button" className="rgl-button" onClick={() => input.current?.click()}>
-          Choose files
-        </button>
-        <input ref={input} type="file" multiple hidden onChange={(e) => add(e.target.files)} />
-        <p className="regolith-drop__hint">A shapefile's .shp, .dbf, .shx and .prj go together, or zip them. Up to 5 GB a file.</p>
-      </div>
-      {files.length ? (
-        <ul className="regolith-files" aria-label="Chosen files">
-          {files.map((f) => (
-            <li key={f.name} className="regolith-files__row">
-              <span className="regolith-files__name">{f.name}</span>
-              <span className="regolith-files__size">{formatBytes(f.size)}</span>
-              <button
-                type="button"
-                className="rgl-button rgl-button--quiet regolith-files__remove"
-                aria-label={`Remove ${f.name}`}
-                onClick={() => onChange(files.filter((x) => x !== f))}
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
   );
 }
 
