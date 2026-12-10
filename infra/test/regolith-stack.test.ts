@@ -267,9 +267,7 @@ describe("RegolithStack", () => {
   it("synthesizes a quick-create template for a release: no bootstrap, assets from the release bucket", () => {
     const release = synth("v9.9.9").toJSON() as { Parameters: Record<string, unknown>; Rules?: unknown };
     expect(Object.keys(release.Parameters).sort()).toEqual([
-      "AdminClaim",
       "AdminEmail",
-      "AdminValue",
       "CatalogOnDelete",
       "OidcClientId",
       "OidcIssuer",
@@ -289,11 +287,24 @@ describe("RegolithStack", () => {
   });
 
   describe("Add Data", () => {
+    it("keeps members, groups and sharing in one on-demand table that the API alone reads and writes", () => {
+      template.hasResourceProperties("AWS::DynamoDB::Table", {
+        BillingMode: "PAY_PER_REQUEST",
+        KeySchema: [{ AttributeName: "pk", KeyType: "HASH" }],
+      });
+      const [api] = ofType("AWS::IAM::Policy").filter(([id]) => id.startsWith("AddDataApiServiceRoleDefaultPolicy"));
+      const statements = (api![1].Properties!.PolicyDocument as { Statement: { Action: unknown; Resource: unknown }[] }).Statement;
+      const dynamo = statements.filter((st) => JSON.stringify(st.Action).includes("dynamodb:"));
+      expect(dynamo).toHaveLength(1);
+      expect(dynamo[0]!.Action).toEqual(["dynamodb:GetItem", "dynamodb:PutItem"]);
+      expect(JSON.stringify(dynamo[0]!.Resource)).toMatch(/AddDataPortalTable/);
+    });
+
     const resources = (type: string) => ofType(type).map(([, r]) => r);
 
     it("signs people in with Cognito by default, or any OIDC provider, or not at all", () => {
       expect(json.Parameters.SignIn).toMatchObject({ Default: "Cognito", AllowedValues: ["Cognito", "OIDC", "None"] });
-      for (const type of ["AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::Cognito::UserPoolDomain", "AWS::Cognito::UserPoolGroup"]) {
+      for (const type of ["AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::Cognito::UserPoolDomain"]) {
         expect(
           resources(type).map((r) => r.Condition),
           type,
@@ -315,7 +326,10 @@ describe("RegolithStack", () => {
       const env = (api![1].Properties!.Environment as { Variables: Record<string, unknown> }).Variables;
       expect(JSON.stringify(env.OIDC_ISSUER)).toMatch(/"Fn::If":\["UseCognito".*"Fn::If":\["UseOidc",\{"Ref":"OidcIssuer"\},""\]/);
       expect(JSON.stringify(env.OIDC_CLIENT_ID)).toContain('{"Ref":"OidcClientId"}');
-      expect(env.ADMIN_CLAIM).toEqual({ Ref: "AdminClaim" });
+      // Roles live in the portal, not the token: the API only learns who the first administrator is.
+      expect(env.ADMIN_EMAIL).toEqual({ Ref: "AdminEmail" });
+      expect(env).not.toHaveProperty("ADMIN_CLAIM");
+      expect(JSON.stringify(env.USER_POOL_ID)).toContain('"UseCognito"');
     });
 
     it("sends /api/* to the API without caching, forwarding the Authorization header", () => {
@@ -363,7 +377,7 @@ describe("RegolithStack", () => {
       const [, deploy] = ofType("Custom::CDKBucketDeployment")[0]!;
       // config.json's values that come from the template are filled in at deploy time (SourceMarkers).
       const text = JSON.stringify(deploy.Properties!.SourceMarkers);
-      expect(text).toContain('{"Ref":"AdminClaim"}');
+      expect(text).toContain('{"Ref":"SignIn"}');
       expect(text).toContain('"UseCognito"');
       expect(text).not.toMatch(/secret/i);
     });

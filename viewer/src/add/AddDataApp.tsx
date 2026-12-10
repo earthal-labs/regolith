@@ -31,6 +31,7 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
   const auth = useOidcAdapter(injected ? null : settings);
   const api = useMemo(() => injected ?? httpApi(new URL(config.api ?? "api", document.baseURI).href, auth.getToken!), [injected, config.api, auth.getToken]);
   const [admin, setAdmin] = useState<boolean | null>(injected ? true : null);
+  const [member, setMember] = useState(true);
   const [datasets, setDatasets] = useState<CatalogDataset[]>([]);
   const signedIn = injected ? true : auth.status === "signed-in";
 
@@ -40,7 +41,11 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
     if (!injected)
       api
         .session()
-        .then((s) => live && setAdmin(s.admin))
+        .then((s) => {
+          if (!live) return;
+          setMember(s.member !== false);
+          setAdmin(s.admin);
+        })
         .catch(() => live && setAdmin(false));
     void catalogDatasets(config.catalogUrl).then((d) => live && setDatasets(d));
     return () => {
@@ -79,7 +84,7 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
             {auth.error}
           </Notice>
         ) : (
-          <p>Only the catalog's admins can add data.</p>
+          <p>Only members whose role allows adding content can add data.</p>
         )}
       </EmptyState>
     );
@@ -87,8 +92,12 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
     body = <Loader label="Checking your access" />;
   } else if (!admin) {
     body = (
-      <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading="Your account can't add data">
-        <p>Ask an admin of this catalog to add you to its admins group, then sign in again.</p>
+      <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading={member ? "Your role can't add data" : "You're not a member yet"}>
+        <p>
+          {member
+            ? "Ask an administrator for a role that can add content, such as Publisher."
+            : "You're signed in, but this organization hasn't invited you. Ask an administrator to invite your email address."}
+        </p>
       </EmptyState>
     );
   } else {

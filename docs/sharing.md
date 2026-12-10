@@ -5,8 +5,9 @@ Regolith keeps its own members, roles, groups and item sharing, and implements r
 (Cognito by default, or any OpenID Connect provider) only proves who someone is, so swapping providers loses nobody's
 groups. Restricted data never reaches someone without access: not its files, not its name in a catalog.
 
-Status: in progress. Built: the portal store, the cookie signing key and the `/restricted/*` CloudFront behaviours that
-require a signed cookie. The rest of this page is the plan.
+Status: in progress. Built: the portal API on the library's rules, its store, the cookie signing key, signed cookies per
+dataset and the `/restricted/*` CloudFront behaviours that require one. Still to come: publishing and moving restricted
+datasets, `/api/catalog`, the leak test, and portal screens in the viewer. Until then the API refuses to restrict a dataset.
 
 ## Where the data lives
 

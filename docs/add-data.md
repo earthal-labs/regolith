@@ -32,11 +32,13 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
                                  writes jobs/<id>/status.json, pushes to catalog/, invalidates the cache
 ```
 
-- **Sign-in is plain OpenID Connect.** `SignIn=Cognito` (the default) makes a user pool, an `admins` group and the first admin from `AdminEmail`.
-  `AdminEmail` is the one required parameter: with Cognito it gets a temporary password by email, and under any provider a
-  token with that email, verified, is an admin. `SignIn=OIDC` uses any provider instead (Clerk, Keycloak, Auth0, Entra, your own): give `OidcIssuer` and the client id of a public client whose
-  redirect URL is `<viewer>/add.html`. `AdminClaim` (a dotted path into the token, default `cognito:groups`) and `AdminValue` (default `admins`)
-  say who is an admin; with Keycloak that might be `realm_access.roles` and `regolith-admin`. `SignIn=None` turns Add Data off and the API answers 503.
+- **Sign-in is plain OpenID Connect.** `SignIn=Cognito` (the default) makes a user pool in the stack; `SignIn=OIDC` uses any provider
+  instead: give `OidcIssuer` and the client id of a public client whose redirect URL is `<viewer>/add.html`. `SignIn=None` turns
+  Add Data off and the API answers 503.
+- **Roles are Regolith's, not the token's.** The provider only proves who someone is. `AdminEmail`, the one required parameter, becomes
+  the first administrator on their first sign-in with that email verified (Cognito also emails them a temporary password). Everyone
+  else is invited from the portal; Add Data needs a role that may add content (Publisher or Administrator). See
+  [sharing.md](sharing.md).
 - **The API trusts only the token.** It accepts tokens whose `aud`, `client_id` or `azp` is the client id and whose issuer matches, rejects `alg: none`
   and expired tokens, and reads the publisher's name from the token.
 - **The worker refuses private addresses.** URLs must be `https` and resolve to public IPs, checked again on every redirect, so a URL can't reach the
@@ -65,18 +67,9 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
   `ghcr.io/earthal-labs/regolith-ingest:main`, which `pnpm stack:deploy` uses; a tag `vX.Y.Z` publishes the image that release's template names.
   Nobody deploying Regolith needs Docker. The package must be made public once in its GitHub settings.
 
-## Next: users, groups and sharing
+## Members, groups and sharing
 
-Users, roles and groups live in Regolith's own store (DynamoDB), not in the sign-in token.
-The sign-in provider only proves who someone is (`sub`, `email`); members create groups and invite people inside Regolith.
-
-- The API will implement the REST contract regolith-ui's `createHttpPortal` speaks (regolith-ui `docs/portal-api.md`: `/me`, `/roles`, `/users`,
-  `/groups`, `/groups/:id/members`, `/items/:id/sharing`, `/featured`), with the library's reference rules for who sees what.
-- The first admin comes from `AdminEmail`. `AdminClaim`/`AdminValue` stay only until the role store lands, then go.
-- Each dataset is shared with its **owner**, **groups**, the **organization** (anyone signed in) or **everyone**, chosen in the Details step.
-- The server enforces it ([#26]): public data stays under `catalog/`; everything else is published to a separate root per audience, behind CloudFront
-  signed cookies the API issues after sign-in. The public `catalog.json`, `versions.json` and Portolan's side files never mention a restricted
-  collection, and a leak test proves it.
+See [sharing.md](sharing.md).
 
 [#25]: https://github.com/earthal-labs/regolith/issues/25
 [#26]: https://github.com/earthal-labs/regolith/issues/26

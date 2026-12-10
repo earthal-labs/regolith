@@ -5,10 +5,12 @@ import * as integrations from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as cognito from "aws-cdk-lib/aws-cognito";
+import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
 import * as ecs from "aws-cdk-lib/aws-ecs";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
+import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import { Construct } from "constructs";
@@ -80,18 +82,7 @@ export class AddData extends Construct {
       default: "openid profile email",
       description: "OIDC only. Scopes to ask for, separated by spaces.",
     });
-    const adminClaim = new CfnParameter(stack, "AdminClaim", {
-      type: "String",
-      default: "cognito:groups",
-      description:
-        "The token claim that marks an admin, e.g. cognito:groups (Cognito), groups, roles, or realm_access.roles (Keycloak). Blank lets every signed-in person add data.",
-    });
-    const adminValue = new CfnParameter(stack, "AdminValue", {
-      type: "String",
-      default: "admins",
-      description: "The value that claim must hold for an admin.",
-    });
-    this.parameters = [signIn, adminEmail, oidcIssuer, oidcClientId, oidcScopes, adminClaim, adminValue].map((p) => p.logicalId);
+    this.parameters = [signIn, adminEmail, oidcIssuer, oidcClientId, oidcScopes].map((p) => p.logicalId);
 
     const useCognito = new CfnCondition(stack, "UseCognito", { expression: Fn.conditionEquals(signIn.valueAsString, "Cognito") });
     const useOidc = new CfnCondition(stack, "UseOidc", { expression: Fn.conditionEquals(signIn.valueAsString, "OIDC") });
@@ -127,7 +118,6 @@ export class AddData extends Construct {
       idTokenValidity: Duration.hours(1),
       refreshTokenValidity: Duration.days(1),
     });
-    new cognito.CfnUserPoolGroup(this, "Admins", { userPoolId: pool.userPoolId, groupName: "admins", description: "May add data to the catalog" });
     const admin = new cognito.CfnUserPoolUser(this, "FirstAdmin", {
       userPoolId: pool.userPoolId,
       username: adminEmail.valueAsString,
@@ -137,20 +127,12 @@ export class AddData extends Construct {
       ],
       desiredDeliveryMediums: ["EMAIL"],
     });
-    const membership = new cognito.CfnUserPoolUserToGroupAttachment(this, "FirstAdminIsAdmin", {
-      userPoolId: pool.userPoolId,
-      username: adminEmail.valueAsString,
-      groupName: "admins",
-    });
-    membership.node.addDependency(admin);
-    membership.node.addDependency(this.node.findChild("Admins"));
+    // The first sign-in with this verified email becomes the portal's first administrator (claimMembership).
     admin.cfnOptions.condition = useCognito;
-    membership.cfnOptions.condition = useCognito;
     for (const c of pool.node.findAll()) {
       if (c instanceof cognito.CfnUserPool || c instanceof cognito.CfnUserPoolDomain || c instanceof cognito.CfnUserPoolClient)
         c.cfnOptions.condition = useCognito;
     }
-    (this.node.findChild("Admins") as cognito.CfnUserPoolGroup).cfnOptions.condition = useCognito;
 
     const pick = (cognitoValue: string, oidcValue: string) =>
       Fn.conditionIf(useCognito.logicalId, cognitoValue, Fn.conditionIf(useOidc.logicalId, oidcValue, "")).toString();
@@ -163,8 +145,6 @@ export class AddData extends Construct {
       issuer,
       clientId,
       scopes,
-      adminClaim: adminClaim.valueAsString,
-      adminValue: adminValue.valueAsString,
       provider: signIn.valueAsString,
     };
 
@@ -245,11 +225,21 @@ export class AddData extends Construct {
     );
 
     // ---- API --------------------------------------------------------------------------------------------------
+    // Members, roles, groups and sharing (docs/sharing.md): one item, on demand, so an idle portal costs nothing.
+    const portalTable = new dynamodb.Table(this, "PortalTable", {
+      partitionKey: { name: "pk", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      // Membership belongs to this stack: deleting the stack deletes it, like the sign-in pool.
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
     const apiLogs = new logs.LogGroup(this, "ApiLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
-    const fn = new lambda.Function(this, "Api", {
+    // Bundled with esbuild at synth: the API imports the portal rules from regolith-ui/core (about 12 kB).
+    const fn = new nodejs.NodejsFunction(this, "Api", {
       runtime: lambda.Runtime.NODEJS_22_X,
-      handler: "index.handler",
-      code: lambda.Code.fromAsset(fileURLToPath(new URL("../lambda/api", import.meta.url))),
+      entry: fileURLToPath(new URL("../lambda/api/index.mjs", import.meta.url)),
+      handler: "handler",
+      bundling: { format: nodejs.OutputFormat.ESM, target: "node22", minify: true, sourceMap: false, mainFields: ["module", "main"] },
       timeout: Duration.seconds(15),
       memorySize: 256,
       logGroup: apiLogs,
@@ -257,9 +247,10 @@ export class AddData extends Construct {
       environment: {
         OIDC_ISSUER: issuer,
         OIDC_CLIENT_ID: clientId,
-        ADMIN_CLAIM: adminClaim.valueAsString,
-        ADMIN_VALUE: adminValue.valueAsString,
         ADMIN_EMAIL: adminEmail.valueAsString,
+        PORTAL_TABLE: portalTable.tableName,
+        // Cognito only: invitations create the person's sign-in, and Cognito emails them a temporary password.
+        USER_POOL_ID: pick(pool.userPoolId, ""),
         WORK_BUCKET: work.bucketName,
         CLUSTER_ARN: cluster.clusterArn,
         TASK_DEFINITION_ARN: task.taskDefinitionArn,
@@ -272,6 +263,20 @@ export class AddData extends Construct {
       },
     });
     work.grantReadWrite(fn, "jobs/*");
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["dynamodb:GetItem", "dynamodb:PutItem"], resources: [portalTable.tableArn] }));
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["cognito-idp:AdminCreateUser"],
+        // Only Cognito stacks have a pool; the others get an ARN that matches nothing.
+        resources: [
+          Fn.conditionIf(
+            useCognito.logicalId,
+            pool.userPoolArn,
+            Fn.join("", ["arn:", Aws.PARTITION, ":cognito-idp:", Aws.REGION, ":", Aws.ACCOUNT_ID, ":userpool/none"]),
+          ).toString(),
+        ],
+      }),
+    );
     work.grantPut(fn, "uploads/*"); // presigned upload URLs carry the function's own permission
     fn.addToRolePolicy(
       new iam.PolicyStatement({

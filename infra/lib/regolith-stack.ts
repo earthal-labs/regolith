@@ -93,7 +93,7 @@ export class RegolithStack extends Stack {
           { Label: { default: "Publishing" }, Parameters: [writerPrincipal.logicalId] },
           {
             Label: { default: "Add Data sign-in" },
-            Parameters: ["SignIn", "AdminEmail", "OidcIssuer", "OidcClientId", "OidcScopes", "AdminClaim", "AdminValue"],
+            Parameters: ["SignIn", "AdminEmail", "OidcIssuer", "OidcClientId", "OidcScopes"],
           },
           { Label: { default: "Advanced" }, Parameters: [priceClass.logicalId, catalogOnDelete.logicalId] },
         ],
@@ -107,8 +107,6 @@ export class RegolithStack extends Stack {
           OidcIssuer: { default: "Issuer URL (OIDC)" },
           OidcClientId: { default: "Client id (OIDC)" },
           OidcScopes: { default: "Scopes (OIDC)" },
-          AdminClaim: { default: "Admin claim" },
-          AdminValue: { default: "Admin claim value" },
         },
       },
     };

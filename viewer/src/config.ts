@@ -17,7 +17,7 @@ export interface ViewerConfig {
    * Sign-in for Add Data: any OpenID Connect provider (the stack's Cognito pool by default). A blank issuer means
    * the stack has no web sign-in.
    */
-  auth?: { issuer: string; clientId: string; scopes?: string; adminClaim?: string; adminValue?: string; provider?: string };
+  auth?: { issuer: string; clientId: string; scopes?: string; provider?: string };
   /** The Add Data API, relative to the page. */
   api?: string;
 }

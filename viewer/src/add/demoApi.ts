@@ -15,7 +15,7 @@ export function demoApi(): Api {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   return {
     async session() {
-      return { user: { name: "Demo admin", email: "admin@example.org" }, admin: true };
+      return { user: { name: "Demo admin", email: "admin@example.org" }, member: true, admin: true };
     },
     async upload(files, onProgress) {
       const total = files.reduce((n, f) => n + f.size, 0) || 1;

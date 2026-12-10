@@ -29,6 +29,9 @@ importers:
 
   infra:
     dependencies:
+      '@earthal-labs/regolith-ui':
+        specifier: github:earthal-labs/regolith-ui#v0.13.0
+        version: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/aea57e7988b99d339aada381afe4207e40f5a09e(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       aws-cdk-lib:
         specifier: ^2.278.0
         version: 2.278.0(constructs@10.8.1)
@@ -45,6 +48,9 @@ importers:
       cdk-assets:
         specifier: 4.8.1
         version: 4.8.1
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       tsx:
         specifier: ^4.20.0
         version: 4.23.15
@@ -176,6 +182,19 @@ packages:
   '@babel/types@7.29.18':
     resolution: {integrity: sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg==}
     engines: {node: '>=6.9.0'}
+
+  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/aea57e7988b99d339aada381afe4207e40f5a09e':
+    resolution: {tarball: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/aea57e7988b99d339aada381afe4207e40f5a09e}
+    version: 0.13.0
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@clerk/react': '>=6.0.0'
+      maplibre-gl: '>=5.0.0 <7'
+      react: '>=18.2.0'
+      react-dom: '>=18.2.0'
+    peerDependenciesMeta:
+      '@clerk/react':
+        optional: true
 
   '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/fd3a018af8878d0424c83a7b1de1d7992409a6a3':
     resolution: {tarball: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/fd3a018af8878d0424c83a7b1de1d7992409a6a3}
@@ -1764,6 +1783,20 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
+
+  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/aea57e7988b99d339aada381afe4207e40f5a09e(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@geomatico/maplibre-cog-protocol': 0.10.0(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))
+      geotiff: 3.0.5
+      hyparquet: 1.34.3
+      hyparquet-compressors: 1.1.4
+      lucide-react: 1.89.0(@types/react@19.3.3)(react@19.3.1)
+      maplibre-gl: 6.21.0(@types/react@19.3.3)(react@19.3.1)
+      pmtiles: 4.5.0
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    transitivePeerDependencies:
+      - '@types/react'
 
   '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/fd3a018af8878d0424c83a7b1de1d7992409a6a3(@types/react@19.3.3)(maplibre-gl@6.21.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:

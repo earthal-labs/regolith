@@ -7,10 +7,17 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Members, roles, groups and featured content: regolith-ui's portal API at `/api/portal/*`, running the library's own rules
+  (`createPortalEngine`, `claimMembership`) on state kept in one on-demand DynamoDB item. The sign-in provider only proves identity;
+  `AdminEmail` becomes the first administrator, others are invited (Cognito sends their sign-in). Add Data needs a role that may add content.
+  Restricting a dataset is refused until its files can move behind signed cookies ([docs/sharing.md](docs/sharing.md)).
+- Restricted datasets groundwork: a cookie signing key made in the stack (private half in SSM), and `/restricted/*` served only with a CloudFront
+  signed cookie for that dataset.
+
 - Add Data ([docs/add-data.md](docs/add-data.md)): a four-step wizard at `/add.html`. Sources: file upload (zips
   too), file URL, REST feature services, WFS, Carto, external link. A Fargate task runs Portolan CLI 0.10 to inspect, describe (licence, providers, uploader as
   publisher, `created`/`updated`, [#25]) and publish, including new time steps of existing datasets. Sign-in is plain OIDC: Cognito in the stack
-  by default (`SignIn`), or any provider (`OidcIssuer`, `OidcClientId`, `AdminClaim`, `AdminValue`). `AdminEmail` (the first admin) is the one required
+  by default (`SignIn`), or any provider (`OidcIssuer`, `OidcClientId`). `AdminEmail` (the first admin) is the one required
   parameter. The worker image is prebuilt by GitHub Actions to `ghcr.io/earthal-labs/regolith-ingest`, so deploying needs no Docker.
 - Milestone 1: a CDK stack with a private S3 catalog bucket, CloudFront with Origin Access Control, CORS and range reads for `/catalog/*`, and the
   regolith-ui viewer (map and portal) with a getting-started screen for empty stacks.
