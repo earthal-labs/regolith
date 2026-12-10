@@ -5,8 +5,8 @@ static files built from [regolith-ui](https://github.com/earthal-labs/regolith-u
 
 ## Status
 
-Milestone 1 of 4 ([plan](https://claude.ai/artifact/AdM8P9CCKfH9CDA9Su8m6Z)). A test stack runs in AWS, deployed by hand with `pnpm stack:deploy`
-(December 2026). The one-click "Launch stack" link isn't published yet. Data is added with Portolan CLI or, in the browser, with the Add Data wizard (new, not yet deployed). The rest of milestone 2, private
+Milestone 1 of 4 ([plan](https://claude.ai/artifact/AdM8P9CCKfH9CDA9Su8m6Z)). A test stack runs in AWS (December 2026); merges to `main` deploy a staging stack and then it
+from GitHub Actions once the one-time setup in [docs/ci.md](docs/ci.md) is done. The one-click "Launch stack" link isn't published yet. Data is added with Portolan CLI or, in the browser, with the Add Data wizard (new, not yet deployed). The rest of milestone 2, private
 catalogs (milestone 3) and customer-ready releases (milestone 4) come next.
 
 ## Deploy
@@ -76,7 +76,12 @@ Needs Node 22, pnpm 10, Python 3 and `cfn-lint` (`pip install cfn-lint`). Works 
 
 ## Releasing
 
-1. Update [CHANGELOG.md](CHANGELOG.md) and merge to `main`. The maintainer tags the merge commit `vX.Y.Z`.
+Merging to `main` deploys the staging stack and then the live one from GitHub Actions, with smoke tests in between
+([docs/ci.md](docs/ci.md)).
+
+1. In a PR, bump `version` in `package.json` and add its `## [X.Y.Z] - YYYY-MM-DD` section to [CHANGELOG.md](CHANGELOG.md). Once
+   it merges and CI passes, the Release workflow tags the commit `vX.Y.Z`, creates the GitHub release and publishes the
+   worker image for that tag.
 2. `pnpm release:package vX.Y.Z --regions us-east-1` writes `release/vX.Y.Z/`: the template (assets referenced from `earthal-regolith-releases-<region>`,
    no CDK bootstrap needed) and a `PUBLISH.md` with the upload commands and the quick-create link.
 3. Upload with credentials for the release account. This step isn't set up yet: it waits on the AWS account decision.
