@@ -106,7 +106,7 @@ describe("Add Data API", () => {
   const { privateKey, fetchFn } = provider();
   const ADMIN = "boss@example.org";
   const settings = { issuer: ISSUER, clientId: CLIENT, adminEmail: ADMIN, region: "us-east-1", workBucket: "work", portalTable: "portal" };
-  function setup(extra: Record<string, unknown> = {}) {
+  function setup(extra: Record<string, unknown> = {}, awsOverrides: Record<string, unknown> = {}) {
     const written: Record<string, unknown> = {};
     const tasks: string[] = [];
     const invited: string[] = [];
@@ -126,6 +126,7 @@ describe("Add Data API", () => {
         cfCalls.push(params);
         return params.Action === "DescribeStacks" ? STACK_XML : RESOURCES_XML;
       },
+      ...awsOverrides,
     };
     const handler = createHandler({ settings: { ...settings, ...extra }, verify: createVerifier({ issuer: ISSUER, clientId: CLIENT, fetchFn }), aws });
     return { handler, written, tasks, invited, deleted, db, cfCalls };
@@ -227,6 +228,55 @@ describe("Add Data API", () => {
     expect((await call(handler, "GET", "/api/portal/me", viewer)).body).toMatchObject({ id: "viewer-sub", status: "active", role: "viewer" });
     expect((await call(handler, "POST", "/api/jobs", viewer, {})).status).toBe(403);
     expect((await call(handler, "POST", "/api/portal/users", viewer, { email: "x@example.org", role: "administrator" })).status).toBe(403);
+  });
+
+  it("invites many at once: each row on its own, a Cognito sign-in for each, and none kept without one", async () => {
+    const sent: string[] = [];
+    let quota = 2;
+    const { handler } = setup(
+      { userPoolId: "us-east-1_pool" },
+      {
+        inviteToUserPool: async (email: string) => {
+          if (email === "broken@x.org") throw new Error("AdminCreateUser: 500 InternalErrorException");
+          if (quota-- <= 0) throw new Error("AdminCreateUser: 400 LimitExceededException");
+          sent.push(email);
+        },
+      },
+    );
+    await call(handler, "GET", "/api/portal/me", admin);
+    const res = await call(handler, "POST", "/api/portal/users/bulk", admin, {
+      invitations: [
+        { email: "a@x.org", name: "A", role: "viewer" },
+        { email: ADMIN, role: "viewer" },
+        { email: "nope", role: "viewer" },
+        { email: "b@x.org", role: "wizard" },
+        { email: "broken@x.org", role: "viewer" },
+        { email: "c@x.org", role: "publisher" },
+        { email: "d@x.org", role: "viewer" },
+        { email: "e@x.org", role: "viewer" },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const byEmail = Object.fromEntries(res.body.map((o: { email: string; ok: boolean; status?: number }) => [o.email, o.ok ? "ok" : o.status]));
+    expect(byEmail).toMatchObject({ "a@x.org": "ok", [ADMIN]: 409, nope: 400, "b@x.org": 400, "broken@x.org": 502 });
+    // Two sign-ins fit the quota; once it ran out, nothing more was tried.
+    expect(sent).toHaveLength(2);
+    expect(res.body.filter((o: { ok: boolean }) => o.ok)).toHaveLength(2);
+    expect(res.body.filter((o: { message?: string }) => o.message?.includes("run out")).length).toBeGreaterThanOrEqual(1);
+    const users = (await call(handler, "GET", "/api/portal/users", admin)).body as { email: string }[];
+    expect(users.map((u) => u.email).sort()).toEqual([ADMIN, ...sent].sort());
+  });
+
+  it("refuses bulk invites from non-administrators and oversized lists whole", async () => {
+    const { handler } = setup();
+    await call(handler, "GET", "/api/portal/me", admin);
+    await call(handler, "POST", "/api/portal/users", admin, { email: "viewer@example.org", role: "viewer" });
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    expect((await call(handler, "POST", "/api/portal/users/bulk", viewer, { invitations: [{ email: "z@x.org", role: "viewer" }] })).status).toBe(403);
+    const big = Array.from({ length: 101 }, (_, i) => ({ email: `p${i}@x.org`, role: "viewer" }));
+    expect((await call(handler, "POST", "/api/portal/users/bulk", admin, { invitations: big })).status).toBe(413);
+    expect((await call(handler, "POST", "/api/portal/users/bulk", admin, {})).status).toBe(400);
+    expect((await call(handler, "GET", "/api/portal/users", admin)).body).toHaveLength(2);
   });
 
   it("answers a group someone can't see exactly like one that doesn't exist, and never lists it", async () => {

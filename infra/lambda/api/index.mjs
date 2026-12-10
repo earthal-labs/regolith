@@ -23,6 +23,8 @@ const FILE_RE = /^[^/\\\u0000-\u001f]{1,200}$/;
 const JOB_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 const SOURCES = ["upload", "url", "arcgis", "wfs", "carto", "external"];
 
+const LIMIT_MESSAGE = "Not sent: the sign-in emails for today have run out. Try again tomorrow, or give the user pool your own email sending.";
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -262,6 +264,43 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     return { claims, member, isAdmin };
   }
 
+  /**
+   * Cognito sign-ins for newly invited members, a few at a time. Rows whose sign-in failed become { ok: false } in
+   * place; returns them (with their user) so the caller can take the invitations back. Once Cognito's email limit is
+   * reached (50 a day without the account's own email setup), the rest aren't tried.
+   */
+  async function createSignIns(outcomes) {
+    const failed = [];
+    const todo = outcomes.map((o, i) => [o, i]).filter(([o]) => o.ok);
+    let limited = false;
+    const fail = (i, message) => {
+      failed.push(outcomes[i]);
+      outcomes[i] = { email: outcomes[i].email, ok: false, message, status: 502 };
+    };
+    const worker = async () => {
+      for (let next = todo.shift(); next; next = todo.shift()) {
+        const [o, i] = next;
+        if (limited) {
+          fail(i, LIMIT_MESSAGE);
+          continue;
+        }
+        try {
+          await aws.inviteToUserPool(o.email, o.user.name);
+        } catch (e) {
+          if (String(e?.message).includes("LimitExceededException")) {
+            limited = true;
+            fail(i, LIMIT_MESSAGE);
+          } else {
+            console.error(e);
+            fail(i, "The sign-in email couldn't be sent. Try this one again.");
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+    return failed;
+  }
+
   async function portalRoute(event, method, subPath) {
     try {
       const route = matchPortalRoute(method, subPath);
@@ -284,6 +323,17 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         } catch (e) {
           console.error(e);
           return json(502, { message: "The invitation is saved, but the sign-in email couldn't be sent. Remove the invitation and try again." });
+        }
+      }
+      // Bulk invite: each saved invitation needs its Cognito sign-in too. One that can't get one is taken back out of the
+      // portal and reported on its row, so every invitation that stays has had its email sent.
+      if (method === "POST" && subPath === "/users/bulk" && settings.userPoolId && Array.isArray(value)) {
+        const undo = await createSignIns(value);
+        if (undo.length) {
+          const ids = new Set(undo.map((o) => o.user.id));
+          await runAs(event, async (engine) => {
+            for (const id of ids) await engine.removeUser(id).catch(() => undefined);
+          });
         }
       }
       // Delete account: the portal record is gone; with Cognito the sign-in goes too, so the person can't sign back in.

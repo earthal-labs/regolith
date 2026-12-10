@@ -76,6 +76,7 @@ const ROUTES = [
   ["GET", "/roles", (e) => e.roles()],
   ["GET", "/users", (e, _p, q) => e.listUsers({ query: q.get("query") || undefined, role: q.get("role") || undefined, status: q.get("status") || undefined })],
   ["POST", "/users", (e, _p, _q, b) => e.inviteUser(b)],
+  ["POST", "/users/bulk", (e, _p, _q, b) => inviteMany(e, b?.invitations)],
   ["PATCH", `/users/${seg}`, (e, [id], _q, b) => e.updateUser(id, b)],
   ["DELETE", `/users/${seg}`, (e, [id]) => e.removeUser(id)],
   ["DELETE", "/me", (e) => e.deleteAccount()],
@@ -97,6 +98,30 @@ const ROUTES = [
   ["GET", "/featured", (e) => e.getFeatured()],
   ["PUT", "/featured", (e, _p, _q, b) => e.setFeatured(b)],
 ].map(([method, pattern, fn]) => ({ method, re: new RegExp(`^${pattern}$`), fn }));
+
+/** The most invitations one bulk request takes; the library's dialog sends batches of 50. */
+export const MAX_BULK_INVITES = 100;
+
+/**
+ * Many invitations at once (regolith-ui's POST /users/bulk): each is saved or refused on its own, in order, as
+ * { email, ok: true, user } or { email, ok: false, message, status }. A refused one leaves the state as it was.
+ */
+async function inviteMany(engine, list) {
+  if (!Array.isArray(list)) throw new PortalHttpError(400, "Send { invitations: [...] }.");
+  if (list.length > MAX_BULK_INVITES) throw new PortalHttpError(413, `Invite at most ${MAX_BULK_INVITES} people at a time.`);
+  const out = [];
+  for (const inv of list) {
+    const email = typeof inv?.email === "string" ? inv.email.trim().toLowerCase() : "";
+    try {
+      out.push({ email, ok: true, user: await engine.inviteUser({ email, name: inv.name, role: inv.role }) });
+    } catch (e) {
+      // Only the engine's own refusals are per row: privilege and anything unexpected fail the whole request.
+      if (e?.name !== "PortalError" || e.status === 401 || e.status === 403) throw e;
+      out.push({ email, ok: false, message: e.message, status: e.status ?? 400 });
+    }
+  }
+  return out;
+}
 
 function found(value, message) {
   if (value == null) throw new PortalHttpError(404, message);
