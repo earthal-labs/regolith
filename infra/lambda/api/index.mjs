@@ -266,6 +266,11 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     try {
       const route = matchPortalRoute(method, subPath);
       if (!route) return json(404, { message: "Not found" });
+      // The home page and its featured datasets are for everyone: signed out, they are read as nobody (public only).
+      if (method === "GET" && subPath === "/featured" && !bearer(event.headers)) {
+        const { value } = await portal.view(null, (engine) => engine.getFeatured());
+        return json(200, value);
+      }
       const body = method === "GET" || method === "DELETE" ? {} : parseBody(event);
       const query = new URLSearchParams(event.rawQueryString ?? "");
       const { member, value } = await runAs(event, (engine) => route.fn(engine, route.params, query, body ?? {}));

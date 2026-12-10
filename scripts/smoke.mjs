@@ -94,6 +94,9 @@ if (config.auth?.issuer) {
       );
     }
   }
+  // The home page's title and tagline come from the portal: visitors who aren't signed in must get them too.
+  const featured = await get(new URL(`${config.api ?? "api"}/portal/featured`, viewer).href, {}, { want: (r) => r.status < 500 });
+  check(featured.status === 200, `the API answers ${config.api ?? "api"}/portal/featured to a signed-out visitor (got ${featured.status})`);
   // The install receipt names the account's resources: signed out, the API must refuse it (and not 404 or fail).
   const receipt = await get(new URL(`${config.api ?? "api"}/receipt`, viewer).href, {}, { want: (r) => r.status < 500 });
   check(receipt.status === 401, `the API refuses ${config.api ?? "api"}/receipt to a signed-out visitor (got ${receipt.status})`);
