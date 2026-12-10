@@ -41,8 +41,11 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
   is styled in that provider.
 - **Roles are Regolith's, not the token's.** The provider only proves who someone is. `AdminEmail`, the one required parameter, becomes
   the first administrator on their first sign-in with that email verified (Cognito also emails them a temporary password). Everyone
-  else is invited from the portal; Add Data needs a role that may add content (Publisher or Administrator). See
-  [sharing.md](sharing.md).
+  else is invited from the portal, one at a time or many from a CSV file (`POST /api/portal/users/bulk`, at most 100 per
+  request); Add Data needs a role that may add content (Publisher or Administrator). See [sharing.md](sharing.md).
+- **Cognito sends at most 50 invitation emails a day** with its built-in email. A bulk invite past that limit saves the
+  ones whose email went out and reports the rest as "not sent" (they aren't kept as invitations), so the file's leftover rows
+  can be sent again the next day. For more, configure the user pool to send through your own verified email (Amazon SES).
 - **The API trusts only the token.** It accepts tokens whose `aud`, `client_id` or `azp` is the client id and whose issuer matches, rejects `alg: none`
   and expired tokens, and reads the publisher's name from the token.
 - **The worker refuses private addresses.** URLs must be `https` and resolve to public IPs, checked again on every redirect, so a URL can't reach the
