@@ -178,8 +178,9 @@ class Steps:
         self.remote_catalog = self.store.get_json(self.settings.catalog_bucket, f"{prefix}/catalog.json")
         if self.remote_catalog:
             return str(self.remote_catalog.get("id") or "catalog"), str(self.remote_catalog.get("title") or "")
-        title = self.settings.catalog_title or "Catalog"
-        return slugify(title), title
+        # A fresh install with no SiteTitle is named after the product; its id stays "catalog".
+        title = self.settings.catalog_title or "Regolith"
+        return (slugify(self.settings.catalog_title) if self.settings.catalog_title else "catalog"), title
 
     def convert(self) -> None:
         job, d = self.job, self.job.details
