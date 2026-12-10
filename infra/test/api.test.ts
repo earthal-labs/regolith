@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 // Plain JavaScript, shipped to Lambda as is. Its inferred types are loose, so the tests call it through these.
 import * as apiModule from "../lambda/api/index.mjs";
 import * as oidcModule from "../lambda/api/oidc.mjs";
+import * as portalModule from "../lambda/api/portal.mjs";
 import { fakeDynamo } from "./fake-dynamo.ts";
 
 type Handler = (event: unknown) => Promise<{ statusCode: number; body: string }>;
@@ -84,6 +85,7 @@ describe("Add Data API", () => {
       dynamo: db.call,
       getJson: async (key: string) => written[key] ?? null,
       putJson: async (key: string, doc: unknown) => void (written[key] = doc),
+      deleteJson: async (key: string) => void delete written[key],
       uploadUrl: (key: string) => `https://work.s3.amazonaws.com/${key}?X-Amz-Signature=x`,
       runTask: async (id: string) => void tasks.push(id),
       inviteToUserPool: async (email: string) => void invited.push(email),
@@ -212,6 +214,101 @@ describe("Add Data API", () => {
     expect(tasks).toEqual([res.body.id]);
     expect((await call(handler, "GET", `/api/jobs/${res.body.id}`, admin)).body.state).toBe("queued");
     expect((await call(handler, "GET", "/api/jobs/..%2Fx", admin)).status).toBe(400);
+  });
+
+  describe("saved web maps", () => {
+    const viewer = { sub: "viewer-sub", name: "Vi", email: "viewer@example.org", email_verified: true };
+    const pub = { sub: "pub-sub", name: "Pat Publisher", email: "pat@example.org", email_verified: true };
+    const doc = (title: string, layers: unknown[] = [{ collection: "parks" }]) => ({ map: { version: 1, title, layers } });
+    async function org() {
+      const s = setup();
+      await call(s.handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+      await call(s.handler, "POST", "/api/portal/users", admin, { email: pub.email, role: "publisher" });
+      return s;
+    }
+
+    it("saves a map as a private item of its creator, and hides it from everyone else exactly like a missing one", async () => {
+      const { handler, written } = await org();
+      const made = await call(handler, "POST", "/api/maps", pub, doc("Parks"));
+      expect(made.status).toBe(200);
+      expect(made.body).toMatchObject({ map: { title: "Parks" }, owner: { id: "pub-sub", name: "Pat Publisher" }, revision: 1, canEdit: true });
+      expect(made.body.id).toMatch(/^map-/);
+      expect(written[`maps/${made.body.id}.json`]).toMatchObject({ owner: "pub-sub" });
+      expect((await call(handler, "GET", "/api/portal/items/mine", pub)).body).toEqual([made.body.id]);
+
+      const hidden = await call(handler, "GET", `/api/maps/${made.body.id}`, viewer);
+      const missing = await call(handler, "GET", "/api/maps/map-00000000-0000-0000-0000-000000000000", viewer);
+      expect(hidden).toEqual(missing);
+      expect(hidden.status).toBe(404);
+      expect((await call(handler, "GET", `/api/maps/${made.body.id}`)).status).toBe(404);
+      expect((await call(handler, "GET", "/api/maps", viewer)).body).toEqual({ maps: [] });
+      expect((await call(handler, "GET", "/api/maps")).body).toEqual({ maps: [] });
+      expect((await call(handler, "GET", "/api/maps", pub)).body.maps.map((m: { id: string }) => m.id)).toEqual([made.body.id]);
+    });
+
+    it("shares a map with the organization or everyone through the portal, and reads public maps signed out", async () => {
+      const { handler } = await org();
+      const { body: m } = await call(handler, "POST", "/api/maps", pub, doc("Parks"));
+      expect((await call(handler, "PUT", `/api/portal/items/${m.id}/sharing`, pub, { access: "org", groups: [] })).status).toBe(200);
+      expect((await call(handler, "GET", `/api/maps/${m.id}`, viewer)).body).toMatchObject({ map: { title: "Parks" }, canEdit: false });
+      expect((await call(handler, "GET", `/api/maps/${m.id}`)).status).toBe(404);
+      expect((await call(handler, "PUT", `/api/portal/items/${m.id}/sharing`, pub, { access: "public", groups: [] })).status).toBe(200);
+      expect((await call(handler, "GET", "/api/maps")).body.maps.map((x: { id: string }) => x.id)).toEqual([m.id]);
+      // An invalid token is refused, not read as signed out.
+      const res = await handler({ rawPath: "/api/maps", requestContext: { http: { method: "GET" } }, headers: { authorization: "Bearer nonsense" } });
+      expect(res.statusCode).toBe(401);
+    });
+
+    it("never names a layer the reader can't see", async () => {
+      const { handler, db } = await org();
+      // A dataset only its owner may see, recorded the way Add Data records datasets.
+      const portal = (
+        portalModule.createPortal as unknown as (o: unknown) => {
+          run: (c: unknown, fn: (e: { addItem: (id: string) => unknown }) => unknown) => Promise<unknown>;
+        }
+      )({
+        call: db.call,
+        table: "portal",
+        adminEmail: ADMIN,
+      });
+      await portal.run(admin, (e) => e.addItem("secret-sites"));
+      const { body: m } = await call(handler, "POST", "/api/maps", admin, doc("Mixed", [{ collection: "parks" }, { collection: "secret-sites" }]));
+      await call(handler, "PUT", `/api/portal/items/${m.id}/sharing`, admin, { access: "public", groups: [] });
+      expect((await call(handler, "GET", `/api/maps/${m.id}`, admin)).body.map.layers).toHaveLength(2);
+      const seen = await call(handler, "GET", `/api/maps/${m.id}`);
+      expect(seen.body.map.layers).toEqual([{ collection: "parks" }]);
+      expect(JSON.stringify((await call(handler, "GET", "/api/maps", viewer)).body)).not.toContain("secret-sites");
+    });
+
+    it("lets only the owner save over or delete a map, and refuses a stale save", async () => {
+      const { handler, written } = await org();
+      const { body: m } = await call(handler, "POST", "/api/maps", pub, doc("Parks"));
+      await call(handler, "PUT", `/api/portal/items/${m.id}/sharing`, pub, { access: "org", groups: [] });
+      expect((await call(handler, "PUT", `/api/maps/${m.id}`, viewer, { ...doc("Mine now"), revision: 1 })).status).toBe(403);
+      expect((await call(handler, "DELETE", `/api/maps/${m.id}`, viewer)).status).toBe(403);
+      const saved = await call(handler, "PUT", `/api/maps/${m.id}`, pub, { ...doc("Parks v2"), revision: 1 });
+      expect(saved.body).toMatchObject({ revision: 2, map: { title: "Parks v2" } });
+      expect((await call(handler, "PUT", `/api/maps/${m.id}`, pub, { ...doc("Parks v3"), revision: 1 })).status).toBe(409);
+      expect((await call(handler, "PUT", `/api/maps/${m.id}`, pub, { map: { title: " ", layers: [] } })).status).toBe(400);
+      expect((await call(handler, "DELETE", `/api/maps/${m.id}`, pub)).status).toBe(204);
+      expect(written[`maps/${m.id}.json`]).toBeUndefined();
+      expect((await call(handler, "GET", "/api/portal/items/mine", pub)).body).toEqual([]);
+    });
+
+    it("needs a member whose role may create content to save a new map", async () => {
+      const { handler } = await org();
+      expect((await call(handler, "POST", "/api/maps", undefined, doc("x"))).status).toBe(401);
+      expect((await call(handler, "POST", "/api/maps", stranger, doc("x"))).status).toBe(401);
+      expect((await call(handler, "POST", "/api/maps", viewer, doc("x"))).status).toBe(403);
+    });
+
+    it("never serves a map document the portal has no record of", async () => {
+      const { handler, written } = await org();
+      const id = "map-11111111-1111-1111-1111-111111111111";
+      written[`maps/${id}.json`] = { id, ...doc("Orphan"), owner: "pub-sub", revision: 1 };
+      expect((await call(handler, "GET", `/api/maps/${id}`)).status).toBe(404);
+      expect((await call(handler, "GET", "/api/maps", admin)).body).toEqual({ maps: [] });
+    });
   });
 
   it("says plainly when sign-in is off", async () => {

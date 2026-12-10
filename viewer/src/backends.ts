@@ -1,0 +1,39 @@
+// The stack's sign-in and the API behind the Map and Datasets pages: the portal (members, groups, sharing) at
+// api/portal and saved web maps at api/maps. Without sign-in (SignIn=None) there is no portal, and the map list is the
+// catalog's own maps only.
+import { createHttpPortal, createHttpWebMaps, type AuthAdapter, type PortalAdapter, type WebMapAdapter } from "@earthal-labs/regolith-ui";
+import { useOidcAdapter, type OidcSettings } from "@earthal-labs/regolith-ui/oidc";
+import { useMemo } from "react";
+import type { ViewerConfig } from "./config";
+
+export interface Backends {
+  auth?: AuthAdapter;
+  portal?: PortalAdapter;
+  webMaps: WebMapAdapter;
+  /** Catalog requests go out as they are: the catalog is public files, and needs no token. */
+  catalogFetch: (url: string, init?: RequestInit) => Promise<Response>;
+}
+
+export function useBackends(config: ViewerConfig): Backends {
+  const settings = useMemo<OidcSettings | null>(() => (config.auth?.issuer && config.auth.clientId ? { ...config.auth } : null), [config.auth]);
+  const auth = useOidcAdapter(settings);
+  const getToken = auth.getToken;
+  return useMemo(() => {
+    const api = (path: string) => new URL(`${(config.api ?? "api").replace(/\/+$/, "")}/${path}`, document.baseURI).href;
+    // The API reads the bearer token; signed out, maps are read as anyone (public maps only).
+    const apiFetch = async (url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      const token = settings && getToken ? await getToken().catch(() => null) : null;
+      if (token) headers.set("authorization", `Bearer ${token}`);
+      return fetch(url, { ...init, headers });
+    };
+    return {
+      auth: settings ? auth : undefined,
+      portal: settings ? createHttpPortal({ baseUrl: api("portal"), fetch: apiFetch }) : undefined,
+      webMaps: createHttpWebMaps({ baseUrl: api("maps"), fetch: apiFetch }),
+      catalogFetch: (url: string, init?: RequestInit) => fetch(url, init),
+    };
+    // auth changes object on every status change; the adapters only need the token getter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings, getToken, config.api, auth.status]);
+}
