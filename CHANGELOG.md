@@ -105,6 +105,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- Viewer on regolith-ui v0.29.0 (includes v0.25.0 round 6 polish): Datasets keeps only Add data and its cards fill large
+  windows; a rebuilt Account page; every item page (datasets and web maps) has the same Overview sections (summary,
+  description, terms of use, acknowledgements), the same Details rows and tags; one loading placeholder style.
 - The Cognito sign-in page is the newer managed sign-in page in the site's colours, with its mark above the form (pool on
   the Essentials plan, which is free up to AWS's monthly active user allowance). New resource: the sign-in page style.
 - Viewer on regolith-ui v0.23.0: Datasets drops its headline numbers and leads with New map and Add data; item pages keep
