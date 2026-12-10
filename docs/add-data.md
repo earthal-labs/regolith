@@ -53,6 +53,21 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
 - **The task can write `catalog/` and invalidate this distribution, nothing else.** The Lambda can run only this task definition on this cluster.
 - **Nothing outlives the stack** except the catalog bucket: the work bucket is emptied and deleted, and every log group is removed.
 
+## Editing a dataset's details
+
+On a dataset's item page, its owner (with a role that may edit their own content) or an administrator can choose Edit and
+change the title, summary, description, terms of use, acknowledgements, tags and licence. The description, terms and
+acknowledgements are Markdown, with a formatting tool bar (tables included); the viewer never turns HTML in them into
+markup. Saving calls `PATCH /api/portal/items/:id/details`: the API checks the person with the portal's rules, writes the
+fields into the dataset's `collection.json` (`regolith:summary`, `description`, `regolith:terms`,
+`regolith:acknowledgements`, `keywords`, `license`, and `updated`), updates the title on the catalog's link to it, and
+clears CloudFront's copies. The catalog bucket is versioned, so an earlier version can be restored from the S3 console.
+
+- The API may read and write only the catalog's `.json` documents, never its data files.
+- A later Add Data run on the same dataset keeps the edits (the worker starts from the published `collection.json`). A
+  `portolan push` from a copy of the catalog on someone's computer replaces them with that copy's text.
+- Portolan's generated `README.md` for the dataset is not rewritten until the next Add Data run.
+
 ## Portolan 0.10 gotchas the worker handles
 
 - `portolan pull` fetches data files and `versions.json` but not the collection and item JSON; without them a later `add` drops the older items. The

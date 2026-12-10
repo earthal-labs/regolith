@@ -378,7 +378,11 @@ describe("RegolithStack", () => {
       const run = statements.find((s) => s.Action === "ecs:RunTask")!;
       expect(JSON.stringify(run.Resource)).toContain("AddDataIngestTask");
       expect(JSON.stringify(run.Condition)).toContain("ecs:cluster");
-      expect(JSON.stringify(statements)).not.toContain("/catalog/");
+      // The catalog: only its JSON documents (item details edits), read and written, never deleted, never data files.
+      const catalog = statements.filter((s) => JSON.stringify(s.Resource).includes("/catalog/"));
+      expect(catalog).toHaveLength(1);
+      expect(catalog[0]!.Action).toEqual(["s3:GetObject", "s3:PutObject"]);
+      expect(JSON.stringify(catalog[0]!.Resource)).toContain("/catalog/*.json");
     });
 
     it("runs the task in public subnets with no NAT gateway, so idle costs nothing", () => {

@@ -1,7 +1,7 @@
 // Members, groups, sharing and featured content: regolith-ui's portal API (docs/portal-api.md in the library) at
 // /api/portal/*. The rules themselves are the library's (createPortalEngine, claimMembership), run here on the state
 // kept by ./portal-store.mjs. This file only maps HTTP to engine calls and proves who is calling.
-import { claimMembership, createPortalEngine, emptyPortalState } from "@earthal-labs/regolith-ui/core";
+import { claimMembership, createPortalEngine, emptyPortalState, itemDetailsFields } from "@earthal-labs/regolith-ui/core";
 import { MAP_ID_RE } from "./maps.mjs";
 import { createPortalStore } from "./portal-store.mjs";
 
@@ -95,6 +95,7 @@ const ROUTES = [
   ["GET", "/items/mine", (e) => e.myItems()],
   ["GET", `/items/${seg}/sharing`, async (e, [id]) => found(await e.getSharing(id), "That dataset doesn't exist or isn't shared with you.")],
   ["PUT", `/items/${seg}/sharing`, (e, [id], _q, b) => setSharing(e, id, b)],
+  ["PATCH", `/items/${seg}/details`, (e, [id], _q, b) => itemDetailsEdit(e, id, b)],
   ["GET", "/featured", (e) => e.getFeatured()],
   ["PUT", "/featured", (e, _p, _q, b) => e.setFeatured(b)],
 ].map(([method, pattern, fn]) => ({ method, re: new RegExp(`^${pattern}$`), fn }));
@@ -137,6 +138,21 @@ function setSharing(engine, id, body) {
   }
   return engine.setSharing(id, { access: MAP_ID_RE.test(id) ? body?.access : "public", groups: Array.isArray(body?.groups) ? body.groups : [] });
 }
+
+/**
+ * Who may change a dataset's details is the engine's rule; the catalog write happens in index.mjs (catalog-edit.mjs),
+ * outside the portal state. Web maps change their details through /api/maps instead.
+ */
+function itemDetailsEdit(engine, id, body) {
+  if (MAP_ID_RE.test(id)) throw new PortalHttpError(400, "Change a web map's details by saving the map.");
+  if (!engine.canEditItemDetails(id)) throw new PortalHttpError(403, "Only the dataset's owner or an administrator can edit its details.");
+  const details = itemDetailsFields(body && typeof body === "object" ? body : {});
+  if (!Object.keys(details).length) throw new PortalHttpError(400, "Nothing to change.");
+  return { [CATALOG_EDIT]: { id, details } };
+}
+
+/** Marks a portal answer that asks index.mjs to write the catalog. */
+export const CATALOG_EDIT = Symbol("catalog edit");
 
 /** Finds the route for a method and the path after /api/portal; null when there is none. */
 export function matchPortalRoute(method, subPath) {

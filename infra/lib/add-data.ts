@@ -292,6 +292,10 @@ export class AddData extends Construct {
         SECURITY_GROUP: taskSecurityGroup.securityGroupId,
         // The install receipt (GET /api/receipt) reads this stack's resource list.
         STACK_ID: Aws.STACK_ID,
+        // Item details edits (PATCH /api/portal/items/:id/details) rewrite a dataset's collection.json.
+        CATALOG_BUCKET: catalogBucket.bucketName,
+        CATALOG_PREFIX: props.catalogPrefix,
+        DISTRIBUTION_ID: distribution.distributionId,
       },
     });
     // The install receipt: read-only, and only this stack.
@@ -316,6 +320,11 @@ export class AddData extends Construct {
       }),
     );
     work.grantPut(fn, "uploads/*"); // presigned upload URLs carry the function's own permission
+    // Item details edits: read and write the catalog's JSON documents only (never its data files), then clear the cache.
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ["s3:GetObject", "s3:PutObject"], resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*.json`)] }),
+    );
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudfront:CreateInvalidation"], resources: [props.distributionArn] }));
     fn.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ["ecs:RunTask"],
