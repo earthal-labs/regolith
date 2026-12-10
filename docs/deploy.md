@@ -90,7 +90,7 @@ need Docker.
 | `WriterPrincipal`                          | blank            | An account ID or role ARN allowed to publish to `catalog/` and invalidate the cache, e.g. a scheduled pipeline. See [publishing.md](publishing.md).         |
 | `SignIn`                                   | `Cognito`        | Who may use Add Data. `Cognito` makes a user pool in the stack, `OIDC` uses your own provider, `None` turns Add Data off. See [add-data.md](add-data.md).   |
 | `AdminEmail`                               | **required**     | The first admin. With Cognito it is emailed a temporary password; with your own provider, this verified email is an admin.                                  |
-| `OidcIssuer`, `OidcClientId`, `OidcScopes` | blank            | OIDC only: your provider's issuer URL and a public client (code + PKCE) with redirect URL `<ViewerUrl>/add.html`.                                           |
+| `OidcIssuer`, `OidcClientId`, `OidcScopes` | blank            | OIDC only: your provider's issuer URL and a public client (code + PKCE) with redirect URLs `<ViewerUrl>/`, `/index.html`, `/portal.html` and `/add.html`.   |
 
 When it finishes it prints the outputs:
 

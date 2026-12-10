@@ -37,6 +37,11 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   [docs/sample-catalog.md](docs/sample-catalog.md).
 - Shared conventions with regolith-ui: Prettier, ESLint, `.editorconfig`, and one `pnpm check` entry point that CI runs.
 
+### Fixed
+
+- Signing in from the portal or the map showed the sign-in provider's error page: only `/add.html` was a registered return address. Cognito now
+  lists every page with the site bar (`/`, `/index.html`, `/portal.html`, `/add.html`), and the smoke test checks each one.
+
 ### Changed
 
 - One site bar on every page (regolith-ui 0.16.0): Home, Datasets and Map tabs, with My content, Groups, Organization and Settings in
