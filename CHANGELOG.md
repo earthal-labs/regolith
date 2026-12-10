@@ -18,6 +18,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- A fresh install opens with its own words: Home and Datasets say "Start exploring." and "Search public maps and data,
+  view them in seconds, and download them for your own use." until an administrator designs the home page, and a
+  catalog created without a `SiteTitle` is named "Regolith".
+
 - **Delete account.** Settings has a Delete account button (`DELETE /api/me`): it refuses while the member is the last
   administrator or still owns items or groups, and otherwise removes them, their group memberships and, with Cognito sign-in,
   their user in the pool. The API role gained `cognito-idp:AdminDeleteUser` on the stack's own pool.
@@ -78,7 +82,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
-- regolith-ui v0.19.0 (from v0.16.0): one hero for Home and Datasets, Save in the map viewer's tool bar, matching My content,
+- regolith-ui v0.20.0 (from v0.16.0): Datasets shows Home's title, text and numbers, item pages open on the dark band with
+  fact tiles, map tools grouped with Download and Save at the bottom of the bar and the map's title centred, My content
+  laid out like Groups, a new Settings page whose Sign out and Delete account ask first; and from v0.19.0: one hero for Home and Datasets, Save in the map viewer's tool bar, matching My content,
   Groups and Settings pages, one empty-state style in map widgets, animated thumbnails where a catalog has them, and from
   v0.18.1: no layout jumps while the catalog loads, Home with more character, member and content
   cards on phones, empty states in map widgets, 24 px tap targets; on phones the data viewer's table no longer spills over the
