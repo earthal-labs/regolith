@@ -1,0 +1,33 @@
+// A made-up receipt for `pnpm dev` (?demo): one of each resource in Regolith's inventory, with plausible ids.
+import { ALSO, COMPONENTS, RESOURCES } from "../../../infra/lambda/api/inventory.mjs";
+import type { Receipt } from "./ReceiptApp";
+
+export function demoReceipt(): Receipt {
+  const now = new Date().toISOString();
+  return {
+    generated: now,
+    stack: {
+      name: "Regolith",
+      status: "UPDATE_COMPLETE",
+      description: "Regolith dev",
+      created: "2026-12-01T17:00:00Z",
+      updated: now,
+      parameters: [],
+      outputs: [],
+    },
+    components: [...COMPONENTS],
+    resources: RESOURCES.filter((r) => !r.when?.startsWith("CatalogOnDelete")).map((r, i) => ({
+      logicalId: `${r.prefix}${i}`,
+      physicalId: r.type.startsWith("AWS::IAM") ? `Regolith-${r.prefix}-1A2B3C4D5E6F` : `regolith-${r.prefix.toLowerCase()}-${(1e6 + i * 7919).toString(36)}`,
+      type: r.type,
+      status: "CREATE_COMPLETE",
+      updated: now,
+      component: r.component,
+      title: r.title,
+      purpose: r.purpose,
+      cost: r.cost,
+      onDelete: r.onDelete ?? "Deleted.",
+    })),
+    also: ALSO,
+  };
+}

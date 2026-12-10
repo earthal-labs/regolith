@@ -7,12 +7,14 @@
 //   POST /api/uploads        presigned PUT URLs for the files a person is about to upload
 //   POST /api/jobs           start an inspect or publish job (an ECS Fargate task running Portolan CLI)
 //   GET  /api/jobs/{id}      the job's status document, written by the task as it goes
+//   GET  /api/receipt        administrators: everything this stack made, live from CloudFormation (./receipt.mjs)
 //
 // Plain Node.js, AWS calls signed by ./sigv4.mjs; the portal rules come from regolith-ui/core, bundled at synth.
 import { randomUUID } from "node:crypto";
 import { AuthError, createVerifier } from "./oidc.mjs";
 import { createMaps, MapsError } from "./maps.mjs";
 import { createPortal, matchPortalRoute, PortalHttpError } from "./portal.mjs";
+import { buildReceipt } from "./receipt.mjs";
 import { lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
 
 const MAX_FILES = 50;
@@ -43,6 +45,7 @@ export function settingsFrom(env = process.env) {
     subnets: (env.SUBNETS ?? "").split(",").filter(Boolean),
     securityGroup: env.SECURITY_GROUP,
     containerName: env.CONTAINER_NAME ?? "ingest",
+    stackId: env.STACK_ID,
   };
 }
 
@@ -108,6 +111,16 @@ export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaC
         expires: 3600,
         headers: contentType ? { "content-type": contentType } : {},
       });
+    },
+    /** One CloudFormation query API call (read-only actions on this stack); answers the XML text. */
+    async cloudformation(params) {
+      const body = new URLSearchParams({ ...params, Version: "2010-05-15" }).toString();
+      const res = await call("POST", `cloudformation.${settings.region}.amazonaws.com`, "/", "cloudformation", body, {
+        "content-type": "application/x-www-form-urlencoded; charset=utf-8",
+      });
+      const text = await res.text();
+      if (!res.ok) throw new Error(`CloudFormation ${params.Action}: ${res.status} ${text.slice(0, 300)}`);
+      return text;
     },
     async runTask(jobId) {
       const host = `ecs.${settings.region}.amazonaws.com`;
@@ -367,6 +380,14 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     try {
       if (method === "GET" && path === "/api/session") return json(200, await routes["GET /api/session"](event));
       const jobMatch = /^\/api\/jobs\/([^/]+)$/.exec(path);
+      if (method === "GET" && path === "/api/receipt") {
+        // Names every bucket, role and key in the account's stack: administrators only.
+        const { member, value: self } = await runAs(event, (engine) => engine.me());
+        if (!member) throw new HttpError(401, "You're signed in, but not a member of this organization. Ask an administrator to invite you.");
+        if (!self?.privileges.includes("portal:configure")) throw new HttpError(403, "Only administrators can see what the stack installed.");
+        if (!settings.stackId) throw new HttpError(503, "This stack doesn't say which CloudFormation stack it is.");
+        return json(200, await buildReceipt((params) => aws.cloudformation(params), settings.stackId, now()));
+      }
       const route = routes[`${method} ${path}`];
       if (!route && !(method === "GET" && jobMatch)) return json(404, { error: "Not found" });
       const who = await admin(event);

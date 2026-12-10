@@ -63,6 +63,11 @@ jobs:
         run: node scripts/seed-staging.mjs cdk-outputs.json
       - name: Smoke test staging
         run: node scripts/smoke.mjs cdk-outputs.json --expect-catalog
+      - name: Install receipt for RegolithStaging
+        # Everything the stack holds, in the run summary. Names and ARNs left out: Actions logs are public.
+        # Needs the deploy role's ListStackResources (infra/bootstrap/github-deploy.yaml); until that is applied, it only warns.
+        continue-on-error: true
+        run: node scripts/receipt.mjs --stack RegolithStaging --hide-ids >> "$GITHUB_STEP_SUMMARY"
 
   production:
     needs: staging
@@ -85,3 +90,8 @@ jobs:
         run: node scripts/ci-deploy.mjs Regolith
       - name: Smoke test the live stack
         run: node scripts/smoke.mjs cdk-outputs.json
+      - name: Install receipt for Regolith
+        # Everything the stack holds, in the run summary. Names and ARNs left out: Actions logs are public.
+        # Needs the deploy role's ListStackResources (infra/bootstrap/github-deploy.yaml); until that is applied, it only warns.
+        continue-on-error: true
+        run: node scripts/receipt.mjs --stack Regolith --hide-ids >> "$GITHUB_STEP_SUMMARY"

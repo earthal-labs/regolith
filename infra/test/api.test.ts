@@ -13,6 +13,21 @@ const createVerifier = oidcModule.createVerifier as unknown as (options: { issue
 const claimHas = oidcModule.claimHas as unknown as (claims: Record<string, unknown>, path: string, value: string) => boolean;
 
 const ISSUER = "https://id.example.org/realms/regolith";
+
+// What CloudFormation's query API answers (XML), trimmed to the fields the receipt reads.
+const STACK_XML = `<DescribeStacksResponse><DescribeStacksResult><Stacks><member>
+  <StackName>Regolith</StackName><StackStatus>UPDATE_COMPLETE</StackStatus><Description>Regolith v1 &amp; friends</Description>
+  <CreationTime>2026-12-01T00:00:00Z</CreationTime><LastUpdatedTime>2026-12-10T00:00:00Z</LastUpdatedTime>
+  <Parameters><member><ParameterKey>SignIn</ParameterKey><ParameterValue>Cognito</ParameterValue></member></Parameters>
+  <Outputs><member><OutputKey>ViewerUrl</OutputKey><OutputValue>https://d1.cloudfront.net/</OutputValue><Description>The map</Description></member></Outputs>
+</member></Stacks></DescribeStacksResult></DescribeStacksResponse>`;
+const RESOURCES_XML = `<ListStackResourcesResponse><ListStackResourcesResult><StackResourceSummaries>
+  <member><LogicalResourceId>CatalogBucket5819BC2E</LogicalResourceId><PhysicalResourceId>regolith-catalogbucket-abc</PhysicalResourceId>
+    <ResourceType>AWS::S3::Bucket</ResourceType><ResourceStatus>CREATE_COMPLETE</ResourceStatus><LastUpdatedTimestamp>2026-12-01T00:00:00Z</LastUpdatedTimestamp>
+    <DriftInformation><StackResourceDriftStatus>NOT_CHECKED</StackResourceDriftStatus></DriftInformation></member>
+  <member><LogicalResourceId>Mystery</LogicalResourceId><PhysicalResourceId>m-1</PhysicalResourceId><ResourceType>AWS::SNS::Topic</ResourceType>
+    <ResourceStatus>CREATE_COMPLETE</ResourceStatus></member>
+</StackResourceSummaries></ListStackResourcesResult></ListStackResourcesResponse>`;
 const CLIENT = "regolith-viewer";
 
 /** What the provider's UserInfo answers, by the access token's sub. */
@@ -95,6 +110,7 @@ describe("Add Data API", () => {
     const written: Record<string, unknown> = {};
     const tasks: string[] = [];
     const invited: string[] = [];
+    const cfCalls: Record<string, string>[] = [];
     const db = fakeDynamo();
     const aws = {
       dynamo: db.call,
@@ -104,9 +120,13 @@ describe("Add Data API", () => {
       uploadUrl: (key: string) => `https://work.s3.amazonaws.com/${key}?X-Amz-Signature=x`,
       runTask: async (id: string) => void tasks.push(id),
       inviteToUserPool: async (email: string) => void invited.push(email),
+      cloudformation: async (params: Record<string, string>) => {
+        cfCalls.push(params);
+        return params.Action === "DescribeStacks" ? STACK_XML : RESOURCES_XML;
+      },
     };
     const handler = createHandler({ settings: { ...settings, ...extra }, verify: createVerifier({ issuer: ISSUER, clientId: CLIENT, fetchFn }), aws });
-    return { handler, written, tasks, invited, db };
+    return { handler, written, tasks, invited, db, cfCalls };
   }
   const call = async (
     handler: (e: unknown) => Promise<{ statusCode: number; body: string }>,
@@ -336,6 +356,30 @@ describe("Add Data API", () => {
       expect((await call(handler, "GET", `/api/maps/${id}`)).status).toBe(404);
       expect((await call(handler, "GET", "/api/maps", admin)).body).toEqual({ maps: [] });
     });
+  });
+
+  it("shows the install receipt to administrators only, live from this stack", async () => {
+    const { handler, cfCalls } = setup({ stackId: "arn:aws:cloudformation:us-east-1:111122223333:stack/Regolith/abc" });
+    const viewer = { sub: "viewer-sub", name: "Vi", email: "viewer@example.org", email_verified: true };
+    const publisher = { sub: "pub-sub", name: "Pat", email: "pub@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, name: "Vi", role: "viewer" });
+    await call(handler, "POST", "/api/portal/users", admin, { email: publisher.email, name: "Pat", role: "publisher" });
+    expect((await call(handler, "GET", "/api/receipt")).status).toBe(401);
+    expect((await call(handler, "GET", "/api/receipt", stranger)).status).toBe(401);
+    expect((await call(handler, "GET", "/api/receipt", viewer)).status).toBe(403);
+    expect((await call(handler, "GET", "/api/receipt", publisher)).status).toBe(403);
+    expect(cfCalls).toEqual([]);
+    const res = await call(handler, "GET", "/api/receipt", admin);
+    expect(res.status).toBe(200);
+    expect(cfCalls.map((c) => c.StackName)).toEqual([
+      "arn:aws:cloudformation:us-east-1:111122223333:stack/Regolith/abc",
+      "arn:aws:cloudformation:us-east-1:111122223333:stack/Regolith/abc",
+    ]);
+    expect(res.body.stack).toMatchObject({ name: "Regolith", status: "UPDATE_COMPLETE", parameters: [{ key: "SignIn", value: "Cognito" }] });
+    expect(res.body.resources).toEqual([
+      expect.objectContaining({ logicalId: "CatalogBucket5819BC2E", physicalId: "regolith-catalogbucket-abc", component: "catalog", title: "Catalog bucket" }),
+      expect.objectContaining({ logicalId: "Mystery", component: "other" }),
+    ]);
   });
 
   it("says plainly when sign-in is off", async () => {

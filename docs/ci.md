@@ -40,6 +40,10 @@ aws cloudformation deploy --template-file infra/bootstrap/github-deploy.yaml --s
 aws cloudformation describe-stacks --stack-name RegolithGitHubDeploy --region us-east-1 --profile <profile> --query "Stacks[0].Outputs" --output table
 ```
 
+Run the same `deploy` command again after the template changes (it is an update, not a new stack). The latest change lets the
+role list the stacks' resources for the install receipt each Deploy run writes to its summary; until it is applied, that step
+only warns.
+
 If the account has no GitHub identity provider yet (IAM, Identity providers, `token.actions.githubusercontent.com`), add
 `--parameter-overrides CreateOidcProvider=true`. For a fork or another account, override `GitHubOwner`, `GitHubOwnerId`,
 `GitHubRepo` and `GitHubRepoId` (the ids are in `gh api repos/<owner>/<repo>`).

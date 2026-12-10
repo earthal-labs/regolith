@@ -47,6 +47,9 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 - **Locked-down pages**: the viewer sends a Content-Security-Policy that only runs its own scripts, and files opened straight from `catalog/` run no
   script at all.
 - **Clean deletes**: deleting the stack removes everything it made, log groups included, except the catalog bucket (unless `CatalogOnDelete=Delete`).
+- **Nothing unexplained**: every resource the stack makes is listed with its purpose, cost and delete behaviour in
+  [docs/resources.md](docs/resources.md), tagged `regolith:component`, and named after the stack. After an install, administrators see the live list at
+  `/receipt.html` (the `ReceiptUrl` output); `pnpm stack:receipt` prints it from a terminal, and each Deploy run puts it in its summary.
 
 | Folder                        | What                                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -58,6 +61,7 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 | `samples/daily-temperature/`  | A small dated Portolan catalog for tests and trying the time map ([docs](docs/sample-catalog.md)) |
 | `docs/publishing.md`          | Writer role and cache lifetimes                                                                   |
 | `docs/deploy.md`              | Manual deploy and test steps                                                                      |
+| `docs/resources.md`           | Every resource the stack creates: purpose, cost, tags, names (generated, `pnpm docs:resources`)   |
 
 ## Develop
 

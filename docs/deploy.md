@@ -82,15 +82,15 @@ pnpm stack:deploy --parameters AdminEmail=you@example.com --parameters SiteTitle
 The Add Data worker runs a prebuilt image (`ghcr.io/earthal-labs/regolith-ingest:main`, published by GitHub Actions), so you don't
 need Docker.
 
-| Parameter                                  | Default          | Meaning                                                                                                                                                     |
-| ------------------------------------------ | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SiteTitle`                                | blank            | Header title. Blank uses the catalog's title.                                                                                                               |
-| `CatalogOnDelete`                          | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted. `Delete` empties and removes it. For a throwaway test stack, `Delete` saves a manual clean-up. |
-| `PriceClass`                               | `PriceClass_100` | CloudFront edge locations. 100 covers North America and Europe and is the cheapest.                                                                         |
-| `WriterPrincipal`                          | blank            | An account ID or role ARN allowed to publish to `catalog/` and invalidate the cache, e.g. a scheduled pipeline. See [publishing.md](publishing.md).         |
-| `SignIn`                                   | `Cognito`        | Who may use Add Data. `Cognito` makes a user pool in the stack, `OIDC` uses your own provider, `None` turns Add Data off. See [add-data.md](add-data.md).   |
-| `AdminEmail`                               | **required**     | The first admin. With Cognito it is emailed a temporary password; with your own provider, this verified email is an admin.                                  |
-| `OidcIssuer`, `OidcClientId`, `OidcScopes` | blank            | OIDC only: your provider's issuer URL and a public client (code + PKCE) with redirect URLs `<ViewerUrl>/`, `/index.html`, `/portal.html` and `/add.html`.   |
+| Parameter                                  | Default          | Meaning                                                                                                                                                                    |
+| ------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SiteTitle`                                | blank            | Header title. Blank uses the catalog's title.                                                                                                                              |
+| `CatalogOnDelete`                          | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted. `Delete` empties and removes it. For a throwaway test stack, `Delete` saves a manual clean-up.                |
+| `PriceClass`                               | `PriceClass_100` | CloudFront edge locations. 100 covers North America and Europe and is the cheapest.                                                                                        |
+| `WriterPrincipal`                          | blank            | An account ID or role ARN allowed to publish to `catalog/` and invalidate the cache, e.g. a scheduled pipeline. See [publishing.md](publishing.md).                        |
+| `SignIn`                                   | `Cognito`        | Who may use Add Data. `Cognito` makes a user pool in the stack, `OIDC` uses your own provider, `None` turns Add Data off. See [add-data.md](add-data.md).                  |
+| `AdminEmail`                               | **required**     | The first admin. With Cognito it is emailed a temporary password; with your own provider, this verified email is an admin.                                                 |
+| `OidcIssuer`, `OidcClientId`, `OidcScopes` | blank            | OIDC only: your provider's issuer URL and a public client (code + PKCE) with redirect URLs `<ViewerUrl>/`, `/index.html`, `/portal.html`, `/add.html` and `/receipt.html`. |
 
 When it finishes it prints the outputs:
 

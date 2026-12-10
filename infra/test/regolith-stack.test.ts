@@ -259,6 +259,7 @@ describe("RegolithStack", () => {
       "DistributionId",
       "PortalUrl",
       "PublishCommand",
+      "ReceiptUrl",
       "ViewerUrl",
       "WriterRoleArn",
     ]);
@@ -315,7 +316,7 @@ describe("RegolithStack", () => {
       template.hasResourceProperties("AWS::Cognito::UserPool", { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
       // A public client with the authorization code flow (PKCE in the browser). Every page with the site bar can sign
       // in and is sent back to itself, so Cognito must list each one (it showed a bare error page for the portal).
-      const pages = ["/", "/index.html", "/portal.html", "/add.html"].map((page) => ({
+      const pages = ["/", "/index.html", "/portal.html", "/add.html", "/receipt.html"].map((page) => ({
         "Fn::Join": ["", ["https://", { "Fn::GetAtt": [Match.stringLikeRegexp("^Distribution"), "DomainName"] }, page]],
       }));
       template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
