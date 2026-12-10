@@ -1,13 +1,16 @@
-// Regolith's Add Data API, behind CloudFront at /api/*. Every route needs a signed-in admin.
+// Regolith's API, behind CloudFront at /api/*. Every route needs a signed-in member; Add Data needs a role that may
+// add content. Who is a member, and what their role allows, is the portal's own data (./portal.mjs), not the token's.
 //
 //   GET  /api/session        who is signed in, and whether they may add data
+//   *    /api/portal/*       members, groups, sharing, featured content (regolith-ui's portal API)
 //   POST /api/uploads        presigned PUT URLs for the files a person is about to upload
 //   POST /api/jobs           start an inspect or publish job (an ECS Fargate task running Portolan CLI)
 //   GET  /api/jobs/{id}      the job's status document, written by the task as it goes
 //
-// No dependencies: plain Node.js, AWS calls signed by ./sigv4.mjs.
+// Plain Node.js, AWS calls signed by ./sigv4.mjs; the portal rules come from regolith-ui/core, bundled at synth.
 import { randomUUID } from "node:crypto";
-import { AuthError, claimHas, createVerifier } from "./oidc.mjs";
+import { AuthError, createVerifier } from "./oidc.mjs";
+import { createPortal, matchPortalRoute, PortalHttpError } from "./portal.mjs";
 import { lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
 
 const MAX_FILES = 50;
@@ -23,25 +26,15 @@ export class HttpError extends Error {
   }
 }
 
-/**
- * The stack's AdminEmail is always an admin, whichever provider signs people in, so a new stack has someone who can add
- * data before any group exists. Only a verified email counts: an unverified one could be anybody's.
- */
-export function isFirstAdmin(claims, adminEmail) {
-  if (!adminEmail || typeof claims.email !== "string") return false;
-  const verified = claims.email_verified === true || claims.email_verified === "true";
-  return verified && claims.email.trim().toLowerCase() === adminEmail.trim().toLowerCase();
-}
-
 /** The settings the stack passes in, read once. */
 export function settingsFrom(env = process.env) {
   return {
     region: env.AWS_REGION,
     issuer: env.OIDC_ISSUER,
     clientId: env.OIDC_CLIENT_ID,
-    adminClaim: env.ADMIN_CLAIM,
-    adminValue: env.ADMIN_VALUE,
     adminEmail: env.ADMIN_EMAIL,
+    portalTable: env.PORTAL_TABLE,
+    userPoolId: env.USER_POOL_ID,
     workBucket: env.WORK_BUCKET,
     cluster: env.CLUSTER_ARN,
     taskDefinition: env.TASK_DEFINITION_ARN,
@@ -60,6 +53,34 @@ export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaC
   }
   const keyPath = (key) => "/" + key.split("/").map(encodeURIComponent).join("/");
   return {
+    /** One DynamoDB JSON API call; answers the raw response (the portal store reads ok, status and json()). */
+    dynamo(target, body) {
+      return call("POST", `dynamodb.${settings.region}.amazonaws.com`, "/", "dynamodb", JSON.stringify(body), {
+        "content-type": "application/x-amz-json-1.0",
+        "x-amz-target": `DynamoDB_20120810.${target}`,
+      });
+    },
+    /** Cognito only: makes the invited person's sign-in; Cognito emails them a temporary password. */
+    async inviteToUserPool(email, name) {
+      const res = await call(
+        "POST",
+        `cognito-idp.${settings.region}.amazonaws.com`,
+        "/",
+        "cognito-idp",
+        JSON.stringify({
+          UserPoolId: settings.userPoolId,
+          Username: email,
+          UserAttributes: [{ Name: "email", Value: email }, { Name: "email_verified", Value: "true" }, ...(name ? [{ Name: "name", Value: name }] : [])],
+          DesiredDeliveryMediums: ["EMAIL"],
+        }),
+        { "content-type": "application/x-amz-json-1.1", "x-amz-target": "AWSCognitoIdentityProviderService.AdminCreateUser" },
+      );
+      if (res.ok) return;
+      const out = await res.json().catch(() => ({}));
+      // Already has a sign-in (invited before, or removed and invited again): the portal record is what changed.
+      if (String(out.__type).endsWith("UsernameExistsException")) return;
+      throw new Error(`AdminCreateUser: ${res.status} ${out.__type ?? ""}`);
+    },
     async getJson(key) {
       const res = await call("GET", s3Host, keyPath(key), "s3");
       if (res.status === 404 || res.status === 403) return null;
@@ -142,16 +163,49 @@ function personOf(claims) {
 
 export function createHandler({ settings = settingsFrom(), verify, aws = awsClient(settings), now = () => new Date() } = {}) {
   verify ??= settings.issuer ? createVerifier({ issuer: settings.issuer, clientId: settings.clientId }) : null;
+  const portal = createPortal({ call: (target, body) => aws.dynamo(target, body), table: settings.portalTable, adminEmail: settings.adminEmail });
+
+  /** The signed-in person: token claims, their portal membership (null if none) and whether they may add data. */
   async function admin(event) {
     const claims = await verify(bearer(event.headers));
-    const isAdmin = isFirstAdmin(claims, settings.adminEmail) || !settings.adminClaim || claimHas(claims, settings.adminClaim, settings.adminValue ?? "");
-    return { claims, isAdmin };
+    const { member, value: self } = await portal.run(claims, (engine) => engine.me());
+    const isAdmin = !!self && self.privileges.includes("content:create");
+    return { claims, member, isAdmin };
+  }
+
+  async function portalRoute(event, method, subPath) {
+    const route = matchPortalRoute(method, subPath);
+    if (!route) return json(404, { message: "Not found" });
+    try {
+      const claims = await verify(bearer(event.headers));
+      const body = method === "GET" || method === "DELETE" ? {} : parseBody(event);
+      const query = new URLSearchParams(event.rawQueryString ?? "");
+      const { member, value } = await portal.run(claims, (engine) => route.fn(engine, route.params, query, body ?? {}));
+      if (!member) return json(401, { message: "You're signed in, but not a member of this organization. Ask an administrator to invite you." });
+      // After the portal saved the invitation: with Cognito, the person also needs a sign-in. With another provider,
+      // the administrator creates it there; the portal matches it by verified email on first sign-in.
+      if (method === "POST" && subPath === "/users" && settings.userPoolId) {
+        try {
+          await aws.inviteToUserPool(value.email, value.name);
+        } catch (e) {
+          console.error(e);
+          return json(502, { message: "The invitation is saved, but the sign-in email couldn't be sent. Remove the invitation and try again." });
+        }
+      }
+      return value === undefined ? { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" } : json(200, value);
+    } catch (e) {
+      const status = e instanceof PortalHttpError || e instanceof HttpError || e instanceof AuthError || e?.name === "PortalError" ? e.status : 0;
+      if (status) return json(status, { message: e.message });
+      if (typeof e?.status === "number" && e.status >= 400) return json(e.status, { message: e.message });
+      console.error(e);
+      return json(500, { message: "Something went wrong on our side." });
+    }
   }
 
   const routes = {
     "GET /api/session": async (event) => {
-      const { claims, isAdmin } = await admin(event);
-      return { user: personOf(claims), admin: isAdmin };
+      const { claims, member, isAdmin } = await admin(event);
+      return { user: personOf(claims), member: !!member, admin: isAdmin };
     },
 
     "POST /api/uploads": async (event, who) => {
@@ -235,13 +289,15 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     const method = event.requestContext?.http?.method ?? event.httpMethod;
     const path = (event.rawPath ?? event.path ?? "").replace(/\/+$/, "");
     if (!verify) return json(503, { error: "Add Data is off: this stack has no sign-in (SignIn=None). Publish with Portolan CLI." });
+    if (path.startsWith("/api/portal/")) return portalRoute(event, method, path.slice("/api/portal".length));
     try {
       if (method === "GET" && path === "/api/session") return json(200, await routes["GET /api/session"](event));
       const jobMatch = /^\/api\/jobs\/([^/]+)$/.exec(path);
       const route = routes[`${method} ${path}`];
       if (!route && !(method === "GET" && jobMatch)) return json(404, { error: "Not found" });
       const who = await admin(event);
-      if (!who.isAdmin) throw new HttpError(403, "Your account may view the catalog but not add data. Ask an admin to add you to the admins group.");
+      if (!who.member) throw new HttpError(401, "You're signed in, but not a member of this organization. Ask an administrator to invite you.");
+      if (!who.isAdmin) throw new HttpError(403, "Your role may view the catalog but not add data. Ask an administrator for the Publisher role.");
       if (jobMatch) {
         if (!JOB_ID_RE.test(jobMatch[1])) throw new HttpError(400, "Not a job id");
         const status = await aws.getJson(`jobs/${jobMatch[1]}/status.json`);

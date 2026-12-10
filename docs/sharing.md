@@ -1,0 +1,50 @@
+# Members, groups and sharing
+
+Regolith keeps its own members, roles, groups and item sharing, and implements regolith-ui's portal API
+([docs/portal-api.md](https://github.com/earthal-labs/regolith-ui/blob/main/docs/portal-api.md)). The sign-in provider
+(Cognito by default, or any OpenID Connect provider) only proves who someone is, so swapping providers loses nobody's
+groups. Restricted data never reaches someone without access: not its files, not its name in a catalog.
+
+Status: in progress. Built: the portal API on the library's rules, its store, the cookie signing key, signed cookies per
+dataset and the `/restricted/*` CloudFront behaviours that require one. Still to come: publishing and moving restricted
+datasets, `/api/catalog`, the leak test, and portal screens in the viewer. Until then the API refuses to restrict a dataset.
+
+## Where the data lives
+
+| What                                      | Where                                                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Members, roles, groups, sharing, featured | One item in an on-demand DynamoDB table, gzipped JSON, written with a version check                                |
+| Public datasets                           | `catalog/` in the catalog bucket, served by CloudFront to anyone (unchanged)                                       |
+| Restricted datasets                       | `restricted/<item>/` in the catalog bucket, a Portolan catalog of their own, served only with signed cookies       |
+| Cookie signing key                        | Generated in the stack; the private key in an SSM SecureString parameter, the public key in a CloudFront key group |
+
+One DynamoDB item holds the whole portal: one read answers any request, and an idle portal costs nothing. Gzipped, it
+fits tens of thousands of members; past that, writes refuse with a clear message (`infra/lambda/api/portal-store.mjs`).
+
+## The rules run in one place
+
+The visibility and permission rules are regolith-ui's own (`createPortalEngine` in `/core`, the same code as its
+in-memory portal and its reference tests). The API Lambda loads the portal state, runs the call as the signed-in member,
+and saves the result. Regolith adds only what needs AWS: who the caller is (OIDC token), first sign-in
+(`claimMembership`: an invitation matched by verified email, or the stack's `AdminEmail`), and moving data when sharing
+changes.
+
+## How restricted data stays hidden
+
+- **The public catalog never mentions it.** `catalog/catalog.json`, `versions.json` and Portolan's side files list
+  public datasets only. A restricted dataset is published to `restricted/<item>/` instead.
+- **Each person gets their own catalog.** Signed in, the viewer asks `GET /api/catalog`, which answers the public
+  catalog plus child links to the restricted datasets that person can see, nothing else.
+- **Files need a cookie for that dataset.** The same call sets CloudFront signed cookies, one set per visible
+  restricted dataset with `Path=/restricted/<item>/`, valid for an hour and refreshed while the viewer is open. A file
+  of another restricted dataset gets 403 from CloudFront. Cookies are `Secure`, `HttpOnly`, `SameSite=Strict`.
+- **Changing sharing moves the data.** Public to restricted moves the collection from `catalog/` to `restricted/<item>/`
+  (and takes it out of the public root); the reverse moves it back. A Fargate job does the move, like a publish, and
+  invalidates the cache.
+- **A leak test** publishes a public and a restricted dataset and asserts that nothing reachable without a cookie
+  (catalog JSON, versions, items.parquet, the viewer's config) contains the restricted id or title.
+
+## Cost when idle
+
+DynamoDB on demand, SSM standard parameters and CloudFront key groups cost nothing at rest. The API Lambda runs only
+when someone signs in or changes something.

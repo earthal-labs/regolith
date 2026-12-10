@@ -13,6 +13,8 @@ import { AddData, API_PREFIX } from "./add-data.ts";
 /** Where things live in the catalog bucket. Portolan CLI pushes to `s3://<bucket>/catalog`. */
 export const CATALOG_PREFIX = "catalog";
 export const VIEWER_PREFIX = "viewer";
+// Restricted datasets, one Portolan catalog per dataset, served only with a signed cookie for it (docs/sharing.md).
+export const RESTRICTED_PREFIX = "restricted";
 
 /** The viewer's Content-Security-Policy. Checked against the built viewer in a browser; see docs/deploy.md. */
 export const VIEWER_CSP = [
@@ -91,7 +93,7 @@ export class RegolithStack extends Stack {
           { Label: { default: "Publishing" }, Parameters: [writerPrincipal.logicalId] },
           {
             Label: { default: "Add Data sign-in" },
-            Parameters: ["SignIn", "AdminEmail", "OidcIssuer", "OidcClientId", "OidcScopes", "AdminClaim", "AdminValue"],
+            Parameters: ["SignIn", "AdminEmail", "OidcIssuer", "OidcClientId", "OidcScopes"],
           },
           { Label: { default: "Advanced" }, Parameters: [priceClass.logicalId, catalogOnDelete.logicalId] },
         ],
@@ -105,8 +107,6 @@ export class RegolithStack extends Stack {
           OidcIssuer: { default: "Issuer URL (OIDC)" },
           OidcClientId: { default: "Client id (OIDC)" },
           OidcScopes: { default: "Scopes (OIDC)" },
-          AdminClaim: { default: "Admin claim" },
-          AdminValue: { default: "Admin claim value" },
         },
       },
     };
@@ -239,6 +239,25 @@ export class RegolithStack extends Stack {
       compress: true,
     });
 
+    // ---- Restricted datasets: only with a signed cookie for that dataset (docs/sharing.md) -----------------------
+    const cookieKey = signingKey(this, "CookieSigningKey", Fn.join("/", ["", "regolith", Aws.STACK_NAME, "cookie-signing-key"]));
+    const cookiePublicKey = new cloudfront.CfnPublicKey(this, "CookiePublicKey", {
+      publicKeyConfig: {
+        name: cfName("cookies"),
+        callerReference: Fn.join("-", [Aws.STACK_NAME, "cookies", Fn.select(2, Fn.split("/", Aws.STACK_ID))]),
+        encodedKey: cookieKey.publicKey,
+        comment: "Regolith: verifies signed cookies for restricted datasets",
+      },
+    });
+    const cookieKeyGroup = new cloudfront.CfnKeyGroup(this, "CookieKeyGroup", {
+      keyGroupConfig: { name: cfName("cookies"), items: [cookiePublicKey.ref], comment: "Regolith: signed cookies for restricted datasets" },
+    });
+    const trustedKeyGroup = cloudfront.KeyGroup.fromKeyGroupId(this, "TrustedKeyGroup", cookieKeyGroup.ref);
+    const restrictedBehavior = (cachePolicy: cloudfront.ICachePolicy): cloudfront.BehaviorOptions => ({
+      ...catalogBehavior(cachePolicy),
+      trustedKeyGroups: [trustedKeyGroup],
+    });
+
     const distribution = new cloudfront.Distribution(this, "Distribution", {
       comment: Fn.join("", ["Regolith ", Aws.STACK_NAME]),
       defaultRootObject: "index.html",
@@ -257,6 +276,9 @@ export class RegolithStack extends Stack {
         // which regolith-ui (0.4.2 and later) reads for time steps. Cache it like the JSON it mirrors.
         [`/${CATALOG_PREFIX}/*items.parquet`]: catalogBehavior(catalogJsonCache),
         [`/${CATALOG_PREFIX}/*`]: catalogBehavior(catalogDataCache),
+        [`/${RESTRICTED_PREFIX}/*.json`]: restrictedBehavior(catalogJsonCache),
+        [`/${RESTRICTED_PREFIX}/*items.parquet`]: restrictedBehavior(catalogJsonCache),
+        [`/${RESTRICTED_PREFIX}/*`]: restrictedBehavior(catalogDataCache),
       },
     });
     (distribution.node.defaultChild as cloudfront.CfnDistribution).addPropertyOverride("DistributionConfig.PriceClass", priceClass.valueAsString);
@@ -391,6 +413,31 @@ function bucketEmptier(scope: Construct, id: string, bucket: s3.IBucket, resourc
   emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
   new CustomResource(emptier, "Resource", { serviceToken: emptierFn.functionArn, resourceType, properties: { BucketName: bucket.bucketName } });
   return emptier;
+}
+
+/**
+ * The key pair for CloudFront signed cookies: generated in the stack, private half in an SSM SecureString parameter
+ * (read by the API to sign cookies), public half returned for the key group. See lib/signing_key.cjs.
+ */
+function signingKey(scope: Construct, id: string, parameterName: string) {
+  const c = new Construct(scope, id);
+  const fn = new lambda.Function(c, "Function", {
+    runtime: lambda.Runtime.NODEJS_22_X,
+    handler: "index.handler",
+    code: lambda.Code.fromInline(readFileSync(new URL("./signing_key.cjs", import.meta.url), "utf8")),
+    timeout: Duration.minutes(1),
+    memorySize: 256,
+    logGroup: new logs.LogGroup(c, "Logs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY }),
+    description: "Makes the key pair Regolith signs CloudFront cookies with.",
+  });
+  const parameterArn = Fn.join("", ["arn:", Aws.PARTITION, ":ssm:", Aws.REGION, ":", Aws.ACCOUNT_ID, ":parameter", parameterName]);
+  fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["ssm:PutParameter", "ssm:GetParameter", "ssm:DeleteParameter"], resources: [parameterArn] }));
+  const resource = new CustomResource(c, "Resource", {
+    serviceToken: fn.functionArn,
+    resourceType: "Custom::CookieSigningKey",
+    properties: { ParameterName: parameterName },
+  });
+  return { publicKey: resource.getAttString("PublicKey"), parameterName, parameterArn };
 }
 
 /** Puts every CloudFormation resource under `scope` behind `condition`. */

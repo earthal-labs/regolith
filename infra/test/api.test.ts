@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 // Plain JavaScript, shipped to Lambda as is. Its inferred types are loose, so the tests call it through these.
 import * as apiModule from "../lambda/api/index.mjs";
 import * as oidcModule from "../lambda/api/oidc.mjs";
+import { fakeDynamo } from "./fake-dynamo.ts";
 
 type Handler = (event: unknown) => Promise<{ statusCode: number; body: string }>;
 type Verify = (token: string) => Promise<Record<string, unknown>>;
 const createHandler = apiModule.createHandler as unknown as (options: Record<string, unknown>) => Handler;
 const createVerifier = oidcModule.createVerifier as unknown as (options: { issuer: string; clientId: string; fetchFn: unknown }) => Verify;
-const isFirstAdmin = apiModule.isFirstAdmin as unknown as (claims: Record<string, unknown>, adminEmail?: string) => boolean;
 const claimHas = oidcModule.claimHas as unknown as (claims: Record<string, unknown>, path: string, value: string) => boolean;
 
 const ISSUER = "https://id.example.org/realms/regolith";
@@ -65,18 +65,23 @@ describe("OIDC token check", () => {
 
 describe("Add Data API", () => {
   const { privateKey, fetchFn } = provider();
-  const settings = { issuer: ISSUER, clientId: CLIENT, adminClaim: "groups", adminValue: "admins", region: "us-east-1", workBucket: "work" };
+  const ADMIN = "boss@example.org";
+  const settings = { issuer: ISSUER, clientId: CLIENT, adminEmail: ADMIN, region: "us-east-1", workBucket: "work", portalTable: "portal" };
   function setup(extra: Record<string, unknown> = {}) {
     const written: Record<string, unknown> = {};
     const tasks: string[] = [];
+    const invited: string[] = [];
+    const db = fakeDynamo();
     const aws = {
+      dynamo: db.call,
       getJson: async (key: string) => written[key] ?? null,
       putJson: async (key: string, doc: unknown) => void (written[key] = doc),
       uploadUrl: (key: string) => `https://work.s3.amazonaws.com/${key}?X-Amz-Signature=x`,
       runTask: async (id: string) => void tasks.push(id),
+      inviteToUserPool: async (email: string) => void invited.push(email),
     };
     const handler = createHandler({ settings: { ...settings, ...extra }, verify: createVerifier({ issuer: ISSUER, clientId: CLIENT, fetchFn }), aws });
-    return { handler, written, tasks };
+    return { handler, written, tasks, invited, db };
   }
   const call = async (
     handler: (e: unknown) => Promise<{ statusCode: number; body: string }>,
@@ -85,36 +90,72 @@ describe("Add Data API", () => {
     claims?: Record<string, unknown>,
     body?: unknown,
   ) => {
+    const [rawPath, rawQueryString = ""] = path.split("?");
     const res = await handler({
-      rawPath: path,
+      rawPath,
+      rawQueryString,
       requestContext: { http: { method } },
       headers: claims ? { authorization: `Bearer ${token(privateKey, { aud: CLIENT, ...claims })}` } : {},
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    return { status: res.statusCode, body: JSON.parse(res.body) };
+    return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : undefined };
   };
-  const admin = { groups: ["admins"], name: "Ada Admin", email: "c@example.org" };
+  const admin = { sub: "admin-sub", name: "Ada Admin", email: ADMIN, email_verified: true };
+  const stranger = { sub: "stranger", name: "Stranger", email: "someone@example.org", email_verified: true };
 
-  it("needs a signed-in admin for everything but /api/session", async () => {
+  it("makes the stack's AdminEmail the first administrator, only once the provider has verified it", async () => {
     const { handler } = setup();
+    expect((await call(handler, "GET", "/api/session", { ...admin, email_verified: false })).body).toMatchObject({ member: false, admin: false });
+    expect((await call(handler, "GET", "/api/session", { ...admin, email: "BOSS@example.org" })).body).toMatchObject({ member: true, admin: true });
+    const me = await call(handler, "GET", "/api/portal/me", admin);
+    expect(me.status).toBe(200);
+    expect(me.body).toMatchObject({ id: "admin-sub", role: "administrator", status: "active" });
+  });
+
+  it("refuses everyone who isn't a member, however valid their token", async () => {
+    const { handler } = setup();
+    await call(handler, "GET", "/api/session", admin);
     expect((await call(handler, "POST", "/api/jobs", undefined, {})).status).toBe(401);
-    expect((await call(handler, "POST", "/api/jobs", { groups: ["viewers"] }, {})).status).toBe(403);
-    expect(await call(handler, "GET", "/api/session", { groups: ["viewers"], name: "Viewer" })).toEqual({
+    expect((await call(handler, "POST", "/api/jobs", stranger, {})).status).toBe(401);
+    expect((await call(handler, "GET", "/api/portal/me", stranger)).status).toBe(401);
+    expect((await call(handler, "GET", "/api/portal/groups", stranger)).status).toBe(401);
+    expect(await call(handler, "GET", "/api/session", stranger)).toEqual({
       status: 200,
-      body: { user: { sub: "u1", name: "Viewer", email: "", picture: "" }, admin: false },
+      body: { user: { sub: "stranger", name: "Stranger", email: "someone@example.org", picture: "" }, member: false, admin: false },
     });
   });
 
-  it("treats the stack's AdminEmail as an admin under any provider, but only once the provider has verified it", async () => {
-    expect(isFirstAdmin({ email: "Ada@Example.org ", email_verified: true }, "ada@example.org")).toBe(true);
-    expect(isFirstAdmin({ email: "ada@example.org", email_verified: "true" }, "ada@example.org")).toBe(true);
-    expect(isFirstAdmin({ email: "ada@example.org" }, "ada@example.org")).toBe(false);
-    expect(isFirstAdmin({ email: "ada@example.org", email_verified: false }, "ada@example.org")).toBe(false);
-    expect(isFirstAdmin({ email: "someone@example.org", email_verified: true }, "ada@example.org")).toBe(false);
-    expect(isFirstAdmin({ email: "", email_verified: true }, "")).toBe(false);
-    const { handler } = setup({ adminEmail: "boss@example.org" });
-    expect((await call(handler, "GET", "/api/session", { groups: [], email: "boss@example.org", email_verified: true })).body).toMatchObject({ admin: true });
-    expect((await call(handler, "GET", "/api/session", { groups: [], email: "boss@example.org" })).body).toMatchObject({ admin: false });
+  it("invites by email: Cognito gets the sign-in, the verified email claims the invitation, and the role decides Add Data", async () => {
+    const { handler, invited } = setup({ userPoolId: "us-east-1_pool" });
+    const inv = await call(handler, "POST", "/api/portal/users", admin, { email: "viewer@example.org", name: "Vi", role: "viewer" });
+    expect(inv).toMatchObject({ status: 200, body: { status: "invited", role: "viewer" } });
+    expect(invited).toEqual(["viewer@example.org"]);
+    const viewer = { sub: "viewer-sub", name: "Vi", email: "viewer@example.org", email_verified: true };
+    expect((await call(handler, "GET", "/api/portal/me", { ...viewer, email_verified: false })).status).toBe(401);
+    expect((await call(handler, "GET", "/api/portal/me", viewer)).body).toMatchObject({ id: "viewer-sub", status: "active", role: "viewer" });
+    expect((await call(handler, "POST", "/api/jobs", viewer, {})).status).toBe(403);
+    expect((await call(handler, "POST", "/api/portal/users", viewer, { email: "x@example.org", role: "administrator" })).status).toBe(403);
+  });
+
+  it("answers a group someone can't see exactly like one that doesn't exist, and never lists it", async () => {
+    const { handler } = setup();
+    await call(handler, "POST", "/api/portal/users", admin, { email: "viewer@example.org", role: "viewer" });
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    const group = await call(handler, "POST", "/api/portal/groups", admin, { title: "Board only", access: "private", join: "invite" });
+    expect(group.status).toBe(200);
+    const hidden = await call(handler, "GET", `/api/portal/groups/${group.body.id}`, viewer);
+    const missing = await call(handler, "GET", "/api/portal/groups/no-such-group", viewer);
+    expect(hidden).toEqual(missing);
+    expect(hidden.status).toBe(404);
+    expect(JSON.stringify((await call(handler, "GET", "/api/portal/groups", viewer)).body)).not.toContain("Board only");
+    expect((await call(handler, "GET", "/api/portal/groups?member=true", admin)).body.map((g: { title: string }) => g.title)).toEqual(["Board only"]);
+  });
+
+  it("refuses to restrict a dataset until its files can be restricted too", async () => {
+    const { handler } = setup();
+    const res = await call(handler, "PUT", "/api/portal/items/parks/sharing", admin, { access: "org", groups: [] });
+    expect(res.status).toBe(409);
+    expect(res.body.message).toMatch(/files would stay public/);
   });
 
   it("hands out upload URLs under a fresh upload id, and refuses unusable file names", async () => {
@@ -138,8 +179,8 @@ describe("Add Data API", () => {
     });
     expect(res.status).toBe(200);
     const job = written[`jobs/${res.body.id}/job.json`] as { details: { publisher: unknown }; requestedBy: string };
-    expect(job.details.publisher).toEqual({ name: "Ada Admin", email: "c@example.org" });
-    expect(job.requestedBy).toBe("u1");
+    expect(job.details.publisher).toEqual({ name: "Ada Admin", email: ADMIN });
+    expect(job.requestedBy).toBe("admin-sub");
     expect(tasks).toEqual([res.body.id]);
     expect((await call(handler, "GET", `/api/jobs/${res.body.id}`, admin)).body.state).toBe("queued");
     expect((await call(handler, "GET", "/api/jobs/..%2Fx", admin)).status).toBe(400);

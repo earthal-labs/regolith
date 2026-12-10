@@ -1,0 +1,102 @@
+// Members, groups, sharing and featured content: regolith-ui's portal API (docs/portal-api.md in the library) at
+// /api/portal/*. The rules themselves are the library's (createPortalEngine, claimMembership), run here on the state
+// kept by ./portal-store.mjs. This file only maps HTTP to engine calls and proves who is calling.
+import { claimMembership, createPortalEngine, emptyPortalState } from "@earthal-labs/regolith-ui/core";
+import { createPortalStore } from "./portal-store.mjs";
+
+export { emptyPortalState };
+
+/** A portal call's failure, answered as { message } with its status. */
+export class PortalHttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** What the sign-in token says about the person, for claimMembership. */
+export function signInClaims(claims, adminEmail) {
+  const name =
+    claims.name ?? ([claims.given_name, claims.family_name].filter(Boolean).join(" ") || claims.preferred_username || claims["cognito:username"] || undefined);
+  return {
+    sub: String(claims.sub ?? ""),
+    email: typeof claims.email === "string" ? claims.email : undefined,
+    emailVerified: claims.email_verified === true || claims.email_verified === "true",
+    name: name ? String(name) : undefined,
+    imageUrl: typeof claims.picture === "string" ? claims.picture : undefined,
+    adminEmail: adminEmail || undefined,
+  };
+}
+
+/**
+ * Runs fn(engine, member) for the signed-in person on the latest portal state, saving whatever it changed (and the
+ * first-sign-in match). Returns { member, value }; member is null when the token matches nobody in the organization.
+ * fn may run more than once if someone else saves at the same moment, so it must only touch the engine.
+ */
+export function createPortal({ call, table, adminEmail }) {
+  const store = createPortalStore({ call, table, empty: () => emptyPortalState() });
+  return {
+    store,
+    async run(claims, fn) {
+      return store.update(async (state) => {
+        const claim = claimMembership(state, signInClaims(claims, adminEmail));
+        if (!claim.user) return { state: claim.state, result: { member: null }, changed: claim.changed };
+        const engine = createPortalEngine(claim.state, { userId: claim.user.id });
+        const value = await fn(engine, claim.user);
+        const changed = engine.changed();
+        return { state: changed ? engine.toState() : claim.state, result: { member: claim.user, value }, changed: claim.changed || changed };
+      });
+    },
+  };
+}
+
+const seg = "([^/]+)";
+const ROUTES = [
+  ["GET", "/me", (e) => e.me()],
+  ["GET", "/roles", (e) => e.roles()],
+  ["GET", "/users", (e, _p, q) => e.listUsers({ query: q.get("query") || undefined, role: q.get("role") || undefined, status: q.get("status") || undefined })],
+  ["POST", "/users", (e, _p, _q, b) => e.inviteUser(b)],
+  ["PATCH", `/users/${seg}`, (e, [id], _q, b) => e.updateUser(id, b)],
+  ["DELETE", `/users/${seg}`, (e, [id]) => e.removeUser(id)],
+  ["GET", "/groups", (e, _p, q) => e.listGroups({ query: q.get("query") || undefined, member: q.get("member") === "true" })],
+  ["POST", "/groups", (e, _p, _q, b) => e.createGroup(b)],
+  ["GET", `/groups/${seg}`, async (e, [id]) => found(await e.getGroup(id), "That group doesn't exist or isn't shared with you.")],
+  ["PATCH", `/groups/${seg}`, (e, [id], _q, b) => e.updateGroup(id, b)],
+  ["DELETE", `/groups/${seg}`, (e, [id]) => e.deleteGroup(id)],
+  ["GET", `/groups/${seg}/members`, (e, [id]) => e.groupMembers(id)],
+  ["POST", `/groups/${seg}/members`, (e, [id], _q, b) => e.addGroupMembers(id, Array.isArray(b.userIds) ? b.userIds : [])],
+  ["PATCH", `/groups/${seg}/members/${seg}`, (e, [id, user], _q, b) => e.setGroupMemberRole(id, user, b.role)],
+  ["DELETE", `/groups/${seg}/members/${seg}`, (e, [id, user]) => e.removeGroupMember(id, user)],
+  ["POST", `/groups/${seg}/join`, (e, [id]) => e.joinGroup(id)],
+  ["POST", `/groups/${seg}/leave`, (e, [id]) => e.leaveGroup(id)],
+  ["GET", `/groups/${seg}/items`, (e, [id]) => e.groupItems(id)],
+  ["GET", "/items/mine", (e) => e.myItems()],
+  ["GET", `/items/${seg}/sharing`, async (e, [id]) => found(await e.getSharing(id), "That dataset doesn't exist or isn't shared with you.")],
+  ["PUT", `/items/${seg}/sharing`, (e, [id], _q, b) => setSharing(e, id, b)],
+  ["GET", "/featured", (e) => e.getFeatured()],
+  ["PUT", "/featured", (e, _p, _q, b) => e.setFeatured(b)],
+].map(([method, pattern, fn]) => ({ method, re: new RegExp(`^${pattern}$`), fn }));
+
+function found(value, message) {
+  if (value == null) throw new PortalHttpError(404, message);
+  return value;
+}
+
+// TODO(docs/sharing.md): until publishing moves a dataset's files behind signed cookies, a narrower sharing level would
+// only be a label: the files would stay public. Refuse it rather than promise privacy the stack can't keep yet.
+function setSharing(engine, id, body) {
+  if (body?.access !== "public") {
+    throw new PortalHttpError(409, "Restricting a dataset isn't available on this stack yet: its files would stay public. Share it with everyone for now.");
+  }
+  return engine.setSharing(id, { access: "public", groups: Array.isArray(body.groups) ? body.groups : [] });
+}
+
+/** Finds the route for a method and the path after /api/portal; null when there is none. */
+export function matchPortalRoute(method, subPath) {
+  for (const r of ROUTES) {
+    if (r.method !== method) continue;
+    const m = r.re.exec(subPath);
+    if (m) return { fn: r.fn, params: m.slice(1).map((p) => decodeURIComponent(p)) };
+  }
+  return null;
+}

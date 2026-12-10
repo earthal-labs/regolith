@@ -8,6 +8,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@earthal-labs/regolith-ui": "github:earthal-labs/regolith-ui#v0.13.0",
     "aws-cdk-lib": "^2.278.0",
     "constructs": "^10.8.1"
   },
@@ -15,6 +16,7 @@
     "@types/node": "^22.0.0",
     "aws-cdk": "^2.1149.0",
     "cdk-assets": "4.8.1",
+    "esbuild": "^0.28.2",
     "tsx": "^4.20.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"

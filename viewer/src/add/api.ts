@@ -56,7 +56,7 @@ export interface JobStatus {
 }
 
 export interface Api {
-  session(): Promise<{ user: { name: string; email: string }; admin: boolean }>;
+  session(): Promise<{ user: { name: string; email: string }; member?: boolean; admin: boolean }>;
   upload(files: File[], onProgress: (loaded: number, total: number) => void): Promise<{ uploadId: string; files: string[] }>;
   startJob(job: JobRequest): Promise<{ id: string }>;
   job(id: string): Promise<JobStatus>;
