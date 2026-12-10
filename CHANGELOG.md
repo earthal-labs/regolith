@@ -18,6 +18,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Organization has an Install receipt tab for administrators: the same receipt as `receipt.html`, beside Members and Home
+  page (regolith-ui v0.23.0).
 - A fresh install opens with its own words: Home and Datasets say "Start exploring." and "Search public maps and data,
   view them in seconds, and download them for your own use." until an administrator designs the home page, and a
   catalog created without a `SiteTitle` is named "Regolith".
@@ -84,6 +86,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 - The Cognito sign-in page is the newer managed sign-in page in the site's colours, with its mark above the form (pool on
   the Essentials plan, which is free up to AWS's monthly active user allowance). New resource: the sign-in page style.
+- Viewer on regolith-ui v0.23.0: Datasets drops its headline numbers and leads with New map and Add data; item pages keep
+  a set height for their description with View more; a dataset opened on the map gets the web map's bar and its time
+  slider; Organization uses section tabs; Account is redesigned; signing out from the menu asks first.
 - Viewer on regolith-ui v0.22.0: the site bar has one tab (Datasets) and the site's name leads Home; the map viewer's
   bar has no tabs; Datasets shows six datasets a page with a New map button beside Add data; Organization is laid out
   like Groups; Settings is now Account; the Add Data and receipt pages lose their back arrows.

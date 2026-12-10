@@ -1,10 +1,12 @@
 import "./setup";
+import "./receipt/receipt.css";
 import { CatalogPortalApp } from "@earthal-labs/regolith-ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { useBackends } from "./backends";
 import { Boot } from "./Boot";
 import type { ViewerConfig } from "./config";
+import { ReceiptBody } from "./receipt/ReceiptApp";
 
 /** What a fresh install's Home and Datasets say until an administrator designs the home page (Organization > Home page). */
 const HOME_DEFAULTS = {
@@ -28,6 +30,23 @@ function PortalPage({ config }: { config: ViewerConfig }) {
       home
       homeDefaults={HOME_DEFAULTS}
       mapHref="./"
+      // Organization > Install receipt: everything the stack made in the AWS account, for administrators.
+      organizationSections={
+        auth
+          ? [
+              {
+                id: "receipt",
+                label: "Install receipt",
+                privilege: "portal:configure",
+                content: (
+                  <div className="regolith-receipt">
+                    <ReceiptBody config={config} auth={auth} />
+                  </div>
+                ),
+              },
+            ]
+          : undefined
+      }
     />
   );
 }
