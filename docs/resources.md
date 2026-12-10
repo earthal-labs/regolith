@@ -89,6 +89,7 @@ The Cognito user pool people sign in with (only when SignIn is Cognito).
 | User pool | `AWS::Cognito::UserPool` | The accounts people sign in with. No self sign-up: administrators invite people. Only with SignIn=Cognito. | Billed per monthly active user above AWS's free allowance (tens of thousands); free for most sites. | Deleted with the stack, with its accounts. |
 | Website sign-in client | `AWS::Cognito::UserPoolClient` | The website's public sign-in client (authorization code with PKCE, no secret), limited to this site's pages. Only with SignIn=Cognito. | Free. | Deleted. |
 | Sign-in page domain | `AWS::Cognito::UserPoolDomain` | The address of the hosted sign-in page. Only with SignIn=Cognito. | Free. | Deleted. |
+| Sign-in page style | `AWS::Cognito::ManagedLoginBranding` | The hosted sign-in page's colours and logo, so it looks like the site. Only with SignIn=Cognito. | Free. | Deleted. |
 | First administrator | `AWS::Cognito::UserPoolUser` | The AdminEmail account. Cognito emails it a temporary password. Only with SignIn=Cognito. | Free. | Deleted. |
 
 ## Portal API (`api`)

@@ -305,13 +305,21 @@ describe("RegolithStack", () => {
 
     it("signs people in with Cognito by default, or any OIDC provider, or not at all", () => {
       expect(json.Parameters.SignIn).toMatchObject({ Default: "Cognito", AllowedValues: ["Cognito", "OIDC", "None"] });
-      for (const type of ["AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::Cognito::UserPoolDomain"]) {
+      for (const type of ["AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::Cognito::UserPoolDomain", "AWS::Cognito::ManagedLoginBranding"]) {
         expect(
           resources(type).map((r) => r.Condition),
           type,
         ).toEqual(["UseCognito"]);
       }
       expect(resources("AWS::Cognito::UserPoolUser").map((r) => r.Condition)).toEqual(["UseCognito"]);
+      // The sign-in page is the newer, branded one (it needs the Essentials plan), styled for the site client, with its mark.
+      template.hasResourceProperties("AWS::Cognito::UserPool", { UserPoolTier: "ESSENTIALS" });
+      template.hasResourceProperties("AWS::Cognito::UserPoolDomain", { ManagedLoginVersion: 2 });
+      const [branding] = resources("AWS::Cognito::ManagedLoginBranding") as { Properties: Record<string, unknown>; DependsOn?: string[] }[];
+      expect(branding!.Properties).toMatchObject({ UseCognitoProvidedValues: false, ClientId: { Ref: expect.stringMatching(/^AddDataUsersViewer/) } });
+      expect(JSON.stringify(branding!.Properties.Settings)).toContain('"primaryButton"');
+      expect(branding!.Properties.Assets).toEqual([expect.objectContaining({ Category: "FORM_LOGO", Extension: "SVG" })]);
+      expect(branding!.DependsOn?.some((d) => d.startsWith("AddDataUsersDomain"))).toBe(true);
       // Nobody signs themselves up: admins are invited.
       template.hasResourceProperties("AWS::Cognito::UserPool", { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
       // A public client with the authorization code flow (PKCE in the browser). Every page with the site bar can sign

@@ -35,6 +35,10 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
 - **Sign-in is plain OpenID Connect.** `SignIn=Cognito` (the default) makes a user pool in the stack; `SignIn=OIDC` uses any provider
   instead: give `OidcIssuer` and the client id of a public client whose redirect URLs are the viewer's pages (`<viewer>/`, `/index.html`, `/portal.html`, `/add.html`, `/receipt.html`). `SignIn=None` turns
   Add Data off and the API answers 503.
+- **The Cognito sign-in page looks like the site.** The pool is on the Essentials plan (free up to AWS's monthly active user
+  allowance) so it can use the newer managed sign-in page, styled by `infra/lib/sign-in-branding.ts`: the site's blue buttons,
+  the hero's navy behind a white form, and the site's mark above it. Fonts are the sign-in page's own. Another provider's page
+  is styled in that provider.
 - **Roles are Regolith's, not the token's.** The provider only proves who someone is. `AdminEmail`, the one required parameter, becomes
   the first administrator on their first sign-in with that email verified (Cognito also emails them a temporary password). Everyone
   else is invited from the portal; Add Data needs a role that may add content (Publisher or Administrator). See
