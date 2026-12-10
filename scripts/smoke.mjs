@@ -9,7 +9,7 @@
 // group of checks and prints every problem it found.
 import { readFileSync } from "node:fs";
 import { stackOutputs } from "./lib/ci.mjs";
-import { authorizeUrl, pageAssets, problemsFromBrowser } from "./lib/smoke.mjs";
+import { authorizeUrl, badResponse, pageAssets, problemsFromBrowser } from "./lib/smoke.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -112,6 +112,7 @@ try {
     const seen = [];
     page.on("pageerror", (e) => seen.push({ kind: "pageerror", text: e.message }));
     page.on("console", (m) => m.type() === "error" && seen.push({ kind: "console", text: m.text() }));
+    page.on("response", (r) => badResponse(r.status(), r.url(), new URL(viewer).origin) && seen.push({ kind: "response", text: `${r.status()} ${r.url()}` }));
     await page.addInitScript(() => {
       document.addEventListener("securitypolicyviolation", (e) => console.error(`CSP blocked ${e.blockedURI} (${e.violatedDirective})`));
     });

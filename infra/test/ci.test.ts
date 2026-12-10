@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { stackOutputs, stagingParameters } from "../../scripts/lib/ci.mjs";
-import { authorizeUrl, pageAssets, problemsFromBrowser } from "../../scripts/lib/smoke.mjs";
+import { authorizeUrl, badResponse, pageAssets, problemsFromBrowser } from "../../scripts/lib/smoke.mjs";
 import { changelogSection, releaseProblems } from "../../scripts/lib/release.mjs";
 
 describe("CI deploy", () => {
@@ -56,14 +56,27 @@ describe("smoke test helpers", () => {
     });
   });
 
-  it("counts script errors and CSP blocks, not an empty stack's 404s", () => {
+  it("counts script errors, CSP blocks and failed requests, judging requests by their URL", () => {
     expect(
       problemsFromBrowser([
-        { kind: "console", text: "Failed to load resource: the server responded with a status of 404 ()" },
+        { kind: "console", text: "Failed to load resource: the server responded with a status of 401 ()" },
         { kind: "console", text: "CSP blocked https://x (connect-src)" },
         { kind: "pageerror", text: "boom" },
+        { kind: "response", text: "500 https://d1/api/maps" },
       ]),
-    ).toEqual(["console error: CSP blocked https://x (connect-src)", "uncaught error: boom"]);
+    ).toEqual(["console error: CSP blocked https://x (connect-src)", "uncaught error: boom", "request failed: 500 https://d1/api/maps"]);
+  });
+
+  it("expects a signed-out visitor's 401 from the API and an empty stack's missing catalog, nothing else", () => {
+    const o = "https://d1.cloudfront.net";
+    expect(badResponse(401, `${o}/api/portal/me`, o)).toBe(false);
+    expect(badResponse(404, `${o}/catalog/catalog.json`, o)).toBe(false);
+    expect(badResponse(200, `${o}/assets/a.js`, o)).toBe(false);
+    expect(badResponse(404, "https://tiles.example/x.png", o)).toBe(false);
+    expect(badResponse(404, `${o}/assets/a.js`, o)).toBe(true);
+    expect(badResponse(403, `${o}/api/maps`, o)).toBe(true);
+    expect(badResponse(500, `${o}/api/session`, o)).toBe(true);
+    expect(badResponse(401, `${o}/catalog/catalog.json`, o)).toBe(true);
   });
 });
 
