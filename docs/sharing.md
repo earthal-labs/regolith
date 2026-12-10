@@ -29,7 +29,7 @@ and saves the result. Regolith adds only what needs AWS: who the caller is (OIDC
 (`claimMembership`: an invitation matched by verified email, or the stack's `AdminEmail`), and moving data when sharing
 changes.
 
-A member can delete their own account from Settings (`DELETE /api/me`). The engine refuses while they are the last
+A member can delete their own account from the Account page (`DELETE /api/me`). The engine refuses while they are the last
 administrator or still own items or groups; otherwise it removes them and their group memberships, and with Cognito sign-in
 the API also deletes their user in the pool (`cognito-idp:AdminDeleteUser`, on this stack's pool only). Each sign-in
 records the member's last sign-in time from the token's `auth_time`.

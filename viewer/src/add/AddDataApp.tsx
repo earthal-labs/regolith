@@ -121,7 +121,6 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
       mapHref="./"
       current="datasets"
       inside
-      back={{ label: "Back to all datasets", href: "./portal.html#datasets" }}
     >
       <div className="regolith-addmain">
         <h1 className="regolith-addmain__h1">Add data</h1>
