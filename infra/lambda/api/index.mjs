@@ -3,6 +3,7 @@
 //
 //   GET  /api/session        who is signed in, and whether they may add data
 //   *    /api/portal/*       members, groups, sharing, featured content (regolith-ui's portal API)
+//   *    /api/maps[/{id}]    saved web maps (regolith-ui's web map API); reading needs no sign-in for public maps
 //   POST /api/uploads        presigned PUT URLs for the files a person is about to upload
 //   POST /api/jobs           start an inspect or publish job (an ECS Fargate task running Portolan CLI)
 //   GET  /api/jobs/{id}      the job's status document, written by the task as it goes
@@ -10,6 +11,7 @@
 // Plain Node.js, AWS calls signed by ./sigv4.mjs; the portal rules come from regolith-ui/core, bundled at synth.
 import { randomUUID } from "node:crypto";
 import { AuthError, createVerifier } from "./oidc.mjs";
+import { createMaps, MapsError } from "./maps.mjs";
 import { createPortal, matchPortalRoute, PortalHttpError } from "./portal.mjs";
 import { lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
 
@@ -91,6 +93,10 @@ export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaC
       const body = JSON.stringify(doc);
       const res = await call("PUT", s3Host, keyPath(key), "s3", body, { "content-type": "application/json", "cache-control": "no-store" });
       if (!res.ok) throw new Error(`S3 PUT ${key}: ${res.status} ${await res.text()}`);
+    },
+    async deleteJson(key) {
+      const res = await call("DELETE", s3Host, keyPath(key), "s3");
+      if (!res.ok && res.status !== 404) throw new Error(`S3 DELETE ${key}: ${res.status}`);
     },
     uploadUrl(key, contentType) {
       return presign({
@@ -182,6 +188,34 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
       }
     }
     return { ...out, claims };
+  }
+
+  const maps = createMaps({ portal, aws, now });
+
+  /** Saved web maps. Reading works signed out (public maps only); a token that is there must be valid. */
+  async function mapsRoute(event, method, subPath) {
+    try {
+      const token = bearer(event.headers);
+      const claims = token ? await verify(token) : null;
+      const id = subPath.startsWith("/") ? decodeURIComponent(subPath.slice(1)) : "";
+      if (id.includes("/")) return json(404, { message: "Not found" });
+      let value;
+      if (method === "GET" && !id) value = { maps: await maps.list(claims) };
+      else if (method === "GET") value = await maps.get(claims, id);
+      else if (method === "POST" && !id) value = await maps.create(claims, parseBody(event));
+      else if (method === "PUT" && id) value = await maps.update(claims, id, parseBody(event));
+      else if (method === "DELETE" && id) {
+        await maps.remove(claims, id);
+        return { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" };
+      } else return json(404, { message: "Not found" });
+      return json(200, value);
+    } catch (e) {
+      const status = e instanceof MapsError || e instanceof HttpError || e instanceof AuthError || e?.name === "PortalError" ? e.status : 0;
+      if (status) return json(status, { message: e.message });
+      if (typeof e?.status === "number" && e.status >= 400) return json(e.status, { message: e.message });
+      console.error(e);
+      return json(500, { message: "Something went wrong on our side." });
+    }
   }
 
   /** The signed-in person: token claims, their portal membership (null if none) and whether they may add data. */
@@ -316,7 +350,11 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   return async function handler(event) {
     const method = event.requestContext?.http?.method ?? event.httpMethod;
     const path = (event.rawPath ?? event.path ?? "").replace(/\/+$/, "");
+    const mapsPath = path === "/api/maps" || path.startsWith("/api/maps/");
+    // Without sign-in there is no portal, so no saved maps: an empty list keeps the viewer's map list working.
+    if (!verify && mapsPath && method === "GET" && path === "/api/maps") return json(200, { maps: [] });
     if (!verify) return json(503, { error: "Add Data is off: this stack has no sign-in (SignIn=None). Publish with Portolan CLI." });
+    if (mapsPath) return mapsRoute(event, method, path.slice("/api/maps".length));
     if (path.startsWith("/api/portal/")) return portalRoute(event, method, path.slice("/api/portal".length));
     try {
       if (method === "GET" && path === "/api/session") return json(200, await routes["GET /api/session"](event));

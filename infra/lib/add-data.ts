@@ -263,6 +263,9 @@ export class AddData extends Construct {
       },
     });
     work.grantReadWrite(fn, "jobs/*");
+    // Saved web maps (maps/<id>.json): read, written and deleted only through the API, which checks sharing.
+    work.grantReadWrite(fn, "maps/*");
+    work.grantDelete(fn, "maps/*");
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["dynamodb:GetItem", "dynamodb:PutItem"], resources: [portalTable.tableArn] }));
     fn.addToRolePolicy(
       new iam.PolicyStatement({

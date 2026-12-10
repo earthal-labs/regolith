@@ -2,6 +2,7 @@
 // /api/portal/*. The rules themselves are the library's (createPortalEngine, claimMembership), run here on the state
 // kept by ./portal-store.mjs. This file only maps HTTP to engine calls and proves who is calling.
 import { claimMembership, createPortalEngine, emptyPortalState } from "@earthal-labs/regolith-ui/core";
+import { MAP_ID_RE } from "./maps.mjs";
 import { createPortalStore } from "./portal-store.mjs";
 
 export { emptyPortalState };
@@ -47,6 +48,18 @@ export function createPortal({ call, table, adminEmail }) {
         return { state: changed ? engine.toState() : claim.state, result: { member: claim.user, value }, changed: claim.changed || changed };
       });
     },
+    /**
+     * Read-only: fn(engine) for the signed-in member, or for nobody (public items only) when there is no token or it
+     * matches no member. Returns { member, value }.
+     */
+    async view(claims, fn) {
+      if (claims) {
+        const out = await this.run(claims, fn);
+        if (out.member) return out;
+      }
+      const { state } = await store.load();
+      return { member: null, value: await fn(createPortalEngine(state, { userId: null }), null) };
+    },
   };
 }
 
@@ -85,10 +98,11 @@ function found(value, message) {
 // TODO(docs/sharing.md): until publishing moves a dataset's files behind signed cookies, a narrower sharing level would
 // only be a label: the files would stay public. Refuse it rather than promise privacy the stack can't keep yet.
 function setSharing(engine, id, body) {
-  if (body?.access !== "public") {
+  // Saved web maps are served by the API, which checks sharing on every read, so any level is real for them.
+  if (body?.access !== "public" && !MAP_ID_RE.test(id)) {
     throw new PortalHttpError(409, "Restricting a dataset isn't available on this stack yet: its files would stay public. Share it with everyone for now.");
   }
-  return engine.setSharing(id, { access: "public", groups: Array.isArray(body.groups) ? body.groups : [] });
+  return engine.setSharing(id, { access: MAP_ID_RE.test(id) ? body?.access : "public", groups: Array.isArray(body?.groups) ? body.groups : [] });
 }
 
 /** Finds the route for a method and the path after /api/portal; null when there is none. */
