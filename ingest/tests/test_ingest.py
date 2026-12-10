@@ -36,7 +36,7 @@ def publish_job(**over):
         "kind": "publish",
         "source": {"type": "upload", "uploadId": UPLOAD_ID, "files": ["parks.geojson"]},
         "target": {"collection": "parks"},
-        "details": {"title": "Parks", "license": "CC-BY-4.0", "publisher": {"name": "Pat"}},
+        "details": {"title": "Parks", "license": "CC-BY-4.0", "publisher": {"name": "Ada"}},
     }
     job.update(over)
     return job
@@ -142,10 +142,10 @@ class CatalogTests(unittest.TestCase):
     def test_details_land_in_the_collection(self):
         path = self.dir / "collection.json"
         catalog.write_json(path, {"id": "parks", "title": "Parks", "links": [], "assets": {"parks": {"type": "application/vnd.apache.parquet"}}})
-        d = Details(title="City parks", description="Every park", keywords=["parks"], license="CC-BY-4.0", provider="City of Olympia", provider_url="https://olympiawa.gov", publisher={"name": "Pat", "logo": "https://img.example/c.png"})
+        d = Details(title="City parks", description="Every park", keywords=["parks"], license="CC-BY-4.0", provider="City of Olympia", provider_url="https://olympiawa.gov", publisher={"name": "Ada", "logo": "https://img.example/c.png"})
         doc = catalog.apply_details(path, d, now="2026-12-09T00:00:00Z", new=True, host={"name": "Olympia data", "url": "https://d1.cloudfront.net/"})
         self.assertEqual(doc["title"], "City parks")
-        self.assertEqual(doc["contacts"], [{"name": "Pat", "roles": ["publisher"], "logo": {"href": "https://img.example/c.png", "rel": "icon"}}])
+        self.assertEqual(doc["contacts"], [{"name": "Ada", "roles": ["publisher"], "logo": {"href": "https://img.example/c.png", "rel": "icon"}}])
         self.assertEqual([p["roles"] for p in doc["providers"]], [["producer", "licensor"], ["host"]])
         self.assertIn({"rel": "via", "href": "https://olympiawa.gov", "type": "text/html", "title": "City of Olympia"}, doc["links"])
         self.assertEqual(doc["assets"]["parks"]["title"], "City parks (GeoParquet)")
@@ -154,7 +154,7 @@ class CatalogTests(unittest.TestCase):
         later = catalog.apply_details(path, Details(license="CC-BY-4.0", publisher={"name": "Someone else"}), now="2026-12-10T00:00:00Z", new=False)
         self.assertEqual(later["created"], "2026-12-09T00:00:00Z", "adding to a dataset keeps when it was first published")
         self.assertEqual(later["updated"], "2026-12-10T00:00:00Z")
-        self.assertEqual(later["contacts"][0]["name"], "Pat", "the first publisher stays the byline")
+        self.assertEqual(later["contacts"][0]["name"], "Ada", "the first publisher stays the byline")
 
 
 class FakeStore:
