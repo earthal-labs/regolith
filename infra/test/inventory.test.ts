@@ -13,13 +13,16 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 describe("the stack's inventory", () => {
   let resources: Record<string, Resource>;
+  let stackTags: Record<string, string>;
   beforeAll(() => {
     const viewerDir = join(scratch, "viewer");
     mkdirSync(viewerDir);
     writeFileSync(join(viewerDir, "index.html"), "<!doctype html><title>test</title>");
     const app = new App({ outdir: join(scratch, "cdk.out") });
     const stack = new RegolithStack(app, "Regolith", { viewerDir, version: "v9.9.9", ingestImage: "ghcr.io/earthal-labs/regolith-ingest:v9.9.9" });
-    resources = (app.synth().getStackByName(stack.stackName).template as { Resources: Record<string, Resource> }).Resources;
+    const artifact = app.synth().getStackByName(stack.stackName);
+    resources = (artifact.template as { Resources: Record<string, Resource> }).Resources;
+    stackTags = artifact.tags;
   });
 
   it("describes every resource the template creates", () => {
@@ -57,6 +60,12 @@ describe("the stack's inventory", () => {
       const [, r] = Object.entries(resources).find(([id, res]) => id.startsWith(prefix) && describeResource(id, res.Type)?.prefix === prefix)!;
       expect(JSON.stringify(r.Properties), prefix).toContain("regolith:component");
     }
+  });
+
+  it("passes CloudFormation no stack-level tag it would refuse", () => {
+    // Stack tags are plain strings sent with the change set: a reference (the stack's own name) fails the whole deploy.
+    for (const [key, value] of Object.entries(stackTags)) expect(value, key).toMatch(/^[\p{L}\p{Z}\p{N}_.:/=+\-@]*$/u);
+    expect(Object.keys(stackTags)).not.toContain("regolith:stack");
   });
 
   it("gives every IAM role and Lambda function a description", () => {

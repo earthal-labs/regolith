@@ -481,8 +481,11 @@ function signingKey(scope: Construct, id: string, parameterName: string) {
  * tags work as cost allocation tags: activate `regolith:component` in Billing to see what each part costs.
  */
 function labelResources(stack: Stack, version: string) {
-  Tags.of(stack).add("regolith:stack", Aws.STACK_NAME);
-  Tags.of(stack).add("regolith:version", version);
+  // On the resources only: CDK would also pass these as the stack's own tags, which can't hold a reference like the stack
+  // name (CloudFormation refused the change set: "Tag [regolith:stack] contained invalid characters").
+  const resourcesOnly = { excludeResourceTypes: ["aws:cdk:stack"] };
+  Tags.of(stack).add("regolith:stack", Aws.STACK_NAME, resourcesOnly);
+  Tags.of(stack).add("regolith:version", version, resourcesOnly);
   for (const c of stack.node.findAll()) {
     if (!(c instanceof CfnResource)) continue;
     const note = describeResource(stack.resolve(c.logicalId) as string, c.cfnResourceType);

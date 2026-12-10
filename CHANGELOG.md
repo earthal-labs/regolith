@@ -24,7 +24,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   (with `regolith:stack` and `regolith:version`; activate it as a cost allocation tag to see what each part costs), and the
   receipt: administrators open `/receipt.html` (output `ReceiptUrl`) to see every resource of the live stack with its name and
   status, `pnpm stack:receipt` prints it, and each Deploy run writes it (without names or ARNs) to its summary. A test fails when
-  the template holds anything the inventory doesn't describe.
+  the template holds anything the inventory doesn't describe. (The stack and version tags go on resources only: as stack tags,
+  the stack name reference made CloudFormation refuse the change set.)
 
 - Python is linted and formatted with ruff (`ruff.toml`, `pnpm lint:python`, part of `pnpm lint` and CI). `pnpm check` names the
   `pip install` line when `cfn-lint` or `ruff` is missing, instead of the shell's "not found". The CDK CLI no longer phones home
