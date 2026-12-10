@@ -86,6 +86,21 @@ export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaC
       if (String(out.__type).endsWith("UsernameExistsException")) return;
       throw new Error(`AdminCreateUser: ${res.status} ${out.__type ?? ""}`);
     },
+    /** Cognito only: deletes a sign-in (the caller's own, on Delete account). The pool takes the sub as the user name. */
+    async deleteFromUserPool(sub) {
+      const res = await call(
+        "POST",
+        `cognito-idp.${settings.region}.amazonaws.com`,
+        "/",
+        "cognito-idp",
+        JSON.stringify({ UserPoolId: settings.userPoolId, Username: sub }),
+        { "content-type": "application/x-amz-json-1.1", "x-amz-target": "AWSCognitoIdentityProviderService.AdminDeleteUser" },
+      );
+      if (res.ok) return;
+      const out = await res.json().catch(() => ({}));
+      if (String(out.__type).endsWith("UserNotFoundException")) return;
+      throw new Error(`AdminDeleteUser: ${res.status} ${out.__type ?? ""}`);
+    },
     async getJson(key) {
       const res = await call("GET", s3Host, keyPath(key), "s3");
       if (res.status === 404 || res.status === 403) return null;
@@ -263,6 +278,15 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         } catch (e) {
           console.error(e);
           return json(502, { message: "The invitation is saved, but the sign-in email couldn't be sent. Remove the invitation and try again." });
+        }
+      }
+      // Delete account: the portal record is gone; with Cognito the sign-in goes too, so the person can't sign back in.
+      if (method === "DELETE" && subPath === "/me" && settings.userPoolId) {
+        try {
+          await aws.deleteFromUserPool(member.id);
+        } catch (e) {
+          console.error(e);
+          return json(502, { message: "You have left the organization, but your sign-in couldn't be deleted. Ask an administrator to remove it." });
         }
       }
       return value === undefined ? { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" } : json(200, value);

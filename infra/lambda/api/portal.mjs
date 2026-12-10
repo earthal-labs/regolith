@@ -26,7 +26,14 @@ export function signInClaims(claims, adminEmail) {
     name: name ? String(name) : undefined,
     imageUrl: typeof claims.picture === "string" ? claims.picture : undefined,
     adminEmail: adminEmail || undefined,
+    signedInAt: signedInAt(claims),
   };
+}
+
+/** When the person signed in: OIDC auth_time (kept across token refreshes), else the token's issue time. */
+function signedInAt(claims) {
+  const seconds = Number(claims.auth_time ?? claims.iat);
+  return Number.isFinite(seconds) && seconds > 0 ? new Date(seconds * 1000).toISOString() : undefined;
 }
 
 /**
@@ -71,6 +78,7 @@ const ROUTES = [
   ["POST", "/users", (e, _p, _q, b) => e.inviteUser(b)],
   ["PATCH", `/users/${seg}`, (e, [id], _q, b) => e.updateUser(id, b)],
   ["DELETE", `/users/${seg}`, (e, [id]) => e.removeUser(id)],
+  ["DELETE", "/me", (e) => e.deleteAccount()],
   ["GET", "/groups", (e, _p, q) => e.listGroups({ query: q.get("query") || undefined, member: q.get("member") === "true" })],
   ["POST", "/groups", (e, _p, _q, b) => e.createGroup(b)],
   ["GET", `/groups/${seg}`, async (e, [id]) => found(await e.getGroup(id), "That group doesn't exist or isn't shared with you.")],

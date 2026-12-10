@@ -18,6 +18,11 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- **Delete account.** Settings has a Delete account button (`DELETE /api/me`): it refuses while the member is the last
+  administrator or still owns items or groups, and otherwise removes them, their group memberships and, with Cognito sign-in,
+  their user in the pool. The API role gained `cognito-idp:AdminDeleteUser` on the stack's own pool.
+- Members' last sign-in is recorded from each token's `auth_time`, so Settings and Members show it instead of "Never".
+
 - **Install receipt.** Every resource the stack creates is described in one inventory (`infra/lambda/api/inventory.mjs`):
   what it is, why it is there, what it costs idle and in use, and what happens to it when the stack is deleted. It drives
   [docs/resources.md](docs/resources.md) (generated, `pnpm docs:resources`), a `regolith:component` tag on every taggable resource
@@ -63,12 +68,16 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- Sign out works with Cognito again (regolith-ui v0.19.0): the pool's logout page needs `logout_uri`, which the viewer now
+  sends.
 - Signing in from the portal or the map showed the sign-in provider's error page: only `/add.html` was a registered return address. Cognito now
   lists every page with the site bar (`/`, `/index.html`, `/portal.html`, `/add.html`), and the smoke test checks each one.
 
 ### Changed
 
-- regolith-ui v0.18.1 (from v0.16.0): no layout jumps while the catalog loads, Home with more character, member and content
+- regolith-ui v0.19.0 (from v0.16.0): one hero for Home and Datasets, Save in the map viewer's tool bar, matching My content,
+  Groups and Settings pages, one empty-state style in map widgets, animated thumbnails where a catalog has them, and from
+  v0.18.1: no layout jumps while the catalog loads, Home with more character, member and content
   cards on phones, empty states in map widgets, 24 px tap targets; on phones the data viewer's table no longer spills over the
   panel below, long cells stay on one line, and the header's Save and Export buttons shrink to icons on narrow screens.
 - Clearer names: log groups are `/regolith/<stack>/<part>` (the old generated groups and their 30 days of logs are replaced on the
