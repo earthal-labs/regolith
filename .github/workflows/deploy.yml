@@ -1,0 +1,87 @@
+name: Deploy
+
+# Every green main goes to the staging stack, is smoke-tested there, and then goes to the live stack and is smoke-tested
+# again. Nothing is deployed until CI has passed on that exact commit. Setup and controls: docs/ci.md.
+#
+# Repository variables (Settings > Secrets and variables > Actions > Variables):
+#   AWS_DEPLOY_ROLE_ARN  the role from infra/bootstrap/github-deploy.yaml. Unset = this workflow does nothing.
+#   AWS_REGION           optional, default us-east-1.
+#   DEPLOY_PRODUCTION    set to "false" to stop at staging (the live stack is then only deployed by running this workflow by hand).
+# Repository secret:
+#   ADMIN_EMAIL          the staging stack's first admin (a secret so it stays out of the public logs).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      production:
+        description: Deploy the live stack after staging passes
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+# One deploy at a time, in order. A newer commit waits rather than cancelling a deploy halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  # The commit CI passed on, or main's head for a run by hand.
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  staging:
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: regolith-staging
+          role-duration-seconds: 7200
+          mask-aws-account-id: true
+      - name: Deploy RegolithStaging
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: node scripts/ci-deploy.mjs RegolithStaging
+      - name: Put the sample catalog in an empty staging stack
+        run: node scripts/seed-staging.mjs cdk-outputs.json
+      - name: Smoke test staging
+        run: node scripts/smoke.mjs cdk-outputs.json --expect-catalog
+
+  production:
+    needs: staging
+    if: vars.DEPLOY_PRODUCTION != 'false' && (github.event_name != 'workflow_dispatch' || inputs.production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: ./.github/actions/setup
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: regolith-production
+          role-duration-seconds: 7200
+          mask-aws-account-id: true
+      - name: Deploy Regolith
+        run: node scripts/ci-deploy.mjs Regolith
+      - name: Smoke test the live stack
+        run: node scripts/smoke.mjs cdk-outputs.json

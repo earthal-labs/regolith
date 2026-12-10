@@ -1,0 +1,64 @@
+name: Release
+
+# A merged change that bumps package.json's version is the release: once CI passes on main, this tags that commit vX.Y.Z,
+# publishes a GitHub release whose notes are the version's CHANGELOG section, and publishes the Add Data worker image
+# ghcr.io/earthal-labs/regolith-ingest:vX.Y.Z that the release's template names. Nobody tags by hand.
+# (The quick-create template upload, `pnpm release:package`, waits for a release bucket: docs/deploy.md.)
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+      tag: ${{ steps.version.outputs.tag }}
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+      - name: Is this a new version?
+        id: version
+        run: |
+          node scripts/release.mjs check
+          version=$(node scripts/release.mjs version)
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if [ "$version" = 0.0.0 ] || git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "new=false" >> "$GITHUB_OUTPUT"; echo "v$version is already released (or 0.0.0): nothing to do."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Tag and publish the GitHub release
+        if: steps.version.outputs.new == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          node scripts/release.mjs notes > "$RUNNER_TEMP/notes.md"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" tag -a "$TAG" -m "$TAG" "$SHA"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+
+  image:
+    needs: tag
+    if: needs.tag.outputs.new == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ingest-image.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}

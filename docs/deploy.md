@@ -2,7 +2,7 @@
 
 These are the steps to put a Regolith stack in an AWS account from your own computer and test it. They were
 first followed in December 2026 from Windows with an SSO profile. Report anything that differs from what's
-written here.
+written here. Day to day, GitHub Actions deploys `main` to a staging stack and then the live one: see [ci.md](ci.md).
 
 Time: about 15 minutes the first time, most of it waiting for CloudFront.
 

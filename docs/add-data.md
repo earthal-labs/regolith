@@ -14,7 +14,7 @@ A signed-in admin adds a dataset to the catalog from the browser at `/add.html`,
 
 The worker writes what a good STAC collection needs and Portolan's `check` asks for: licence (with a `license` link), producer and licensor
 providers, one host provider (the catalog, at the stack's URL), asset titles, `contacts` with the uploader as publisher (name from the sign-in
-token, never from the request body), `created` on a new collection and `updated` every time ([#25]).
+token, never from the request body), `created` on a new collection and `updated` every time.
 
 ## How it fits together
 
@@ -70,6 +70,3 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
 ## Members, groups and sharing
 
 See [sharing.md](sharing.md).
-
-[#25]: https://github.com/earthal-labs/regolith/issues/25
-[#26]: https://github.com/earthal-labs/regolith/issues/26

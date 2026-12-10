@@ -32,9 +32,13 @@ all three use the same template at the same version. Plan: https://claude.ai/art
   hold many stacks (hosted plans).
 - No Lambda@Edge (us-east-1-only deploys). Private catalogs (milestone 3) use CloudFront signed cookies.
 - There is no AWS access from Claude's environment. Verify with `pnpm check` (synth, cfn-lint, unit tests) and
-  say plainly what was not tested in AWS. The maintainer deploys by hand from Windows with an SSO profile, through the
-  `pnpm stack:*` scripts and `docs/deploy.md`; keep both working on Windows (no `npx`, `python3` or POSIX-only
-  paths in scripts).
+  say plainly what was not tested in AWS.
+- **Merging to `main` deploys.** GitHub Actions deploys every green `main` to the staging stack (`RegolithStaging`), smoke-tests
+  it, then deploys the live stack (`Regolith`) and smoke-tests that ([docs/ci.md](docs/ci.md)). A thread may merge its own PR
+  once CI is green; watch the Deploy run afterwards and fix or revert a red one. A check the smoke test can't make (signing
+  in, adding data, phones) is still yours to describe in the PR.
+- By hand, the maintainer deploys from Windows with an SSO profile, through the `pnpm stack:*` scripts and `docs/deploy.md`;
+  keep both working on Windows (no `npx`, `python3` or POSIX-only paths in scripts).
 - Prove a guard catches its bug: break the code on purpose (from a backup copy) and watch the test fail.
 
 ## Commands
@@ -56,7 +60,8 @@ Agreed with the library's thread on 2026-12-08; change them in both repos or nei
 - Scripts `typecheck`, `lint`, `format`, `format:check`, `test`, `build`, and `check` running them in that order (plus repo extras). CI job `check` runs
   `pnpm check`.
 - README sections: title and one line, Status, Use (Deploy here), What's in it, Develop, Releasing, Licence. CHANGELOG.md in Keep a Changelog format.
-- Tags are `vX.Y.Z` on main's merge commit; the maintainer creates them.
+- Tags are `vX.Y.Z` on main's merge commit. The Release workflow creates them when a merged PR bumps `version` (with its
+  CHANGELOG section); never tag by hand.
 
 ## Working on this repo
 

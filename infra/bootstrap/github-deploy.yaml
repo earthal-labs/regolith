@@ -1,0 +1,103 @@
+# One-time setup, per AWS account: lets this repository's GitHub Actions deploy Regolith without any stored AWS keys.
+#
+# GitHub Actions signs in with a short-lived OpenID Connect token. The role below trusts only workflows running on this
+# repository's main branch, and may do only three things:
+#   - use the CDK bootstrap roles in this account and region (what `cdk deploy` itself uses), to deploy the stacks;
+#   - read the outputs of the two Regolith stacks, for the smoke tests;
+#   - assume the staging stack's writer role, to put the sample catalog in an empty staging stack.
+#
+# Deploy it with an administrator profile (see docs/ci.md):
+#   aws cloudformation deploy --template-file infra/bootstrap/github-deploy.yaml --stack-name RegolithGitHubDeploy \
+#     --capabilities CAPABILITY_NAMED_IAM --region us-east-1 --profile <profile>
+# Needs a CDK bootstrap in the same account and region (`pnpm stack:bootstrap`), which `cdk deploy` needed anyway.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Regolith GitHub Actions deploy role (OIDC, no stored keys)
+
+Parameters:
+  GitHubOwner:
+    Type: String
+    Default: earthal-labs
+    Description: The GitHub account or organization that owns the repository.
+  GitHubOwnerId:
+    Type: String
+    Default: "196223095"
+    Description: Its numeric id. Some accounts' tokens name the owner and repository with their ids as well.
+  GitHubRepo:
+    Type: String
+    Default: regolith
+  GitHubRepoId:
+    Type: String
+    Default: "1490684012"
+  CreateOidcProvider:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: An account holds one GitHub OIDC provider. Leave false if another stack already made it (IAM > Identity providers lists token.actions.githubusercontent.com).
+  CdkQualifier:
+    Type: String
+    Default: hnb659fds
+    Description: The CDK bootstrap qualifier (the default unless you bootstrapped with --qualifier).
+  ProductionStackName:
+    Type: String
+    Default: Regolith
+  StagingStackName:
+    Type: String
+    Default: RegolithStaging
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub regolith-github-deploy-${AWS::Region}
+      Description: GitHub Actions on the Regolith repository's main branch deploys the Regolith stacks.
+      MaxSessionDuration: 7200
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # Main branch only: pull requests, other branches and forks get a different subject and are refused.
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubOwner}/${GitHubRepo}:ref:refs/heads/main
+                  - !Sub repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepo}@${GitHubRepoId}:ref:refs/heads/main
+      Policies:
+        - PolicyName: deploy-regolith
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: UseCdkBootstrapRoles
+                Effect: Allow
+                Action: [sts:AssumeRole, sts:TagSession]
+                Resource:
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-deploy-role-${AWS::AccountId}-${AWS::Region}
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-${CdkQualifier}-file-publishing-role-${AWS::AccountId}-${AWS::Region}
+              - Sid: ReadStackOutputs
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource:
+                  - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${ProductionStackName}/*
+                  - !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${StagingStackName}/*
+              - Sid: SeedStagingCatalog
+                Effect: Allow
+                Action: [sts:AssumeRole, sts:TagSession]
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${StagingStackName}-WriterRole*
+
+Outputs:
+  DeployRoleArn:
+    Description: Set this as the repository variable AWS_DEPLOY_ROLE_ARN.
+    Value: !GetAtt DeployRole.Arn

@@ -14,8 +14,13 @@ const release = app.node.tryGetContext("release") as string | undefined;
 // the release tag for a release. `-c ingestImage=build` builds ingest/ locally instead (needs Docker).
 const ingestImage = (app.node.tryGetContext("ingestImage") as string | undefined) ?? `ghcr.io/earthal-labs/regolith-ingest:${release ?? "main"}`;
 const releaseBucket = (app.node.tryGetContext("releaseBucket") as string | undefined) ?? "earthal-regolith-releases";
+// The CloudFormation stack name. `-c stackName=RegolithStaging` deploys a second, independent copy (the staging stack CI deploys
+// first). The construct id stays "Regolith", so commands and the template file name don't change.
+const stackName = (app.node.tryGetContext("stackName") as string | undefined) ?? "Regolith";
+if (!/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(stackName)) throw new Error(`"${stackName}" isn't a valid stack name.`);
 
 new RegolithStack(app, "Regolith", {
+  stackName,
   viewerDir: fileURLToPath(new URL("../../viewer/dist", import.meta.url)),
   version: release ?? "dev",
   ingestImage,

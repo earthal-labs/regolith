@@ -11,13 +11,20 @@ on:
     paths: ["ingest/**", ".github/workflows/ingest-image.yml"]
     tags: ["v*"]
   workflow_dispatch:
+  # The Release workflow calls this for a new tag: a tag pushed by a workflow doesn't start other workflows on its own.
+  workflow_call:
+    inputs:
+      tag:
+        description: The release tag to publish, vX.Y.Z
+        type: string
+        required: true
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  group: ingest-image-${{ github.ref }}
+  group: ingest-image-${{ inputs.tag || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -28,11 +35,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
       - uses: docker/setup-buildx-action@v3
       - name: Tags
         id: tags
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          if [ "${GITHUB_REF_TYPE}" = tag ]; then echo "list=${IMAGE}:${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT";
+          if [ -n "${RELEASE_TAG}" ]; then echo "list=${IMAGE}:${RELEASE_TAG}" >> "$GITHUB_OUTPUT";
+          elif [ "${GITHUB_REF_TYPE}" = tag ]; then echo "list=${IMAGE}:${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT";
           else echo "list=${IMAGE}:main,${IMAGE}:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"; fi
       - name: Sign in to GitHub Container Registry
         if: github.event_name != 'pull_request'

@@ -7,6 +7,14 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Deploys from GitHub Actions ([docs/ci.md](docs/ci.md)): every green `main` goes to a staging stack (`RegolithStaging`, with the
+  sample catalog), is smoke-tested (pages, assets, security headers, sign-in redirect, API, catalog, and a browser load with no
+  script errors or CSP blocks), then goes to the live stack and is smoke-tested again. The deploy role
+  (`infra/bootstrap/github-deploy.yaml`) uses GitHub's OIDC token and trusts only this repository's `main`; no AWS keys are stored.
+  `-c stackName=<name>` deploys a separate copy of the stack.
+- Releases tag themselves: a merged `version` bump is tagged `vX.Y.Z` with a GitHub release and its worker image, and `pnpm check`
+  refuses a version without a CHANGELOG section.
+
 - Members, roles, groups and featured content: regolith-ui's portal API at `/api/portal/*`, running the library's own rules
   (`createPortalEngine`, `claimMembership`) on state kept in one on-demand DynamoDB item. The sign-in provider only proves identity;
   `AdminEmail` becomes the first administrator, others are invited (Cognito sends their sign-in). Add Data needs a role that may add content.
@@ -16,15 +24,15 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 - Add Data ([docs/add-data.md](docs/add-data.md)): a four-step wizard at `/add.html`. Sources: file upload (zips
   too), file URL, REST feature services, WFS, Carto, external link. A Fargate task runs Portolan CLI 0.10 to inspect, describe (licence, providers, uploader as
-  publisher, `created`/`updated`, [#25]) and publish, including new time steps of existing datasets. Sign-in is plain OIDC: Cognito in the stack
+  publisher, `created`/`updated`) and publish, including new time steps of existing datasets. Sign-in is plain OIDC: Cognito in the stack
   by default (`SignIn`), or any provider (`OidcIssuer`, `OidcClientId`). `AdminEmail` (the first admin) is the one required
   parameter. The worker image is prebuilt by GitHub Actions to `ghcr.io/earthal-labs/regolith-ingest`, so deploying needs no Docker.
 - Milestone 1: a CDK stack with a private S3 catalog bucket, CloudFront with Origin Access Control, CORS and range reads for `/catalog/*`, and the
   regolith-ui viewer (map and portal) with a getting-started screen for empty stacks.
 - `CatalogOnDelete` parameter: the catalog bucket is kept on stack delete by default, or emptied and removed with `Delete`.
 - One-click release packaging (`pnpm release:package`) for a quick-create template that needs no CDK bootstrap.
-- `WriterPrincipal` parameter: an optional writer role scoped to `catalog/` and cache invalidation, for pipelines outside the stack ([#2]).
-- Separate cache lifetimes: catalog JSON and Portolan's `items.parquet` indexes 60 seconds, data files 1 day, both honouring `Cache-Control` ([#4]).
+- `WriterPrincipal` parameter: an optional writer role scoped to `catalog/` and cache invalidation, for pipelines outside the stack.
+- Separate cache lifetimes: catalog JSON and Portolan's `items.parquet` indexes 60 seconds, data files 1 day, both honouring `Cache-Control`.
 - `samples/daily-temperature/`: a small dated Portolan catalog (three daily COGs) with a generator script, tests and
   [docs/sample-catalog.md](docs/sample-catalog.md).
 - Shared conventions with regolith-ui: Prettier, ESLint, `.editorconfig`, and one `pnpm check` entry point that CI runs.
@@ -45,7 +53,3 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 - `pnpm release:package` runs CDK without `npx`, so it works on Windows, and its upload steps use a pinned `cdk-assets` instead of `@latest`.
 - `scripts/cdk.mjs` refuses profile names a shell would interpret. CI pins `cfn-lint` and cancels superseded runs. The viewer build no longer
   typechecks twice in `pnpm check`.
-
-[#2]: https://github.com/earthal-labs/regolith/issues/2
-[#4]: https://github.com/earthal-labs/regolith/issues/4
-[#25]: https://github.com/earthal-labs/regolith/issues/25
