@@ -14,12 +14,20 @@ const claimHas = oidcModule.claimHas as unknown as (claims: Record<string, unkno
 const ISSUER = "https://id.example.org/realms/regolith";
 const CLIENT = "regolith-viewer";
 
+/** What the provider's UserInfo answers, by the access token's sub. */
+const userinfo = new Map<string, Record<string, unknown>>();
+
 function provider() {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const jwk = { ...publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256", use: "sig" };
-  const fetchFn = async (url: string) => {
-    if (url === `${ISSUER}/.well-known/openid-configuration`) return Response.json({ issuer: ISSUER, jwks_uri: `${ISSUER}/certs` });
+  const fetchFn = async (url: string, init?: { headers?: Record<string, string> }) => {
+    if (url === `${ISSUER}/.well-known/openid-configuration`)
+      return Response.json({ issuer: ISSUER, jwks_uri: `${ISSUER}/certs`, userinfo_endpoint: `${ISSUER}/userinfo` });
     if (url === `${ISSUER}/certs`) return Response.json({ keys: [jwk] });
+    if (url === `${ISSUER}/userinfo`) {
+      const sub = JSON.parse(Buffer.from(init!.headers!.authorization!.split(".")[1]!, "base64url").toString()).sub;
+      return userinfo.has(sub) ? Response.json(userinfo.get(sub)) : new Response("", { status: 401 });
+    }
     return new Response("not found", { status: 404 });
   };
   return { privateKey, fetchFn };
@@ -110,6 +118,26 @@ describe("Add Data API", () => {
     const me = await call(handler, "GET", "/api/portal/me", admin);
     expect(me.status).toBe(200);
     expect(me.body).toMatchObject({ id: "admin-sub", role: "administrator", status: "active" });
+  });
+
+  it("finds the first administrator's email in UserInfo when the access token has none (Cognito access tokens never do)", async () => {
+    const { handler } = setup();
+    // A Cognito access token: client_id instead of aud, no email, no name.
+    const access = { sub: "cognito-sub", client_id: CLIENT, aud: undefined, token_use: "access", username: "cognito-sub" };
+    userinfo.set("cognito-sub", { sub: "cognito-sub", email: ADMIN, email_verified: "true", name: "Ada Admin" });
+    expect((await call(handler, "GET", "/api/session", access)).body).toMatchObject({ member: true, admin: true, user: { name: "Ada Admin", email: ADMIN } });
+    // From then on the member is found by sub alone.
+    userinfo.delete("cognito-sub");
+    expect((await call(handler, "GET", "/api/portal/me", access)).body).toMatchObject({ id: "cognito-sub", role: "administrator" });
+  });
+
+  it("ignores UserInfo that is unverified or about someone else", async () => {
+    const { handler } = setup();
+    const access = { sub: "other-sub", client_id: CLIENT, aud: undefined };
+    userinfo.set("other-sub", { sub: "other-sub", email: ADMIN, email_verified: "false" });
+    expect((await call(handler, "GET", "/api/session", access)).body).toMatchObject({ member: false, admin: false });
+    userinfo.set("other-sub", { sub: "admin-sub", email: ADMIN, email_verified: true });
+    expect((await call(handler, "GET", "/api/session", access)).body).toMatchObject({ member: false, admin: false });
   });
 
   it("refuses everyone who isn't a member, however valid their token", async () => {
