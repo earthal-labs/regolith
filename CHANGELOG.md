@@ -18,6 +18,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- regolith-ui v0.24.0: administrators brand the site on Organization > Site (name in the bar and browser tab, logo, tab
+  icon, accent colour), and Organization > Home page shows a live preview. Stored with the Home page on `/featured`, whose
+  `PUT` now accepts up to 192 KB so a small logo and tab icon fit inline.
+
 - Organization has an Install receipt tab for administrators: the same receipt as `receipt.html`, beside Members and Home
   page (regolith-ui v0.23.0).
 - A fresh install opens with its own words: Home and Datasets say "Start exploring." and "Search public maps and data,
