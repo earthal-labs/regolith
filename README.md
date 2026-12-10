@@ -41,7 +41,7 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
   until the first push.
 - **Publishing from outside**: an optional writer role for pipelines and short cache lifetimes for catalog
   JSON. See [docs/publishing.md](docs/publishing.md).
-- **Add Data**: a four-step wizard at `/add.html` (source, check, details, add) for uploads, file URLs, REST feature services, WFS and Carto services. A Fargate task
+- **Add Data**: a four-step wizard at `/add.html` (source, check, details, add) for uploads, file URLs, REST feature services, WFS and Carto. A Fargate task
   runs Portolan CLI and writes licence, providers, publisher and dates. Sign-in is any OpenID Connect provider, Cognito by default. See
   [docs/add-data.md](docs/add-data.md).
 - **Locked-down pages**: the viewer sends a Content-Security-Policy that only runs its own scripts, and files opened straight from `catalog/` run no

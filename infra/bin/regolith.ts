@@ -5,7 +5,7 @@ import { RegolithStack } from "../lib/regolith-stack.ts";
 const app = new App();
 
 // Two ways to synthesize the same stack:
-//  - default (`cdk deploy`): assets go to your account's CDK bootstrap bucket. For development and the maintainer's testing.
+//  - default (`cdk deploy`): assets go to your account's CDK bootstrap bucket. For development and testing.
 //  - release (`-c release=v0.1.0`): assets are referenced from the public Earthal Labs release bucket in the
 //    stack's own region, so the template works from a CloudFormation "Launch stack" (quick-create) link with
 //    no bootstrap. See scripts/package-release.mjs and docs/deploy.md.

@@ -7,7 +7,7 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
-- Add Data ([docs/add-data.md](docs/add-data.md)): a four-step wizard at `/add.html` modelled on a hosted GIS portal's Add Item. Sources: file upload (zips
+- Add Data ([docs/add-data.md](docs/add-data.md)): a four-step wizard at `/add.html`. Sources: file upload (zips
   too), file URL, REST feature services, WFS, Carto, external link. A Fargate task runs Portolan CLI 0.10 to inspect, describe (licence, providers, uploader as
   publisher, `created`/`updated`, [#25]) and publish, including new time steps of existing datasets. Sign-in is plain OIDC: Cognito in the stack
   by default (`SignIn`), or any provider (`OidcIssuer`, `OidcClientId`, `AdminClaim`, `AdminValue`). `AdminEmail` (the first admin) is the one required

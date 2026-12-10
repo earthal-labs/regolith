@@ -1,17 +1,16 @@
 # Add Data
 
-A signed-in admin adds a dataset to the catalog from the browser at `/add.html`, in four steps modelled on a hosted GIS portal's
-Add Item flow. Under the hood it is Portolan CLI doing the work, so what lands in the catalog is exactly what `portolan add` and
+A signed-in admin adds a dataset to the catalog from the browser at `/add.html`, in four steps. Under the hood it is Portolan CLI doing the work, so what lands in the catalog is exactly what `portolan add` and
 `portolan push` would make by hand, with the metadata filled in.
 
 ## The steps
 
-| Step       | What the person does                                                                                                                                              | What runs                                                                                                         |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 1. Source  | Upload files (drag and drop, zips welcome), or give a file URL, a REST FeatureServer/MapServer, a WFS, a Carto table, or a link to data that stays where it is | Browser uploads straight to S3 with presigned URLs, two files at a time                                           |
-| 2. Check   | Sees what Portolan made of it: format, rows, fields, bounds, CRS, Portolan's findings; picks service layers                                                       | An "inspect" job: fetch, `portolan add` (or `extract --dry-run`), `portolan check --json`, in a throwaway catalog |
-| 3. Details | New dataset or a new time step of an existing one; title, id, description, tags, licence, source and its link, date                                               | Nothing yet; the id is checked against the live catalog                                                           |
-| 4. Add     | Reviews and publishes                                                                                                                                             | A "publish" job: fetch, convert, describe, check, `portolan push`, CloudFront invalidation                        |
+| Step       | What the person does                                                                                                                                                             | What runs                                                                                                         |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 1. Source  | Upload files (drag and drop, zips welcome), or give a file URL, a REST feature service (FeatureServer/MapServer), a WFS, a Carto table, or a link to data that stays where it is | Browser uploads straight to S3 with presigned URLs, two files at a time                                           |
+| 2. Check   | Sees what Portolan made of it: format, rows, fields, bounds, CRS, Portolan's findings; picks service layers                                                                      | An "inspect" job: fetch, `portolan add` (or `extract --dry-run`), `portolan check --json`, in a throwaway catalog |
+| 3. Details | New dataset or a new time step of an existing one; title, id, description, tags, licence, source and its link, date                                                              | Nothing yet; the id is checked against the live catalog                                                           |
+| 4. Add     | Reviews and publishes                                                                                                                                                            | A "publish" job: fetch, convert, describe, check, `portolan push`, CloudFront invalidation                        |
 
 The worker writes what a good STAC collection needs and Portolan's `check` asks for: licence (with a `license` link), producer and licensor
 providers, one host provider (the catalog, at the stack's URL), asset titles, `contacts` with the uploader as publisher (name from the sign-in
@@ -68,7 +67,7 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
 
 ## Next: users, groups and sharing
 
-The owner decided (2026-12-09) that users, roles and groups live in Regolith's own store (DynamoDB), portal-style, not in the sign-in token.
+Users, roles and groups live in Regolith's own store (DynamoDB), not in the sign-in token.
 The sign-in provider only proves who someone is (`sub`, `email`); members create groups and invite people inside Regolith.
 
 - The API will implement the REST contract regolith-ui's `createHttpPortal` speaks (regolith-ui `docs/portal-api.md`: `/me`, `/roles`, `/users`,

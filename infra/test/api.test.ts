@@ -93,7 +93,7 @@ describe("Add Data API", () => {
     });
     return { status: res.statusCode, body: JSON.parse(res.body) };
   };
-  const admin = { groups: ["admins"], name: "Pat W", email: "c@example.org" };
+  const admin = { groups: ["admins"], name: "Ada Admin", email: "c@example.org" };
 
   it("needs a signed-in admin for everything but /api/session", async () => {
     const { handler } = setup();
@@ -106,11 +106,11 @@ describe("Add Data API", () => {
   });
 
   it("treats the stack's AdminEmail as an admin under any provider, but only once the provider has verified it", async () => {
-    expect(isFirstAdmin({ email: "Pat@Example.org ", email_verified: true }, "pat@example.org")).toBe(true);
-    expect(isFirstAdmin({ email: "pat@example.org", email_verified: "true" }, "pat@example.org")).toBe(true);
-    expect(isFirstAdmin({ email: "pat@example.org" }, "pat@example.org")).toBe(false);
-    expect(isFirstAdmin({ email: "pat@example.org", email_verified: false }, "pat@example.org")).toBe(false);
-    expect(isFirstAdmin({ email: "someone@example.org", email_verified: true }, "pat@example.org")).toBe(false);
+    expect(isFirstAdmin({ email: "Ada@Example.org ", email_verified: true }, "ada@example.org")).toBe(true);
+    expect(isFirstAdmin({ email: "ada@example.org", email_verified: "true" }, "ada@example.org")).toBe(true);
+    expect(isFirstAdmin({ email: "ada@example.org" }, "ada@example.org")).toBe(false);
+    expect(isFirstAdmin({ email: "ada@example.org", email_verified: false }, "ada@example.org")).toBe(false);
+    expect(isFirstAdmin({ email: "someone@example.org", email_verified: true }, "ada@example.org")).toBe(false);
     expect(isFirstAdmin({ email: "", email_verified: true }, "")).toBe(false);
     const { handler } = setup({ adminEmail: "boss@example.org" });
     expect((await call(handler, "GET", "/api/session", { groups: [], email: "boss@example.org", email_verified: true })).body).toMatchObject({ admin: true });
@@ -138,7 +138,7 @@ describe("Add Data API", () => {
     });
     expect(res.status).toBe(200);
     const job = written[`jobs/${res.body.id}/job.json`] as { details: { publisher: unknown }; requestedBy: string };
-    expect(job.details.publisher).toEqual({ name: "Pat W", email: "c@example.org" });
+    expect(job.details.publisher).toEqual({ name: "Ada Admin", email: "c@example.org" });
     expect(job.requestedBy).toBe("u1");
     expect(tasks).toEqual([res.body.id]);
     expect((await call(handler, "GET", `/api/jobs/${res.body.id}`, admin)).body.state).toBe("queued");

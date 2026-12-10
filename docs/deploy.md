@@ -161,7 +161,7 @@ aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/
 - [ ] With `WriterPrincipal` set to your own account ID: assume `WriterRoleArn`, `portolan push` works, and writing outside `catalog/` is refused.
 - [ ] Add Data: sign in at `AddDataUrl`; a non-admin user is refused; upload a GeoParquet or a zipped shapefile, check it, publish it, and
       it appears in the portal within a minute with your name as publisher. Then add a raster as a new time step of an existing dataset.
-- [ ] Add Data from a URL and from a REST FeatureServer. A URL to a private address (e.g. `https://10.0.0.1/x.tif`) is refused.
+- [ ] Add Data from a URL and from a REST feature service (FeatureServer). A URL to a private address (e.g. `https://10.0.0.1/x.tif`) is refused.
 - [ ] Updating: change `SiteTitle` with `pnpm stack:deploy --parameters SiteTitle=New`, reload, the title changes and the data is untouched.
 
 ## 8. Delete

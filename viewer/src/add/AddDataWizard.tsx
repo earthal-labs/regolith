@@ -1,4 +1,4 @@
-// The Add Data wizard, after a hosted GIS portal's "New item": choose a source, let Portolan check it, describe it, add it.
+// The Add Data wizard: choose a source, let Portolan check it, describe it, add it.
 // Each step only asks for what Portolan can't work out from the data itself.
 import { ActionButton, Chip, Notice, ProgressBar, SegmentedControl, Spinner, TextField } from "@earthal-labs/regolith-ui";
 import { AlertTriangle, Check, CircleAlert, Cloud, FileUp, Globe, Info, Link2, Server, Table2, Upload, X } from "lucide-react";
@@ -17,7 +17,7 @@ const STEPS: { id: StepId; label: string }[] = [
 const SOURCES: { type: SourceType; label: string; hint: string; icon: ReactNode }[] = [
   { type: "upload", label: "Your device", hint: "Shapefile, GeoPackage, GeoJSON, CSV, GeoTIFF, GeoParquet", icon: <Upload size={20} aria-hidden="true" /> },
   { type: "url", label: "A file on the web", hint: "A link to one file or a .zip", icon: <Link2 size={20} aria-hidden="true" /> },
-  { type: "arcgis", label: "ArcGIS service", hint: "FeatureServer, MapServer or ImageServer", icon: <Server size={20} aria-hidden="true" /> },
+  { type: "arcgis", label: "Feature service", hint: "REST FeatureServer, MapServer or ImageServer", icon: <Server size={20} aria-hidden="true" /> },
   { type: "wfs", label: "WFS service", hint: "OGC Web Feature Service layers", icon: <Globe size={20} aria-hidden="true" /> },
   { type: "carto", label: "Carto", hint: "Tables from a Carto account", icon: <Table2 size={20} aria-hidden="true" /> },
   { type: "external", label: "Link without copying", hint: "Cloud-native data that stays where it is", icon: <Cloud size={20} aria-hidden="true" /> },
