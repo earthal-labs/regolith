@@ -141,7 +141,7 @@ describe("RegolithStack", () => {
     }
     // Log groups are created by the stack (not left to Lambda or ECS), so they go with it: one per Lambda (catalog
     // emptier, work-bucket emptier, viewer upload, API) and the ingest task's.
-    expect(ofType("AWS::Logs::LogGroup")).toHaveLength(5);
+    expect(ofType("AWS::Logs::LogGroup")).toHaveLength(6);
     for (const [, fn] of ofType("AWS::Lambda::Function")) expect(fn.Properties!.LoggingConfig).toBeDefined();
     for (const [, task] of ofType("AWS::ECS::TaskDefinition")) {
       const defs = task.Properties!.ContainerDefinitions as { LogConfiguration: { Options: Record<string, unknown> } }[];
@@ -164,6 +164,9 @@ describe("RegolithStack", () => {
           Match.objectLike({ PathPattern: "/catalog/*.json", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/catalog/*items.parquet", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/catalog/*", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
+          Match.objectLike({ PathPattern: "/restricted/*.json", TrustedKeyGroups: [{ Ref: Match.stringLikeRegexp("CookieKeyGroup") }] }),
+          Match.objectLike({ PathPattern: "/restricted/*items.parquet", TrustedKeyGroups: [{ Ref: Match.stringLikeRegexp("CookieKeyGroup") }] }),
+          Match.objectLike({ PathPattern: "/restricted/*", TrustedKeyGroups: [{ Ref: Match.stringLikeRegexp("CookieKeyGroup") }] }),
           Match.objectLike({ PathPattern: "/api/*", ViewerProtocolPolicy: "https-only" }),
         ],
       }),
@@ -186,8 +189,10 @@ describe("RegolithStack", () => {
       ...ofType("AWS::CloudFront::CachePolicy").map(([, r]) => (r.Properties!.CachePolicyConfig as { Name: unknown }).Name),
       ...ofType("AWS::CloudFront::ResponseHeadersPolicy").map(([, r]) => (r.Properties!.ResponseHeadersPolicyConfig as { Name: unknown }).Name),
       ...ofType("AWS::CloudFront::OriginAccessControl").map(([, r]) => (r.Properties!.OriginAccessControlConfig as { Name: unknown }).Name),
+      ...ofType("AWS::CloudFront::PublicKey").map(([, r]) => (r.Properties!.PublicKeyConfig as { Name: unknown }).Name),
+      ...ofType("AWS::CloudFront::KeyGroup").map(([, r]) => (r.Properties!.KeyGroupConfig as { Name: unknown }).Name),
     ];
-    expect(names).toHaveLength(6);
+    expect(names).toHaveLength(8);
     for (const name of names) {
       expect(JSON.stringify(name)).toContain('"AWS::StackName"');
       expect(JSON.stringify(name)).toContain('"AWS::Region"');
@@ -214,7 +219,15 @@ describe("RegolithStack", () => {
         CacheBehaviors: { PathPattern: string; CachePolicyId: { Ref: string } }[];
       }
     ).CacheBehaviors;
-    expect(behaviors.map((b) => b.PathPattern)).toEqual(["/catalog/*.json", "/catalog/*items.parquet", "/catalog/*", "/api/*"]);
+    expect(behaviors.map((b) => b.PathPattern)).toEqual([
+      "/catalog/*.json",
+      "/catalog/*items.parquet",
+      "/catalog/*",
+      "/restricted/*.json",
+      "/restricted/*items.parquet",
+      "/restricted/*",
+      "/api/*",
+    ]);
     expect(behaviors[0]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
     // Portolan rewrites items.parquet in place on every push, so it must not get the data files' day-long cache.
     expect(behaviors[1]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
@@ -361,7 +374,7 @@ describe("catalog_emptier.py", () => {
   it("is the file the stack inlines", () => {
     const src = readFileSync(new URL("../lib/catalog_emptier.py", import.meta.url), "utf8");
     const fn = Object.values((synth().toJSON() as { Resources: Record<string, Resource> }).Resources).find(
-      (r) => r.Type === "AWS::Lambda::Function" && JSON.stringify(r.Properties).includes("ZipFile"),
+      (r) => r.Type === "AWS::Lambda::Function" && JSON.stringify(r.Properties).includes("ZipFile") && String(r.Properties!.Runtime).startsWith("python"),
     )!;
     expect((fn.Properties!.Code as { ZipFile: string }).ZipFile).toBe(src);
   });
