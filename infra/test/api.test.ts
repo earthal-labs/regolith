@@ -360,6 +360,15 @@ describe("Add Data API", () => {
     expect((await call(handler, "PATCH", "/api/portal/items/parks/details", admin, { title: " " })).status).toBe(400);
   });
 
+  it("lets people change their own name and picture, https only", async () => {
+    const { handler } = setup();
+    const res = await call(handler, "PATCH", "/api/portal/me", admin, { name: "Ada L.", imageUrl: "https://example.org/a.png", role: "viewer" });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ name: "Ada L.", imageUrl: "https://example.org/a.png", role: "administrator" });
+    expect((await call(handler, "PATCH", "/api/portal/me", admin, { imageUrl: "javascript:alert(1)" })).status).toBe(400);
+    expect((await call(handler, "PATCH", "/api/portal/me", undefined, { name: "x" })).status).toBe(401);
+  });
+
   it("refuses to restrict a dataset until its files can be restricted too", async () => {
     const { handler } = setup();
     const res = await call(handler, "PUT", "/api/portal/items/parks/sharing", admin, { access: "org", groups: [] });

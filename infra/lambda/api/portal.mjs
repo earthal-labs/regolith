@@ -79,6 +79,7 @@ const ROUTES = [
   ["POST", "/users/bulk", (e, _p, _q, b) => inviteMany(e, b?.invitations)],
   ["PATCH", `/users/${seg}`, (e, [id], _q, b) => e.updateUser(id, b)],
   ["DELETE", `/users/${seg}`, (e, [id]) => e.removeUser(id)],
+  ["PATCH", "/me", (e, _p, _q, b) => e.updateMe(b && typeof b === "object" ? { name: b.name, imageUrl: b.imageUrl } : {})],
   ["DELETE", "/me", (e) => e.deleteAccount()],
   ["GET", "/groups", (e, _p, q) => e.listGroups({ query: q.get("query") || undefined, member: q.get("member") === "true" })],
   ["POST", "/groups", (e, _p, _q, b) => e.createGroup(b)],

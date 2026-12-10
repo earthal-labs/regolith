@@ -18,6 +18,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Account > Edit profile (regolith-ui v0.27.0): `PATCH /api/portal/me` changes the caller's own name and picture (an https
+  address, or none for initials). Nothing else about them, such as their role, can change this way.
+
 - Item details editing (regolith-ui v0.26.0): a dataset's owner or an administrator changes its title, summary,
   description, terms of use, acknowledgements, tags and licence. `PATCH /api/portal/items/:id/details` checks the portal's
   rules, rewrites the dataset's `collection.json` (and its link title in the parent catalog), and clears CloudFront's
