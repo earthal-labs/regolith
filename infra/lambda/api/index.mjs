@@ -13,7 +13,8 @@
 import { randomUUID } from "node:crypto";
 import { AuthError, createVerifier } from "./oidc.mjs";
 import { createMaps, MapsError } from "./maps.mjs";
-import { createPortal, matchPortalRoute, PortalHttpError } from "./portal.mjs";
+import { CATALOG_EDIT, createPortal, matchPortalRoute, PortalHttpError } from "./portal.mjs";
+import { CatalogEditError, createCatalogEditor } from "./catalog-edit.mjs";
 import { buildReceipt } from "./receipt.mjs";
 import { lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
 
@@ -48,14 +49,18 @@ export function settingsFrom(env = process.env) {
     securityGroup: env.SECURITY_GROUP,
     containerName: env.CONTAINER_NAME ?? "ingest",
     stackId: env.STACK_ID,
+    catalogBucket: env.CATALOG_BUCKET,
+    catalogPrefix: env.CATALOG_PREFIX ?? "catalog",
+    distributionId: env.DISTRIBUTION_ID,
   };
 }
 
 /** The AWS calls, made with fetch and SigV4. Replaced by fakes in tests. */
 export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaCredentials()) {
   const s3Host = `${settings.workBucket}.s3.${settings.region}.amazonaws.com`;
-  async function call(method, host, path, service, body = "", headers = {}) {
-    const signed = signHeaders({ method, host, path, region: settings.region, service, credentials: credentials(), body, headers });
+  const catalogHost = `${settings.catalogBucket}.s3.${settings.region}.amazonaws.com`;
+  async function call(method, host, path, service, body = "", headers = {}, region = settings.region) {
+    const signed = signHeaders({ method, host, path, region, service, credentials: credentials(), body, headers });
     return fetchFn(`https://${host}${path}`, { method, headers: signed, body: body || undefined });
   }
   const keyPath = (key) => "/" + key.split("/").map(encodeURIComponent).join("/");
@@ -117,6 +122,26 @@ export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaC
     async deleteJson(key) {
       const res = await call("DELETE", s3Host, keyPath(key), "s3");
       if (!res.ok && res.status !== 404) throw new Error(`S3 DELETE ${key}: ${res.status}`);
+    },
+    /** A catalog document (catalog bucket), or null when it isn't there. Item details edits only. */
+    async getCatalogJson(key) {
+      const res = await call("GET", catalogHost, keyPath(key), "s3");
+      if (res.status === 404 || res.status === 403) return null;
+      if (!res.ok) throw new Error(`S3 GET catalog ${key}: ${res.status}`);
+      return res.json();
+    },
+    async putCatalogJson(key, doc) {
+      const res = await call("PUT", catalogHost, keyPath(key), "s3", JSON.stringify(doc, null, 2), { "content-type": "application/json" });
+      if (!res.ok) throw new Error(`S3 PUT catalog ${key}: ${res.status} ${await res.text()}`);
+    },
+    /** Clears CloudFront's copies of these paths, so the edit shows at once. */
+    async invalidate(paths) {
+      const items = paths.map((p) => `<Path>${p.replace(/[<>&]/g, "")}</Path>`).join("");
+      const ref = `regolith-api-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const body = `<?xml version="1.0" encoding="UTF-8"?><InvalidationBatch xmlns="http://cloudfront.amazonaws.com/doc/2020-05-31/"><Paths><Quantity>${paths.length}</Quantity><Items>${items}</Items></Paths><CallerReference>${ref}</CallerReference></InvalidationBatch>`;
+      const path = `/2020-05-31/distribution/${encodeURIComponent(settings.distributionId)}/invalidation`;
+      const res = await call("POST", "cloudfront.amazonaws.com", path, "cloudfront", body, { "content-type": "text/xml" }, "us-east-1");
+      if (!res.ok) throw new Error(`CloudFront invalidation: ${res.status} ${(await res.text()).slice(0, 300)}`);
     },
     uploadUrl(key, contentType) {
       return presign({
@@ -230,6 +255,7 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   }
 
   const maps = createMaps({ portal, aws, now });
+  const catalogEditor = createCatalogEditor(aws, { prefix: settings.catalogPrefix ?? "catalog", now });
 
   /** Saved web maps. Reading works signed out (public maps only); a token that is there must be valid. */
   async function mapsRoute(event, method, subPath) {
@@ -315,6 +341,12 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
       const query = new URLSearchParams(event.rawQueryString ?? "");
       const { member, value } = await runAs(event, (engine) => route.fn(engine, route.params, query, body ?? {}));
       if (!member) return json(401, { message: "You're signed in, but not a member of this organization. Ask an administrator to invite you." });
+      // Item details: the engine said yes; now write the dataset's collection.json.
+      if (value && typeof value === "object" && CATALOG_EDIT in value) {
+        const { id, details } = value[CATALOG_EDIT];
+        await catalogEditor.update(id, details);
+        return { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" };
+      }
       // After the portal saved the invitation: with Cognito, the person also needs a sign-in. With another provider,
       // the administrator creates it there; the portal matches it by verified email on first sign-in.
       if (method === "POST" && subPath === "/users" && settings.userPoolId) {
@@ -347,7 +379,10 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
       }
       return value === undefined ? { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" } : json(200, value);
     } catch (e) {
-      const status = e instanceof PortalHttpError || e instanceof HttpError || e instanceof AuthError || e?.name === "PortalError" ? e.status : 0;
+      const status =
+        e instanceof PortalHttpError || e instanceof CatalogEditError || e instanceof HttpError || e instanceof AuthError || e?.name === "PortalError"
+          ? e.status
+          : 0;
       if (status) return json(status, { message: e.message });
       if (typeof e?.status === "number" && e.status >= 400) return json(e.status, { message: e.message });
       console.error(e);

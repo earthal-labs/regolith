@@ -18,6 +18,12 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Item details editing (regolith-ui v0.26.0): a dataset's owner or an administrator changes its title, summary,
+  description, terms of use, acknowledgements, tags and licence. `PATCH /api/portal/items/:id/details` checks the portal's
+  rules, rewrites the dataset's `collection.json` (and its link title in the parent catalog), and clears CloudFront's
+  copies. The API Lambda may read and write only the catalog's `.json` documents and create invalidations. Descriptions
+  are Markdown, shown without ever turning HTML into markup.
+
 - **Invite many members at once.** `POST /api/portal/users/bulk` takes up to 100 invitations and answers each on its own
   (invited, already a member, bad email or role). With Cognito, every invitation gets its sign-in, four at a time; one whose
   email can't be sent is taken back out and reported, and once Cognito's daily email limit is reached the rest are reported as

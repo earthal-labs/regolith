@@ -112,6 +112,11 @@ describe("Add Data API", () => {
     const invited: string[] = [];
     const deleted: string[] = [];
     const cfCalls: Record<string, string>[] = [];
+    const invalidated: string[][] = [];
+    const catalog: Record<string, Record<string, unknown>> = {
+      "catalog/catalog.json": { type: "Catalog", id: "root", links: [{ rel: "child", href: "./parks/collection.json", title: "Parks" }] },
+      "catalog/parks/collection.json": { type: "Collection", id: "parks", title: "Parks", description: "Old", license: "CC0-1.0", extent: {}, links: [] },
+    };
     const db = fakeDynamo();
     const aws = {
       dynamo: db.call,
@@ -119,6 +124,9 @@ describe("Add Data API", () => {
       putJson: async (key: string, doc: unknown) => void (written[key] = doc),
       deleteJson: async (key: string) => void delete written[key],
       uploadUrl: (key: string) => `https://work.s3.amazonaws.com/${key}?X-Amz-Signature=x`,
+      getCatalogJson: async (key: string) => (catalog[key] ? structuredClone(catalog[key]) : null),
+      putCatalogJson: async (key: string, doc: Record<string, unknown>) => void (catalog[key] = doc),
+      invalidate: async (paths: string[]) => void invalidated.push(paths),
       runTask: async (id: string) => void tasks.push(id),
       inviteToUserPool: async (email: string) => void invited.push(email),
       deleteFromUserPool: async (sub: string) => void deleted.push(sub),
@@ -129,7 +137,7 @@ describe("Add Data API", () => {
       ...awsOverrides,
     };
     const handler = createHandler({ settings: { ...settings, ...extra }, verify: createVerifier({ issuer: ISSUER, clientId: CLIENT, fetchFn }), aws });
-    return { handler, written, tasks, invited, deleted, db, cfCalls };
+    return { handler, written, tasks, invited, deleted, db, cfCalls, catalog, invalidated };
   }
   const call = async (
     handler: (e: unknown) => Promise<{ statusCode: number; body: string }>,
@@ -317,6 +325,39 @@ describe("Add Data API", () => {
     // Unsafe pictures are dropped, not stored.
     await call(handler, "PUT", "/api/portal/featured", admin, { items: [], groups: [], site: { name: "X", logo: "javascript:alert(1)" } });
     expect((await call(handler, "GET", "/api/portal/featured")).body.site).toEqual({ name: "X" });
+  });
+
+  it("writes a dataset's details into its collection for an administrator, and refuses everyone else", async () => {
+    const { handler, catalog, invalidated } = setup();
+    const details = {
+      title: "City parks",
+      summary: "Every park.",
+      description: "## Parks\n\n| a | b |\n| --- | --- |",
+      keywords: ["parks", "parks"],
+      license: "ODbL-1.0",
+    };
+    const res = await call(handler, "PATCH", "/api/portal/items/parks/details", admin, details);
+    expect(res.status).toBe(204);
+    expect(catalog["catalog/parks/collection.json"]).toMatchObject({
+      id: "parks",
+      title: "City parks",
+      "regolith:summary": "Every park.",
+      description: details.description,
+      keywords: ["parks"],
+      license: "ODbL-1.0",
+      extent: {},
+    });
+    expect((catalog["catalog/catalog.json"].links as { title: string }[])[0]!.title).toBe("City parks");
+    expect(invalidated).toEqual([["/catalog/parks/collection.json", "/catalog/catalog.json"]]);
+    // Signed out, or a member without the right: no change.
+    expect((await call(handler, "PATCH", "/api/portal/items/parks/details", undefined, { title: "x" })).status).toBe(401);
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+    expect((await call(handler, "PATCH", "/api/portal/items/parks/details", viewer, { title: "x" })).status).toBe(403);
+    expect(catalog["catalog/parks/collection.json"]!.title).toBe("City parks");
+    // A dataset that isn't there, and an empty change.
+    expect((await call(handler, "PATCH", "/api/portal/items/nope/details", admin, { title: "x" })).status).toBe(404);
+    expect((await call(handler, "PATCH", "/api/portal/items/parks/details", admin, { title: " " })).status).toBe(400);
   });
 
   it("refuses to restrict a dataset until its files can be restricted too", async () => {
