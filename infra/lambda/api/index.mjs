@@ -177,9 +177,9 @@ function json(status, body) {
   return { statusCode: status, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: JSON.stringify(body) };
 }
 
-function parseBody(event) {
+function parseBody(event, limit = 64 * 1024) {
   if (!event.body) return {};
-  if (event.body.length > 64 * 1024) throw new HttpError(413, "The request is too large");
+  if (event.body.length > limit) throw new HttpError(413, "The request is too large");
   try {
     return JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, "base64").toString("utf8") : event.body);
   } catch {
@@ -271,7 +271,8 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         const { value } = await portal.view(null, (engine) => engine.getFeatured());
         return json(200, value);
       }
-      const body = method === "GET" || method === "DELETE" ? {} : parseBody(event);
+      // The home page and site brand may carry a small logo and tab icon inline (up to 40,000 characters each).
+      const body = method === "GET" || method === "DELETE" ? {} : parseBody(event, subPath === "/featured" ? 192 * 1024 : undefined);
       const query = new URLSearchParams(event.rawQueryString ?? "");
       const { member, value } = await runAs(event, (engine) => route.fn(engine, route.params, query, body ?? {}));
       if (!member) return json(401, { message: "You're signed in, but not a member of this organization. Ask an administrator to invite you." });
