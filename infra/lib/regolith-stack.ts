@@ -26,6 +26,7 @@ import * as s3deploy from "aws-cdk-lib/aws-s3-deployment";
 import { Construct, type IConstruct } from "constructs";
 import { AddData, API_PREFIX } from "./add-data.ts";
 import { logGroupName } from "./names.ts";
+import { logsToOwnGroupOnly } from "./function-logs.ts";
 import { describeResource } from "../lambda/api/inventory.mjs";
 
 /** Where things live in the catalog bucket. Portolan CLI pushes to `s3://<bucket>/catalog`. */
@@ -453,6 +454,8 @@ export class RegolithStack extends Stack {
       logGroup: uploadLogs,
     });
     viewerDeployment.node.addDependency(viewerAssets);
+    // Both uploads run on one shared function and role.
+    logsToOwnGroupOnly(viewerAssets.handlerRole, uploadLogs);
     // On stack delete, the website uploads clear viewer/ and the bucket policy goes before the catalog emptier runs:
     // when Delete site asked for the data to go too, the emptier then removes the bucket itself.
     viewerAssets.node.addDependency(emptier);
@@ -559,6 +562,7 @@ function bucketEmptier(scope: Construct, id: string, bucket: s3.IBucket, logName
     logGroup: emptierLogs,
     description: "Empties a Regolith bucket when the stack is deleted.",
   });
+  logsToOwnGroupOnly(emptierFn.role, emptierLogs);
   emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket", "s3:ListBucketVersions"], resources: [bucket.bucketArn] }));
   emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:DeleteObject", "s3:DeleteObjectVersion"], resources: [bucket.arnForObjects("*")] }));
   emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
@@ -580,19 +584,21 @@ function bucketEmptier(scope: Construct, id: string, bucket: s3.IBucket, logName
  */
 function signingKey(scope: Construct, id: string, parameterName: string) {
   const c = new Construct(scope, id);
+  const keyLogs = new logs.LogGroup(c, "Logs", {
+    logGroupName: logGroupName("key-maker"),
+    retention: logs.RetentionDays.ONE_MONTH,
+    removalPolicy: RemovalPolicy.DESTROY,
+  });
   const fn = new lambda.Function(c, "Function", {
     runtime: lambda.Runtime.NODEJS_22_X,
     handler: "index.handler",
     code: lambda.Code.fromInline(readFileSync(new URL("./signing_key.cjs", import.meta.url), "utf8")),
     timeout: Duration.minutes(1),
     memorySize: 256,
-    logGroup: new logs.LogGroup(c, "Logs", {
-      logGroupName: logGroupName("key-maker"),
-      retention: logs.RetentionDays.ONE_MONTH,
-      removalPolicy: RemovalPolicy.DESTROY,
-    }),
+    logGroup: keyLogs,
     description: "Makes the key pair Regolith signs CloudFront cookies with.",
   });
+  logsToOwnGroupOnly(fn.role, keyLogs);
   const parameterArn = Fn.join("", ["arn:", Aws.PARTITION, ":ssm:", Aws.REGION, ":", Aws.ACCOUNT_ID, ":parameter", parameterName]);
   fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["ssm:PutParameter", "ssm:GetParameter", "ssm:DeleteParameter"], resources: [parameterArn] }));
   const resource = new CustomResource(c, "Resource", {

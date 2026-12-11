@@ -17,6 +17,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 - The browser tab no longer flashes Regolith's default name and icon on a refresh: `brand-early.js` puts the site's
   name and icon from the last visit on the tab before the app loads (CSP-safe: a file of the site, no inline script).
+  It now runs after each page's own title, so the app can still put that title back when a site has no name of its own.
+- Delete site left three empty log groups (`catalog-emptier`, `key-maker`, `website-upload`) behind: the clean-up
+  functions were still logging after CloudFormation removed their groups, and Lambda made the groups again. Every function
+  may now only write to its own log group, not create one.
 
 ### Fixed
 

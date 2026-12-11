@@ -183,6 +183,23 @@ describe("RegolithStack", () => {
     expect(buckets.map(([, r]) => r.DeletionPolicy).sort()).toEqual(["Delete", { Ref: "CatalogOnDelete" }].sort());
   });
 
+  it("lets each function write only to its own log group, so one still running during a delete can't make it again", () => {
+    const lambdaRoles = ofType("AWS::IAM::Role").filter(([, r]) => JSON.stringify(r.Properties!.AssumeRolePolicyDocument).includes("lambda.amazonaws.com"));
+    expect(lambdaRoles).toHaveLength(6);
+    for (const [id, role] of lambdaRoles) {
+      expect(role.Properties!.ManagedPolicyArns, `${id} has a managed policy`).toBeUndefined();
+      const policies = ofType("AWS::IAM::Policy").filter(([, p]) => JSON.stringify(p.Properties!.Roles).includes(id));
+      const logStatements = policies
+        .flatMap(([, p]) => (p.Properties!.PolicyDocument as { Statement: { Action: unknown; Resource: unknown }[] }).Statement)
+        .filter((st) => JSON.stringify(st.Action).includes("logs:"));
+      expect(logStatements, `${id} can't write logs`).toHaveLength(1);
+      expect(logStatements[0].Action).toEqual(["logs:CreateLogStream", "logs:PutLogEvents"]);
+      expect(JSON.stringify(logStatements[0].Resource)).toMatch(/Logs[0-9A-F]{8}","Arn"/);
+    }
+    expect(JSON.stringify(json.Resources)).not.toContain("logs:CreateLogGroup");
+    expect(JSON.stringify(json.Resources)).not.toContain("AWSLambdaBasicExecutionRole");
+  });
+
   it("serves the viewer at / and the catalog at /catalog/* through Origin Access Control", () => {
     template.resourceCountIs("AWS::CloudFront::OriginAccessControl", 1);
     template.hasResourceProperties("AWS::CloudFront::Distribution", {
