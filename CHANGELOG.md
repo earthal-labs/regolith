@@ -41,7 +41,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
-- regolith-ui v0.46.1: a tall layer row can be dragged to the very top or bottom of the Layers list.
+- regolith-ui v0.46.2: a tall layer row can be dragged to the very top or bottom of the Layers list (v0.46.1), and a
+  custom role that may manage members can no longer give anyone, its holder included, a role with more privileges than
+  its own, such as Administrator (the portal engine runs in the API, so the server refuses it too).
 - regolith-ui v0.46.0: long lists page, Activity opens on the last 30 days, a short last page of cards keeps a full
   page's size, catalog maps count in My content, accepted findings are hidden until Check now, copy buttons show
   success without adding text, and layer dragging is smoother.
@@ -140,6 +142,11 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Security
 
+- A dataset published with Add Data now belongs to the person who published it (a public portal item), so its owner can
+  edit its details, change its thumbnail and delete it, as the item page promised; before, nobody owned it and only
+  administrators could. Adding to or replacing a dataset (`POST /api/jobs` with `append` or `replace`) now needs the same
+  right as editing it (its owner or an administrator); before, any publisher could overwrite anyone's dataset.
+  Datasets published before this have no owner until an administrator uses Change owner.
 - The API checks that a sign-in token's key is published for the token's algorithm (an RSA key only for RS*, an EC key only
   for ES*, and never a key marked for another algorithm or for encryption), and re-reads the provider's keys for an unknown key
   id at most once every five minutes, so made-up key ids can't make every request call the provider.
