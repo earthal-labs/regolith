@@ -1,0 +1,220 @@
+{
+  "parameters": {
+    "AdminEmail": {
+      "Type": "String",
+      "AllowedPattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+      "ConstraintDescription": "an email address",
+      "Description": "The first admin. With Cognito, it emails them a temporary password. With your own provider, this verified email is an admin."
+    },
+    "ApiRequestsPerSecond": {
+      "Type": "Number",
+      "Default": 50,
+      "Description": "Most requests per second the portal API takes from everyone together before it answers 429 (busy). Caps what a flood of requests can cost. Signed-out page loads are mostly answered from CloudFront's cache and don't count.",
+      "MaxValue": 5000,
+      "MinValue": 1
+    },
+    "CatalogOnDelete": {
+      "Type": "String",
+      "Default": "Retain",
+      "AllowedValues": ["Retain", "Delete"],
+      "Description": "What happens to the catalog bucket and its data when this stack is deleted. Retain keeps it (you delete it by hand later). Delete empties and removes it."
+    },
+    "CertificateArn": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^(arn:aws[a-z-]*:acm:us-east-1:\\d{12}:certificate/[0-9a-f-]+)?$",
+      "ConstraintDescription": "an ACM certificate ARN in us-east-1 (CloudFront only uses certificates from there), or blank",
+      "Description": "With DomainName: an issued ACM certificate in us-east-1 that covers it. CloudFront only uses certificates from us-east-1, wherever this stack is."
+    },
+    "DomainName": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+)?$",
+      "ConstraintDescription": "a lower-case domain name such as maps.example.org, or blank",
+      "Description": "Optional. Your own address for the site, e.g. maps.example.org. Needs CertificateArn. After the deploy, point a CNAME (or alias) record at the DistributionDomain output. Leave blank to use the CloudFront address."
+    },
+    "OidcClientId": {
+      "Type": "String",
+      "Default": "",
+      "Description": "OIDC only. The client id of a public client (authorization code with PKCE) whose redirect URLs are <viewer>/, /index.html, /portal.html, /add.html and /receipt.html (on your own domain too, if you set one)."
+    },
+    "OidcIssuer": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^(https://[^\\s]+)?$",
+      "ConstraintDescription": "an https:// URL, or blank",
+      "Description": "OIDC only. The provider's issuer URL (its /.well-known/openid-configuration must be public)."
+    },
+    "OidcScopes": {
+      "Type": "String",
+      "Default": "openid profile email",
+      "Description": "OIDC only. Scopes to ask for, separated by spaces."
+    },
+    "PriceClass": {
+      "Type": "String",
+      "Default": "PriceClass_100",
+      "AllowedValues": ["PriceClass_100", "PriceClass_200", "PriceClass_All"],
+      "Description": "CloudFront edge locations. PriceClass_100 (North America and Europe) is the cheapest."
+    },
+    "SignIn": {
+      "Type": "String",
+      "Default": "Cognito",
+      "AllowedValues": ["Cognito", "OIDC", "None"],
+      "Description": "Who may add data from the browser. Cognito: the stack makes a user pool (set AdminEmail). OIDC: your own OpenID Connect provider (Keycloak, Clerk, Auth0, Entra ID...). None: no web sign-in; publish with Portolan CLI."
+    },
+    "SiteTitle": {
+      "Type": "String",
+      "Default": "",
+      "Description": "Title in the viewer's header. Leave blank to use the catalog's own title.",
+      "MaxLength": 80
+    },
+    "WebAclArn": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^(arn:aws[a-z-]*:wafv2:us-east-1:\\d{12}:global/webacl/[^\\s]+)?$",
+      "ConstraintDescription": "a WAF web ACL ARN with CloudFront scope (arn:aws:wafv2:us-east-1:...:global/webacl/...), or blank",
+      "Description": "Optional. The web ACL attached to this site's distribution, e.g. by a CloudFront pricing plan chosen in the console. Set it so stack updates keep it attached. Leave blank for none."
+    },
+    "WriterPrincipal": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^(\\d{12}|arn:aws[a-z-]*:iam::\\d{12}:(root|role/.+|user/.+))?$",
+      "ConstraintDescription": "a 12-digit AWS account ID, an IAM role or user ARN, or blank",
+      "Description": "Optional. An AWS account ID or IAM role ARN that may assume a writer role to publish to catalog/ and invalidate the cache, e.g. a scheduled pipeline. Leave blank for none."
+    }
+  },
+  "resources": {
+    "CatalogBucket5819BC2E": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "CorsConfiguration": {
+          "CorsRules": [
+            {
+              "AllowedHeaders": ["*"],
+              "AllowedMethods": ["GET", "HEAD"],
+              "AllowedOrigins": ["*"],
+              "ExposedHeaders": ["Content-Range", "Content-Length", "Accept-Ranges", "ETag"],
+              "MaxAge": 3600
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "ExpiredObjectDeleteMarker": true,
+              "Id": "expire-old-versions",
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 30
+              },
+              "Status": "Enabled"
+            },
+            {
+              "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 7
+              },
+              "Id": "abort-incomplete-uploads",
+              "Status": "Enabled"
+            }
+          ]
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        }
+      }
+    },
+    "AddDataUsersF7DED58D": {
+      "Type": "AWS::Cognito::UserPool",
+      "Properties": {
+        "AccountRecoverySetting": {
+          "RecoveryMechanisms": [
+            {
+              "Name": "verified_email",
+              "Priority": 1
+            }
+          ]
+        },
+        "AdminCreateUserConfig": {
+          "AllowAdminCreateUserOnly": true
+        },
+        "AutoVerifiedAttributes": ["email"],
+        "DeletionProtection": "INACTIVE",
+        "EmailVerificationMessage": "The verification code to your new account is {####}",
+        "EmailVerificationSubject": "Verify your new account",
+        "Policies": {
+          "PasswordPolicy": {
+            "MinimumLength": 12
+          }
+        },
+        "SmsVerificationMessage": "The verification code to your new account is {####}",
+        "UserPoolTier": "ESSENTIALS",
+        "UsernameAttributes": ["email"],
+        "VerificationMessageTemplate": {
+          "DefaultEmailOption": "CONFIRM_WITH_CODE",
+          "EmailMessage": "The verification code to your new account is {####}",
+          "EmailSubject": "Verify your new account",
+          "SmsMessage": "The verification code to your new account is {####}"
+        }
+      }
+    },
+    "AddDataPortalTable218BEF69": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "pk",
+            "AttributeType": "S"
+          }
+        ],
+        "BillingMode": "PAY_PER_REQUEST",
+        "KeySchema": [
+          {
+            "AttributeName": "pk",
+            "KeyType": "HASH"
+          }
+        ],
+        "PointInTimeRecoverySpecification": {
+          "PointInTimeRecoveryEnabled": true
+        }
+      }
+    },
+    "CookieSigningKeyE6DB5A36": {
+      "Type": "Custom::CookieSigningKey",
+      "Properties": {
+        "ParameterName": {
+          "Fn::Join": [
+            "/",
+            [
+              "/regolith",
+              {
+                "Ref": "AWS::StackName"
+              },
+              "cookie-signing-key"
+            ]
+          ]
+        }
+      }
+    }
+  }
+}
