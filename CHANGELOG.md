@@ -5,6 +5,19 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Changed
+
+- regolith-ui v0.38.0 (viewer and API): Home on wide screens shows the three most recently updated items as full cards,
+  cards in a row match in size, item pages end with their side cards, a new Account layout, and the only administrator's
+  role is fixed in Members.
+- Organization > Deployment: the stack on a card of its own (name, status, resources, region, installed, last updated,
+  AWS console and Download), the resources under it, and Delete site in its own card at the foot.
+
+### Fixed
+
+- The browser tab no longer flashes Regolith's default name and icon on a refresh: `brand-early.js` puts the site's
+  name and icon from the last visit on the tab before the app loads (CSP-safe: a file of the site, no inline script).
+
 ### Fixed
 
 - Delete site with "Also delete the catalog" stopped part-way (`DELETE_FAILED`): it removed the catalog bucket before the

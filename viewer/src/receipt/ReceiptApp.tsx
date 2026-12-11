@@ -43,6 +43,10 @@ const when = (iso: string) => {
   const d = iso ? new Date(iso) : null;
   return d && !Number.isNaN(d.getTime()) ? d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
 };
+const day = (iso: string) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { dateStyle: "medium" }) : "";
+};
 const ok = (status: string) => /_COMPLETE$/.test(status) && !/ROLLBACK|DELETE/.test(status);
 
 /** `demo` (dev server only, ?demo) shows a made-up receipt without sign-in, for working on the page without a stack. */
@@ -165,43 +169,57 @@ export function ReceiptView({ receipt, onDelete }: { receipt: Receipt; onDelete?
       .filter((g) => g.rows.length);
   }, [receipt]);
   const problems = receipt.resources.filter((r) => !ok(r.status)).length;
+  const region = receipt.consoleUrl ? (/[?&]region=([a-z0-9-]+)/.exec(receipt.consoleUrl)?.[1] ?? "") : "";
   const download = useMemo(() => URL.createObjectURL(new Blob([JSON.stringify(receipt, null, 2)], { type: "application/json" })), [receipt]);
   useEffect(() => () => URL.revokeObjectURL(download), [download]);
 
   return (
     <div className="regolith-receipt__body">
-      <div className="regolith-receipt__top">
+      <section className="regolith-receipt__card regolith-receipt__summary" aria-labelledby="regolith-receipt-stack">
+        <div className="regolith-receipt__top">
+          <div className="regolith-receipt__name">
+            <h2 id="regolith-receipt-stack">{receipt.stack.name}</h2>
+            <span className={`regolith-receipt__status regolith-receipt__cap${ok(receipt.stack.status) ? "" : " regolith-receipt__status--bad"}`}>
+              {receipt.stack.status.replace(/_/g, " ").toLowerCase()}
+            </span>
+          </div>
+          <div className="regolith-receipt__links">
+            {receipt.consoleUrl ? (
+              <a className="rgl-button" href={receipt.consoleUrl} target="_blank" rel="noreferrer">
+                <ExternalLink size={16} aria-hidden="true" />
+                <span>AWS console</span>
+              </a>
+            ) : null}
+            <a className="rgl-button" href={download} download={`regolith-receipt-${receipt.stack.name}.json`}>
+              <Download size={16} aria-hidden="true" />
+              <span>Download</span>
+            </a>
+          </div>
+        </div>
         <dl className="regolith-receipt__facts">
-          <div>
-            <dt>Stack</dt>
-            <dd>{receipt.stack.name}</dd>
-          </div>
-          <div>
-            <dt>Status</dt>
-            <dd className="regolith-receipt__cap">{receipt.stack.status.replace(/_/g, " ").toLowerCase()}</dd>
-          </div>
           <div>
             <dt>Resources</dt>
             <dd>{receipt.resources.length}</dd>
           </div>
+          {region ? (
+            <div>
+              <dt>Region</dt>
+              <dd>{region}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Installed</dt>
-            <dd>{when(receipt.stack.created)}</dd>
+            <dd title={when(receipt.stack.created)}>{day(receipt.stack.created)}</dd>
           </div>
-        </dl>
-        <div className="regolith-receipt__links">
-          {receipt.consoleUrl ? (
-            <a className="rgl-button" href={receipt.consoleUrl} target="_blank" rel="noreferrer">
-              <ExternalLink size={16} aria-hidden="true" />
-              <span>AWS console</span>
-            </a>
+          {receipt.stack.updated ? (
+            <div>
+              <dt>Last updated</dt>
+              <dd title={when(receipt.stack.updated)}>{day(receipt.stack.updated)}</dd>
+            </div>
           ) : null}
-          <a className="rgl-button" href={download} download={`regolith-receipt-${receipt.stack.name}.json`}>
-            <Download size={16} aria-hidden="true" />
-            <span>Download</span>
-          </a>
-        </div>
-      </div>
+        </dl>
+      </section>
+      <h2 className="regolith-receipt__heading">Resources</h2>
       {problems ? <Notice kind="warning" title={`${problems} resource${problems === 1 ? " isn't" : "s aren't"} finished`} /> : null}
       <FormSections
         headingLevel={2}
