@@ -7,10 +7,6 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
-- CloudFront's free flat-rate plan by default (`CloudFrontPlan=Free`, us-east-1 stacks): a fixed allowance with no overage
-  charges, and a web ACL that blocks known-bad addresses and any IP over `RequestsPerIpPer5Min` (default 20,000 per 5
-  minutes) or 2,000 API requests per 5 minutes. Upgrading to a paid plan is one choice in the CloudFront console. `None`
-  keeps pay-as-you-go.
 - `WebAclArn`: attach a web ACL to the distribution, such as the one a CloudFront flat-rate plan makes in the console, so a
   stack update keeps it attached instead of trying to remove it. docs/traffic.md has the plan upgrade steps.
 - Your own domain: `DomainName` and `CertificateArn` (an ACM certificate in us-east-1) serve the site at your address. Sign-in
