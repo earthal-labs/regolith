@@ -22,7 +22,7 @@ CloudFront also ignores query strings for everything but the API, so `?anything`
   rechecked on each visit and answered "not modified" by CloudFront. Data files and thumbnails carry `max-age=3600` unless
   they were uploaded with their own `Cache-Control`. Catalog JSON is rechecked each time, so edits show at once.
 - **Thumbnails are drawn once per browser, not per visit.** A dataset without a thumbnail asset gets one drawn from its data
-  by regolith-ui. Since v0.33.0 the result is kept in the browser (local storage) and redrawn only when the collection changes
+  by regolith-ui. Since v0.34.0 the result is kept in the browser (local storage) and redrawn only when the collection changes
   or after six hours. A dataset published with its own thumbnail image (an asset with the
   `thumbnail` role) costs visitors nothing to draw at all.
 - **Signed-out API reads are shared.** The API answers a GET without a token with `s-maxage=60`, so CloudFront answers

@@ -13,6 +13,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 - `ApiRequestsPerSecond` (default 50): a rate ceiling on the API for everyone together. Past it, API Gateway answers 429 at
   no charge, so a flood can't run up the function, table or bill.
 - docs/traffic.md: where each request goes, what a flood costs, and the paid protections an owner can add.
+- regolith-ui v0.34.0 (viewer and API): thumbnails drawn from data are kept in the browser between visits, so a reload no
+  longer redraws every card. Restricted datasets' thumbnails are never kept. Also brings v0.33.0: one Save/Cancel footer,
+  forms in sections, and featured content as groups only.
 
 ### Changed
 
