@@ -99,7 +99,8 @@ export const RESOURCES = [
     type: "AWS::CloudFront::ResponseHeadersPolicy",
     component: "website",
     title: "Catalog response headers",
-    purpose: "CORS for range reads from any site or desktop GIS, and a sandbox so a file in the catalog can never run script.",
+    purpose:
+      "CORS for range reads from any site or desktop GIS, a sandbox so a file in the catalog can never run script, and a one-hour browser cache for data files and thumbnails.",
     cost: FREE,
   },
   {
@@ -123,8 +124,24 @@ export const RESOURCES = [
     type: "Custom::CDKBucketDeployment",
     component: "website",
     title: "Website upload",
-    purpose: "Copies the website's files and config.json into viewer/ on each deploy, then clears CloudFront's cache.",
+    purpose: "Copies the website's pages and config.json into viewer/ on each deploy, then clears CloudFront's cache. Browsers check pages on every visit.",
     cost: DEPLOY_ONLY,
+  },
+  {
+    prefix: "ViewerAssetsCustomResource",
+    type: "Custom::CDKBucketDeployment",
+    component: "website",
+    title: "Website scripts upload",
+    purpose: "Copies the website's scripts and styles (assets/, named by content hash) before the pages, marked for browsers to keep a year.",
+    cost: DEPLOY_ONLY,
+  },
+  {
+    prefix: "ViewerAssetsAwsCliLayer",
+    type: "AWS::Lambda::LayerVersion",
+    component: "website",
+    title: "AWS CLI layer (scripts upload)",
+    purpose: "The AWS CLI the website scripts upload copies files with.",
+    cost: FREE,
   },
   {
     prefix: "CustomCDKBucketDeployment",
@@ -319,7 +336,7 @@ export const RESOURCES = [
     type: "AWS::ApiGatewayV2::Stage",
     component: "api",
     title: "HTTP API stage",
-    purpose: "The HTTP API's single, automatically deployed stage.",
+    purpose: "The HTTP API's single, automatically deployed stage. Its rate limit (ApiRequestsPerSecond) caps what a flood of requests can cost.",
     cost: FREE,
   },
   {
@@ -351,7 +368,7 @@ export const RESOURCES = [
     type: "AWS::CloudFront::CachePolicy",
     component: "api",
     title: "API cache policy",
-    purpose: "Passes the sign-in header to the API and caches nothing.",
+    purpose: "Passes the sign-in header to the API. Keeps nothing for signed-in people; shares signed-out reads for a minute.",
     cost: FREE,
   },
   // ---- Add Data jobs

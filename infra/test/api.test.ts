@@ -159,6 +159,29 @@ describe("Add Data API", () => {
   const admin = { sub: "admin-sub", name: "Ada Admin", email: ADMIN, email_verified: true };
   const stranger = { sub: "stranger", name: "Stranger", email: "someone@example.org", email_verified: true };
 
+  it("lets CloudFront share signed-out reads for a minute, and never anything sent with a token", async () => {
+    const { handler } = setup();
+    const raw = (method: string, rawPath: string, headers: Record<string, string> = {}) =>
+      handler({ rawPath, rawQueryString: "", requestContext: { http: { method } }, headers }) as unknown as Promise<{
+        statusCode: number;
+        headers: Record<string, string>;
+      }>;
+    const shared = "public, max-age=0, s-maxage=60";
+    // The home page's featured list and public web maps: the same for every visitor.
+    expect((await raw("GET", "/api/portal/featured")).headers["cache-control"]).toBe(shared);
+    expect((await raw("GET", "/api/maps")).headers["cache-control"]).toBe(shared);
+    // "Sign in first" is the same for everyone too, so a flood of signed-out requests stays at the edge.
+    const groups = await raw("GET", "/api/portal/groups");
+    expect(groups.statusCode).toBe(401);
+    expect(groups.headers["cache-control"]).toBe(shared);
+    // Anything with a token, even a bad one, and every write stays no-store.
+    const bearer = { authorization: `Bearer ${token(privateKey, { aud: CLIENT, ...admin })}` };
+    expect((await raw("GET", "/api/portal/featured", bearer)).headers["cache-control"]).toBe("no-store");
+    expect((await raw("GET", "/api/maps", { authorization: "Bearer nope" })).headers["cache-control"]).toBe("no-store");
+    expect((await raw("GET", "/api/maps", { Authorization: "Basic eA==" })).headers["cache-control"]).toBe("no-store");
+    expect((await raw("POST", "/api/maps")).headers["cache-control"]).toBe("no-store");
+  });
+
   it("makes the stack's AdminEmail the first administrator, only once the provider has verified it", async () => {
     const { handler } = setup();
     expect((await call(handler, "GET", "/api/session", { ...admin, email_verified: false })).body).toMatchObject({ member: false, admin: false });

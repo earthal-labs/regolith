@@ -209,6 +209,49 @@ describe("RegolithStack", () => {
     });
   });
 
+  it("lets browsers keep hashed scripts a year and check pages each visit, uploading scripts before the pages", () => {
+    const uploads = Object.fromEntries(ofType("Custom::CDKBucketDeployment").map(([id, r]) => [id.replace(/[0-9A-F]{8}$/, ""), { id, r }]));
+    const assets = uploads.ViewerAssetsCustomResource512MiB!;
+    const pages = uploads.ViewerCustomResource512MiB!;
+    expect(assets.r.Properties).toMatchObject({
+      Include: ["assets/*"],
+      Exclude: ["*"],
+      SystemMetadata: { "cache-control": "public, max-age=31536000, immutable" },
+    });
+    expect(pages.r.Properties).toMatchObject({ Exclude: ["assets/*"], SystemMetadata: { "cache-control": "public, max-age=0, s-maxage=3600" } });
+    // Each prunes only its own files, and the pages (which name the scripts) go up last.
+    expect((pages.r as Resource & { DependsOn?: string[] }).DependsOn).toContain(assets.id);
+  });
+
+  it("serves your own domain with your certificate only when DomainName is set, and checks the pair", () => {
+    const config = (Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig ?? {}) as Record<
+      string,
+      unknown
+    >;
+    expect(config.Aliases).toEqual({ "Fn::If": ["HasDomain", [{ Ref: "DomainName" }], { Ref: "AWS::NoValue" }] });
+    expect(config.ViewerCertificate).toEqual({
+      "Fn::If": [
+        "HasDomain",
+        { AcmCertificateArn: { Ref: "CertificateArn" }, SslSupportMethod: "sni-only", MinimumProtocolVersion: "TLSv1.2_2021" },
+        { Ref: "AWS::NoValue" },
+      ],
+    });
+    expect(json.Parameters.DomainName).toMatchObject({ Default: "" });
+    // Sign-in may return to either address, and uploads may come from either.
+    template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
+      CallbackURLs: { "Fn::If": ["HasDomain", Match.arrayWith([{ "Fn::Join": ["", ["https://", { Ref: "DomainName" }, "/portal.html"]] }]), Match.anyValue()] },
+    });
+    const allowed = /^(arn:aws[a-z-]*:acm:us-east-1:\d{12}:certificate\/[0-9a-f-]+)?$/;
+    const pattern = new RegExp((json.Parameters.CertificateArn as { AllowedPattern: string }).AllowedPattern);
+    expect(pattern.test("arn:aws:acm:us-east-1:123456789012:certificate/0f1e2d3c-aaaa-bbbb-cccc-0123456789ab")).toBe(true);
+    // CloudFront only takes certificates from us-east-1.
+    expect(pattern.test("arn:aws:acm:eu-west-1:123456789012:certificate/0f1e2d3c-aaaa-bbbb-cccc-0123456789ab")).toBe(false);
+    expect(pattern.source).toBe(allowed.source);
+    const domain = new RegExp((json.Parameters.DomainName as { AllowedPattern: string }).AllowedPattern);
+    expect(["", "maps.example.org", "data.city-of-x.gov"].every((d) => domain.test(d))).toBe(true);
+    expect(["https://maps.example.org", "Maps.Example.org", "maps", "maps.example.org/"].some((d) => domain.test(d))).toBe(false);
+  });
+
   it("caches catalog JSON briefly and data files for a day, both honouring Cache-Control", () => {
     const policies = Object.fromEntries(
       ofType("AWS::CloudFront::CachePolicy").map(([id, r]) => [id.replace(/[0-9A-F]{8}$/, ""), r.Properties!.CachePolicyConfig as Record<string, number>]),
@@ -235,7 +278,7 @@ describe("RegolithStack", () => {
     expect(behaviors[2]!.CachePolicyId.Ref).toMatch(/^CatalogCachePolicy/);
   });
 
-  it("tells browsers to revalidate catalog JSON, so a reload shows an item edit at once, but not the data files", () => {
+  it("tells browsers to revalidate catalog JSON, so a reload shows an item edit at once, and to keep data files an hour", () => {
     const headers = Object.fromEntries(
       ofType("AWS::CloudFront::ResponseHeadersPolicy").map(([id, r]) => [
         id.replace(/[0-9A-F]{8}$/, ""),
@@ -244,7 +287,8 @@ describe("RegolithStack", () => {
       ]),
     );
     expect(headers.CatalogJsonHeadersPolicy).toEqual([{ Header: "Cache-Control", Value: "no-cache", Override: true }]);
-    expect(headers.CatalogHeadersPolicy).toBeUndefined();
+    // Data files and thumbnails: an hour in the browser, unless uploaded with their own Cache-Control.
+    expect(headers.CatalogHeadersPolicy).toEqual([{ Header: "Cache-Control", Value: "max-age=3600", Override: false }]);
     const behaviors = (
       Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig as {
         CacheBehaviors: { PathPattern: string; ResponseHeadersPolicyId: { Ref: string } }[];
@@ -279,6 +323,7 @@ describe("RegolithStack", () => {
       "AddDataUrl",
       "CatalogBucketName",
       "CatalogUrl",
+      "DistributionDomain",
       "DistributionId",
       "PortalUrl",
       "PublishCommand",
@@ -289,10 +334,13 @@ describe("RegolithStack", () => {
   });
 
   it("synthesizes a quick-create template for a release: no bootstrap, assets from the release bucket", () => {
-    const release = synth("v9.9.9").toJSON() as { Parameters: Record<string, unknown>; Rules?: unknown };
+    const release = synth("v9.9.9").toJSON() as { Parameters: Record<string, unknown>; Rules?: Record<string, unknown> };
     expect(Object.keys(release.Parameters).sort()).toEqual([
       "AdminEmail",
+      "ApiRequestsPerSecond",
       "CatalogOnDelete",
+      "CertificateArn",
+      "DomainName",
       "OidcClientId",
       "OidcIssuer",
       "OidcScopes",
@@ -301,7 +349,8 @@ describe("RegolithStack", () => {
       "SiteTitle",
       "WriterPrincipal",
     ]);
-    expect(release.Rules).toBeUndefined();
+    // Only the template's own parameter checks: no bootstrap version rule.
+    expect(Object.keys(release.Rules ?? {}).sort()).toEqual(["CertificateNeedsDomain", "DomainNeedsCertificate"]);
     const text = JSON.stringify(release);
     expect(text).toContain("releases-${AWS::Region}");
     expect(text).toContain("v9.9.9/");
@@ -353,8 +402,9 @@ describe("RegolithStack", () => {
       template.hasResourceProperties("AWS::Cognito::UserPoolClient", {
         GenerateSecret: false,
         AllowedOAuthFlows: ["code"],
-        CallbackURLs: pages,
-        LogoutURLs: pages,
+        // With DomainName, the same pages on the site's own domain come first; without, the CloudFront address alone.
+        CallbackURLs: { "Fn::If": ["HasDomain", Match.arrayWith(pages), pages] },
+        LogoutURLs: { "Fn::If": ["HasDomain", Match.arrayWith(pages), pages] },
       });
     });
 
@@ -369,7 +419,14 @@ describe("RegolithStack", () => {
       expect(JSON.stringify(env.USER_POOL_ID)).toContain('"UseCognito"');
     });
 
-    it("sends /api/* to the API without caching, forwarding the Authorization header", () => {
+    it("caps the API's request rate with the ApiRequestsPerSecond parameter", () => {
+      template.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
+        DefaultRouteSettings: { ThrottlingRateLimit: { Ref: "ApiRequestsPerSecond" }, ThrottlingBurstLimit: { Ref: "ApiRequestsPerSecond" } },
+      });
+      expect(json.Parameters.ApiRequestsPerSecond).toMatchObject({ Default: 50 });
+    });
+
+    it("sends /api/* to the API, forwarding the Authorization header as part of the cache key", () => {
       const behaviors = (
         Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig as {
           CacheBehaviors: { PathPattern: string; AllowedMethods: string[]; CachePolicyId: { Ref: string } }[];
@@ -381,7 +438,8 @@ describe("RegolithStack", () => {
         MaxTTL: number;
         ParametersInCacheKeyAndForwardedToOrigin: { HeadersConfig: { Headers: string[] } };
       };
-      expect(policy.MaxTTL).toBeLessThanOrEqual(1);
+      // Signed-out reads may be shared for a minute (the API says s-maxage=60 only for them).
+      expect(policy.MaxTTL).toBe(60);
       expect(policy.ParametersInCacheKeyAndForwardedToOrigin.HeadersConfig.Headers).toEqual(["Authorization"]);
     });
 
@@ -415,7 +473,7 @@ describe("RegolithStack", () => {
     });
 
     it("tells the viewer how to sign in, with no secrets", () => {
-      const [, deploy] = ofType("Custom::CDKBucketDeployment")[0]!;
+      const [, deploy] = ofType("Custom::CDKBucketDeployment").find(([id]) => id.startsWith("ViewerCustomResource"))!;
       // config.json's values that come from the template are filled in at deploy time (SourceMarkers).
       const text = JSON.stringify(deploy.Properties!.SourceMarkers);
       expect(text).toContain('{"Ref":"SignIn"}');

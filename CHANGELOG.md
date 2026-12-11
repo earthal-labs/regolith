@@ -5,6 +5,26 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- Your own domain: `DomainName` and `CertificateArn` (an ACM certificate in us-east-1) serve the site at your address. Sign-in
+  and uploads accept both it and the CloudFront address, the outputs use it, and the `DistributionDomain` output is where
+  its DNS record points. See docs/custom-domain.md.
+- `ApiRequestsPerSecond` (default 50): a rate ceiling on the API for everyone together. Past it, API Gateway answers 429 at
+  no charge, so a flood can't run up the function, table or bill.
+- docs/traffic.md: where each request goes, what a flood costs, and the paid protections an owner can add.
+- regolith-ui v0.34.0 (viewer and API): thumbnails drawn from data are kept in the browser between visits, so a reload no
+  longer redraws every card. Restricted datasets' thumbnails are never kept.
+
+### Changed
+
+- Signed-out API reads (the home page's featured datasets, public web maps, "sign in first") are shared by CloudFront for a
+  minute, so a busy home page costs one function call per edge per minute instead of one per view.
+- Browsers keep the viewer's hashed scripts and styles for a year and recheck its pages on every visit (CloudFront answers
+  those itself), instead of rechecking everything every five minutes. A deploy now shows at once.
+- Data files and thumbnails tell browsers to keep them an hour unless uploaded with their own Cache-Control, instead of
+  leaving the lifetime to each browser's guess.
+
 ### Security
 
 - The API checks that a sign-in token's key is published for the token's algorithm (an RSA key only for RS*, an EC key only
