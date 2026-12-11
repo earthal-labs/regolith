@@ -110,8 +110,8 @@ export function GettingStarted({ config, state }: { config: ViewerConfig; state:
             <h1 className="rgl-visually-hidden">{config.title ?? "Regolith"}</h1>
             <Notice kind="error" title="The catalog couldn't be reached">
               <p>
-                The site couldn't load <code>{config.catalogUrl}</code>. Check your connection and reload. If it keeps happening, check the stack's
-                CloudFront distribution in the AWS console.
+                The site couldn't load <code>{config.catalogUrl}</code>. Check your connection and reload. If it keeps happening, check the stack's CloudFront
+                distribution in the AWS console.
               </p>
             </Notice>
           </>
