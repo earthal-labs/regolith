@@ -223,6 +223,19 @@ describe("RegolithStack", () => {
     expect((pages.r as Resource & { DependsOn?: string[] }).DependsOn).toContain(assets.id);
   });
 
+  it("keeps a web ACL attached outside the stack (a CloudFront pricing plan) when WebAclArn names it", () => {
+    const config = (Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig ?? {}) as Record<
+      string,
+      unknown
+    >;
+    expect(config.WebACLId).toEqual({ "Fn::If": ["HasWebAcl", { Ref: "WebAclArn" }, { Ref: "AWS::NoValue" }] });
+    const pattern = new RegExp((json.Parameters.WebAclArn as unknown as { AllowedPattern: string }).AllowedPattern);
+    expect(pattern.test("")).toBe(true);
+    expect(pattern.test("arn:aws:wafv2:us-east-1:123456789012:global/webacl/CreatedByCloudFront-abc/0f1e2d3c-aaaa-bbbb-cccc-0123456789ab")).toBe(true);
+    // Regional web ACLs can't be attached to CloudFront.
+    expect(pattern.test("arn:aws:wafv2:eu-west-1:123456789012:regional/webacl/x/0f1e")).toBe(false);
+  });
+
   it("serves your own domain with your certificate only when DomainName is set, and checks the pair", () => {
     const config = (Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig ?? {}) as Record<
       string,
@@ -347,6 +360,7 @@ describe("RegolithStack", () => {
       "PriceClass",
       "SignIn",
       "SiteTitle",
+      "WebAclArn",
       "WriterPrincipal",
     ]);
     // Only the template's own parameter checks: no bootstrap version rule.

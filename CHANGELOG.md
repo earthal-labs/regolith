@@ -7,6 +7,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- `WebAclArn`: attach a web ACL to the distribution, such as the one a CloudFront flat-rate plan makes in the console, so a
+  stack update keeps it attached instead of trying to remove it. docs/traffic.md has the plan upgrade steps.
 - Your own domain: `DomainName` and `CertificateArn` (an ACM certificate in us-east-1) serve the site at your address. Sign-in
   and uploads accept both it and the CloudFront address, the outputs use it, and the `DistributionDomain` output is where
   its DNS record points. See docs/custom-domain.md.
