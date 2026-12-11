@@ -30,13 +30,13 @@ function PortalPage({ config }: { config: ViewerConfig }) {
       home
       homeDefaults={HOME_DEFAULTS}
       mapHref="./"
-      // Organization > Install receipt: everything the stack made in the AWS account, for administrators.
+      // Organization > Deployment: everything the stack made in the AWS account, for administrators.
       organizationSections={
         auth
           ? [
               {
                 id: "receipt",
-                label: "Install receipt",
+                label: "Deployment",
                 privilege: "portal:configure",
                 content: (
                   <div className="regolith-receipt">
