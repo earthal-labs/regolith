@@ -211,26 +211,36 @@ export class RegolithStack extends Stack {
     );
     // Any site, QGIS, or a notebook can read the catalog, including range requests for PMTiles, COG and GeoParquet.
     // Milestone 3 (private catalogs) revisits this.
-    const catalogHeaders = new cloudfront.ResponseHeadersPolicy(this, "CatalogHeadersPolicy", {
-      responseHeadersPolicyName: cfName("catalog-headers"),
-      comment: "Regolith catalog: CORS for range reads",
-      corsBehavior: {
-        accessControlAllowCredentials: false,
-        accessControlAllowOrigins: ["*"],
-        accessControlAllowHeaders: ["*"],
-        accessControlAllowMethods: ["GET", "HEAD", "OPTIONS"],
-        accessControlExposeHeaders: ["Content-Range", "Content-Length", "Accept-Ranges", "ETag"],
-        accessControlMaxAge: Duration.hours(1),
-        originOverride: true,
-      },
-      securityHeadersBehavior: {
-        contentTypeOptions: { override: true },
-        strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
-        // Catalog files share the viewer's origin. If an HTML or SVG file is ever pushed to catalog/ and opened
-        // directly, the sandbox keeps it from running script with the viewer's origin.
-        contentSecurityPolicy: { contentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", override: true },
-      },
-    });
+    // The JSON gets its own copy with Cache-Control: no-cache. S3 objects carry no Cache-Control, so without it a
+    // browser guesses a lifetime from Last-Modified (often hours) and a reload shows a catalog from before an edit
+    // made on an item page or a push. no-cache makes the browser ask CloudFront each time (a 304 when unchanged);
+    // CloudFront's own copy still follows catalogJsonCache and is invalidated by edits.
+    const catalogHeadersPolicy = (id: string, name: string, comment: string, customHeaders?: cloudfront.ResponseCustomHeader[]) =>
+      new cloudfront.ResponseHeadersPolicy(this, id, {
+        responseHeadersPolicyName: cfName(name),
+        comment,
+        ...(customHeaders ? { customHeadersBehavior: { customHeaders } } : {}),
+        corsBehavior: {
+          accessControlAllowCredentials: false,
+          accessControlAllowOrigins: ["*"],
+          accessControlAllowHeaders: ["*"],
+          accessControlAllowMethods: ["GET", "HEAD", "OPTIONS"],
+          accessControlExposeHeaders: ["Content-Range", "Content-Length", "Accept-Ranges", "ETag"],
+          accessControlMaxAge: Duration.hours(1),
+          originOverride: true,
+        },
+        securityHeadersBehavior: {
+          contentTypeOptions: { override: true },
+          strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
+          // Catalog files share the viewer's origin. If an HTML or SVG file is ever pushed to catalog/ and opened
+          // directly, the sandbox keeps it from running script with the viewer's origin.
+          contentSecurityPolicy: { contentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", override: true },
+        },
+      });
+    const catalogHeaders = catalogHeadersPolicy("CatalogHeadersPolicy", "catalog-headers", "Regolith catalog: CORS for range reads");
+    const catalogJsonHeaders = catalogHeadersPolicy("CatalogJsonHeadersPolicy", "catalog-json-headers", "Regolith catalog JSON: CORS, browsers revalidate", [
+      { header: "Cache-Control", value: "no-cache", override: true },
+    ]);
 
     // The viewer's own pages. Scripts only from the viewer itself; WebAssembly and blob: workers for COG decoding;
     // data and tiles over HTTPS from anywhere, because a catalog may link to data hosted elsewhere and the basemap
@@ -247,14 +257,14 @@ export class RegolithStack extends Stack {
       },
     });
 
-    const catalogBehavior = (cachePolicy: cloudfront.ICachePolicy): cloudfront.BehaviorOptions => ({
+    const catalogBehavior = (cachePolicy: cloudfront.ICachePolicy, responseHeadersPolicy = catalogHeaders): cloudfront.BehaviorOptions => ({
       origin: catalogOrigin,
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
       allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
       cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD_OPTIONS,
       cachePolicy,
       originRequestPolicy: cloudfront.OriginRequestPolicy.CORS_S3_ORIGIN,
-      responseHeadersPolicy: catalogHeaders,
+      responseHeadersPolicy,
       compress: true,
     });
 
@@ -272,8 +282,8 @@ export class RegolithStack extends Stack {
       keyGroupConfig: { name: cfName("cookies"), items: [cookiePublicKey.ref], comment: "Regolith: signed cookies for restricted datasets" },
     });
     const trustedKeyGroup = cloudfront.KeyGroup.fromKeyGroupId(this, "TrustedKeyGroup", cookieKeyGroup.ref);
-    const restrictedBehavior = (cachePolicy: cloudfront.ICachePolicy): cloudfront.BehaviorOptions => ({
-      ...catalogBehavior(cachePolicy),
+    const restrictedBehavior = (cachePolicy: cloudfront.ICachePolicy, responseHeadersPolicy = catalogHeaders): cloudfront.BehaviorOptions => ({
+      ...catalogBehavior(cachePolicy, responseHeadersPolicy),
       trustedKeyGroups: [trustedKeyGroup],
     });
 
@@ -290,13 +300,13 @@ export class RegolithStack extends Stack {
       },
       // Order matters: CloudFront uses the first pattern that matches.
       additionalBehaviors: {
-        [`/${CATALOG_PREFIX}/*.json`]: catalogBehavior(catalogJsonCache),
+        [`/${CATALOG_PREFIX}/*.json`]: catalogBehavior(catalogJsonCache, catalogJsonHeaders),
         // Portolan's stac-geoparquet mirror of a collection's items: an index rewritten in place on every push,
         // which regolith-ui (0.4.2 and later) reads for time steps. Cache it like the JSON it mirrors.
-        [`/${CATALOG_PREFIX}/*items.parquet`]: catalogBehavior(catalogJsonCache),
+        [`/${CATALOG_PREFIX}/*items.parquet`]: catalogBehavior(catalogJsonCache, catalogJsonHeaders),
         [`/${CATALOG_PREFIX}/*`]: catalogBehavior(catalogDataCache),
-        [`/${RESTRICTED_PREFIX}/*.json`]: restrictedBehavior(catalogJsonCache),
-        [`/${RESTRICTED_PREFIX}/*items.parquet`]: restrictedBehavior(catalogJsonCache),
+        [`/${RESTRICTED_PREFIX}/*.json`]: restrictedBehavior(catalogJsonCache, catalogJsonHeaders),
+        [`/${RESTRICTED_PREFIX}/*items.parquet`]: restrictedBehavior(catalogJsonCache, catalogJsonHeaders),
         [`/${RESTRICTED_PREFIX}/*`]: restrictedBehavior(catalogDataCache),
       },
     });

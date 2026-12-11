@@ -103,6 +103,14 @@ export const RESOURCES = [
     cost: FREE,
   },
   {
+    prefix: "CatalogJsonHeadersPolicy",
+    type: "AWS::CloudFront::ResponseHeadersPolicy",
+    component: "website",
+    title: "Catalog JSON response headers",
+    purpose: "The catalog headers plus Cache-Control: no-cache, so a browser reload always shows the latest catalog and item details.",
+    cost: FREE,
+  },
+  {
     prefix: "ViewerHeadersPolicy",
     type: "AWS::CloudFront::ResponseHeadersPolicy",
     component: "website",
