@@ -14,11 +14,12 @@ writeFileSync(join(viewerDir, "index.html"), "<!doctype html><title>test</title>
 let synths = 0;
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-function synth(release?: string) {
+function synth(release?: string, build?: string) {
   const app = new App({ outdir: join(scratch, `cdk.out.${synths++}`) });
   const stack = new RegolithStack(app, "Regolith", {
     viewerDir,
     version: release ?? "dev",
+    build,
     ingestImage: release ? `ghcr.io/earthal-labs/regolith-ingest:${release}` : "build",
     synthesizer: release ? new CliCredentialsStackSynthesizer({ fileAssetsBucketName: "releases-${AWS::Region}", bucketPrefix: `${release}/` }) : undefined,
   });
@@ -26,6 +27,19 @@ function synth(release?: string) {
 }
 
 type Resource = { Type: string; Condition?: string; DeletionPolicy?: unknown; UpdateReplacePolicy?: unknown; Properties?: Record<string, unknown> };
+
+describe("the version a deploy reports", () => {
+  it("names a deploy of main by its commit on Deployment, while resource tags keep the release", () => {
+    const resources = (synth(undefined, "main-abc1234").toJSON() as { Resources: Record<string, Resource> }).Resources;
+    const api = Object.values(resources).find(
+      (r) => r.Type === "AWS::Lambda::Function" && JSON.stringify(r.Properties?.Environment ?? {}).includes("REGOLITH_VERSION"),
+    )!;
+    expect((api.Properties!.Environment as { Variables: Record<string, unknown> }).Variables.REGOLITH_VERSION).toBe("main-abc1234");
+    const bucket = Object.entries(resources).find(([id]) => id.startsWith("CatalogBucket"))![1];
+    const tags = bucket.Properties!.Tags as { Key: string; Value: unknown }[];
+    expect(tags.find((t) => t.Key === "regolith:version")?.Value).toBe("dev");
+  });
+});
 
 describe("RegolithStack", () => {
   let template: Template;

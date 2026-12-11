@@ -30,6 +30,8 @@ run(process.execPath, [
   "Regolith",
   "-c",
   `stackName=${stack}`,
+  // Organization > Deployment names the commit a deploy of main runs.
+  ...(/^[0-9a-f]{7,40}$/.test(process.env.GITHUB_SHA ?? "") ? ["-c", `build=main-${process.env.GITHUB_SHA.slice(0, 7)}`] : []),
   "--require-approval",
   "never",
   "--progress",
