@@ -5,6 +5,12 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving the organization's banner did nothing: the API still ran regolith-ui v0.46.2's portal engine, which drops
+  fields it doesn't know. The API now pins v0.47.0, and a test fails whenever the viewer and the API pin different
+  releases.
+
 ### Added
 
 - Organization-wide banner (regolith-ui v0.47.0): administrators turn on a notice under the top bar of every page from

@@ -39,3 +39,14 @@ describe("scripts/lib/cdk.mjs", () => {
     for (const pin of Object.values(PYTHON_TOOLS)) expect(ci).toContain(pin);
   });
 });
+
+describe("regolith-ui pins", () => {
+  // The API runs the library's portal engine and the viewer its components: a newer viewer on an older engine saves
+  // nothing the older engine doesn't know (the banner shipped that way once).
+  it("are the same release in the viewer and the API", () => {
+    const pin = (file: string) =>
+      (JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8")) as { dependencies: Record<string, string> }).dependencies["@earthal-labs/regolith-ui"];
+    expect(pin("../package.json")).toBeTruthy();
+    expect(pin("../package.json")).toBe(pin("../../viewer/package.json"));
+  });
+});

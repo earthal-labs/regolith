@@ -376,6 +376,16 @@ describe("Add Data API", () => {
     expect((await call(handler, "GET", "/api/portal/featured")).body.site).toEqual({ name: "X" });
   });
 
+  it("keeps the organization's banner, shows it to visitors while it is on, and keeps a draft for administrators", async () => {
+    const { handler } = setup();
+    const banner = { enabled: true, message: "Maintenance tonight", tone: "warning", link: { label: "Details", href: "/status" } };
+    expect((await call(handler, "PUT", "/api/portal/featured", admin, { items: [], groups: [], banner })).status).toBe(200);
+    expect((await call(handler, "GET", "/api/portal/featured")).body.banner).toMatchObject(banner);
+    await call(handler, "PUT", "/api/portal/featured", admin, { items: [], groups: [], banner: { ...banner, enabled: false } });
+    expect((await call(handler, "GET", "/api/portal/featured")).body.banner).toBeUndefined();
+    expect((await call(handler, "GET", "/api/portal/featured", admin)).body.banner).toMatchObject({ enabled: false, message: "Maintenance tonight" });
+  });
+
   it("writes a dataset's details into its collection for an administrator, and refuses everyone else", async () => {
     const { handler, catalog, invalidated } = setup();
     const details = {
