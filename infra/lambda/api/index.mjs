@@ -328,6 +328,20 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     }
   }
 
+  /**
+   * Records a newly published dataset as the caller's item (engine.addItem, which also logs item.add). False when it
+   * already has a record or the caller's role can't own it: the caller then logs the publish as before.
+   */
+  async function own(event, id, title) {
+    try {
+      await runAs(event, async (engine) => engine.addItem(id, { access: "public", title }));
+      return true;
+    } catch (e) {
+      if (!(e?.name === "PortalError" && e.status === 409)) console.error(e);
+      return false;
+    }
+  }
+
   /** A dataset's catalog job (delete, restore): its place in the catalog, then the worker does the rest. */
   async function datasetJob(event, member, { id, kind, version }) {
     const where = await catalogEditor.locate(id);
@@ -613,6 +627,13 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
       const body = parseBody(event);
       if (body.kind !== "inspect" && body.kind !== "publish") throw new HttpError(400, "kind must be inspect or publish");
       if (!SOURCES.includes(body.source?.type)) throw new HttpError(400, "Unknown source type");
+      // Adding to or replacing a dataset changes it: only its owner or an administrator may, as with its details.
+      const target = body.target && typeof body.target === "object" ? body.target : {};
+      if (body.kind === "publish" && (target.append || target.replace)) {
+        const dataset = typeof target.collection === "string" ? target.collection : "";
+        const { value: mayEdit } = await runAs(event, async (engine) => !!dataset && engine.canEditItemDetails(dataset));
+        if (!mayEdit) throw new HttpError(403, "Only the dataset's owner or an administrator can add to it or replace it.");
+      }
       const id = randomUUID();
       // The portal's record of the member is the reliable name: access tokens often carry none.
       const person = personOf({
@@ -635,7 +656,7 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         id,
         kind: body.kind,
         source: body.source,
-        target: body.target ?? {},
+        target,
         details: { ...details, publisher, ...(host ? { host } : {}) },
         requestedBy: person.sub,
         requested: now().toISOString(),
@@ -705,8 +726,14 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
           const job = await aws.getJson(`jobs/${jobMatch[1]}/job.json`);
           const target = job?.target ?? {};
           const action = target.append || target.replace ? "item.update" : "item.add";
+          // The person who published a new dataset owns it, so they can edit, share and delete it later. It starts
+          // public, as its files are (docs/sharing.md).
+          const owner = !!job?.requestedBy && job.requestedBy === who.member.id;
           for (const d of status.result?.datasets ?? []) {
-            if (typeof d?.id === "string") await record(event, action, { id: d.id, name: typeof d.title === "string" ? d.title : d.id, kind: "item" });
+            if (typeof d?.id !== "string") continue;
+            const name = typeof d.title === "string" ? d.title : d.id;
+            if (action === "item.add" && owner && (await own(event, d.id, name))) continue;
+            await record(event, action, { id: d.id, name, kind: "item" });
           }
           await aws.putJson(`jobs/${jobMatch[1]}/status.json`, { ...status, logged: true });
         }

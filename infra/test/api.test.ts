@@ -619,6 +619,41 @@ describe("Add Data API", () => {
     expect((await call(handler, "GET", "/api/portal/groups/%E0%A4%A", admin)).status).toBe(400);
   });
 
+  it("makes the publisher the owner of a new dataset, and lets only its owner or an administrator add to it or replace it", async () => {
+    const { handler, written } = setup();
+    const pub = { sub: "pub-sub", name: "Pat Publisher", email: "pat@example.org", email_verified: true };
+    const other = { sub: "other-sub", name: "Oli", email: "oli@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: pub.email, role: "publisher" });
+    await call(handler, "POST", "/api/portal/users", admin, { email: other.email, role: "publisher" });
+    const publish = (who: Record<string, unknown>, target: Record<string, unknown>) =>
+      call(handler, "POST", "/api/jobs", who, { kind: "publish", source: { type: "url", url: "https://example.org/trails.zip" }, target, details: {} });
+    const made = await publish(pub, { collection: "trails" });
+    expect(made.status).toBe(200);
+    written[`jobs/${made.body.id}/status.json`] = {
+      id: made.body.id,
+      kind: "publish",
+      state: "succeeded",
+      result: { datasets: [{ id: "trails", title: "Trails" }] },
+    };
+    expect((await call(handler, "GET", `/api/jobs/${made.body.id}`, pub)).status).toBe(200);
+    expect((await call(handler, "GET", "/api/portal/items/mine", pub)).body).toEqual(["trails"]);
+    const log = (await call(handler, "GET", "/api/portal/activity", admin)).body as { action: string; target?: { id: string } }[];
+    expect(log.filter((a) => a.action === "item.add" && a.target?.id === "trails")).toHaveLength(1);
+    // Following the job again changes nothing.
+    await call(handler, "GET", `/api/jobs/${made.body.id}`, pub);
+    expect((await call(handler, "GET", "/api/portal/items/mine", pub)).body).toEqual(["trails"]);
+    // The owner may add to it and replace it; another publisher may not, nor touch a dataset nobody owns.
+    expect((await publish(pub, { collection: "trails", append: true })).status).toBe(200);
+    expect((await publish(pub, { collection: "trails", append: true, replace: true })).status).toBe(200);
+    expect((await publish(other, { collection: "trails", append: true })).status).toBe(403);
+    expect((await publish(other, { collection: "trails", replace: true })).status).toBe(403);
+    expect((await publish(pub, { collection: "parks", append: true })).status).toBe(403);
+    expect((await publish(pub, { append: true })).status).toBe(403);
+    // An administrator may change any dataset.
+    expect((await publish(admin, { collection: "parks", append: true })).status).toBe(200);
+    expect((await publish(admin, { collection: "trails", replace: true })).status).toBe(200);
+  });
+
   describe("saved web maps", () => {
     const viewer = { sub: "viewer-sub", name: "Vi", email: "viewer@example.org", email_verified: true };
     const pub = { sub: "pub-sub", name: "Pat Publisher", email: "pat@example.org", email_verified: true };

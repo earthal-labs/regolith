@@ -53,6 +53,13 @@ browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
 - **The task can write `catalog/` and invalidate this distribution, nothing else.** The Lambda can run only this task definition on this cluster.
 - **Nothing outlives the stack** except the catalog bucket: the work bucket is emptied and deleted, and every log group is removed.
 
+## Who owns a dataset
+
+The person who publishes a new dataset owns it: when the wizard sees the job finish, the API records the dataset as their
+portal item, shared with everyone (its files are public). Its owner, with a role that may edit their own content, and
+administrators may edit it, add to it, replace it and delete it. Datasets published before this record existed, or with
+Portolan CLI, have no owner: administrators can change them, and can hand them to a member with Change owner.
+
 ## Editing a dataset's details
 
 On a dataset's item page, its owner (with a role that may edit their own content) or an administrator can choose Edit and

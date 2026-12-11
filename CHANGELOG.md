@@ -125,6 +125,11 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Security
 
+- A dataset published with Add Data now belongs to the person who published it (a public portal item), so its owner can
+  edit its details, change its thumbnail and delete it, as the item page promised; before, nobody owned it and only
+  administrators could. Adding to or replacing a dataset (`POST /api/jobs` with `append` or `replace`) now needs the same
+  right as editing it (its owner or an administrator); before, any publisher could overwrite anyone's dataset.
+  Datasets published before this have no owner until an administrator uses Change owner.
 - The API checks that a sign-in token's key is published for the token's algorithm (an RSA key only for RS*, an EC key only
   for ES*, and never a key marked for another algorithm or for encryption), and re-reads the provider's keys for an unknown key
   id at most once every five minutes, so made-up key ids can't make every request call the provider.
