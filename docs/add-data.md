@@ -68,6 +68,28 @@ clears CloudFront's copies. The catalog bucket is versioned, so an earlier versi
   `portolan push` from a copy of the catalog on someone's computer replaces them with that copy's text.
 - Portolan's generated `README.md` for the dataset is not rewritten until the next Add Data run.
 
+## A dataset's history, new versions, styles and deletion
+
+- **History** reads the dataset's own `versions.json` (Portolan's version log), so it needs no API. **Restore** calls
+  `POST /api/portal/items/:id/restore {version}`: the API checks the person as for Edit, finds the dataset in the catalog
+  and starts a `restore` job. The worker lists the bucket's object versions under the dataset's folder, copies back each
+  file as it was just before the next version was made (S3 versioning keeps them), removes files added since, and adds a
+  version "Restored from X" to `versions.json`, so the history only moves forwards.
+- **Upload new version** opens `add.html?update=<id>`. The wizard takes one upload (a shapefile's parts are fine) and the
+  worker drops the dataset's data and source files, names the upload after the old data file, and runs `portolan add`:
+  Portolan converts it and records a new version. Datasets made of several items are refused; add to them instead.
+- **Delete** (`DELETE /api/portal/items/:id`) starts a `delete` job: the catalog stops linking the dataset, then its files
+  get delete markers. Earlier versions stay in the bucket and can be restored from the S3 console.
+- **Save a style** (`POST /api/portal/items/:id/styles`, from the map's symbology panel) is done by the API itself: it
+  writes `styles/<name>.json` beside the collection (a MapLibre style with the symbology in its metadata) and lists it
+  as an asset with roles `style` (and `default` for the one maps open with, which also becomes `regolith:symbology`).
+- **Organization > Status** shows counts and the catalog's size (from the root `versions.json`) and a catalog check: a
+  `check` job downloads the catalog's JSON and Markdown, runs `portolan check --metadata --no-data --live` against the
+  site's address, and writes the findings to `health/latest.json` in the work bucket.
+- Publishing a dataset records it in **Organization > Activity** when the person following the job sees it succeed.
+- The collection's host provider is the organization as described on **Organization > Site > Organization** (name,
+  link, contact email); without one it is the catalog's title.
+
 ## Portolan 0.10 gotchas the worker handles
 
 - `portolan pull` fetches data files and `versions.json` but not the collection and item JSON; without them a later `add` drops the older items. The

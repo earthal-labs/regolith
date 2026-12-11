@@ -13,13 +13,18 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
 
-KINDS = ("inspect", "publish")
+KINDS = ("inspect", "publish", "delete", "restore", "check")
+# Jobs on the published catalog itself, started by the portal API rather than the Add Data wizard.
+CATALOG_KINDS = ("delete", "restore", "check")
 SOURCES = ("upload", "url", "arcgis", "wfs", "carto", "external")
 SERVICE_SOURCES = ("arcgis", "wfs", "carto")
 
 # Collection and item ids become directory names, S3 keys and URL parts.
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+# A dataset's folder under the catalog prefix: one to four ids, as Portolan nests them.
+PATH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}(/[A-Za-z0-9][A-Za-z0-9_.-]{0,62}){0,3}$")
+VERSION_RE = re.compile(r"^\d{1,6}\.\d{1,6}\.\d{1,6}$")
 # Upload file names, as the browser sent them (the API already stored them under these names).
 FILE_RE = re.compile(r"^[^/\\\x00-\x1f]{1,200}$")
 SPDX_RE = re.compile(r"^[A-Za-z0-9.+-]{1,64}$")
@@ -42,6 +47,8 @@ class Details:
     provider_url: str = ""
     datetime: str = ""
     publisher: dict[str, str] = field(default_factory=dict)
+    # The organization hosting the catalog (Organization > Site), written as the collection's host provider.
+    host: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -56,6 +63,12 @@ class Job:
     collection: str = ""
     item: str = ""
     append: bool = False
+    # Upload new version: the uploaded file takes the place of the dataset's data instead of joining it.
+    replace: bool = False
+    # Catalog jobs: the dataset's folder, the catalog document that links it, and the version to restore.
+    path: str = ""
+    parent_key: str = ""
+    version: str = ""
     details: Details = field(default_factory=Details)
     requested_by: str = ""
 
@@ -115,6 +128,8 @@ def parse_job(raw: dict[str, Any], *, resolve=socket.getaddrinfo) -> Job:
     kind = raw.get("kind")
     if kind not in KINDS:
         raise JobError(f"kind must be one of {', '.join(KINDS)}")
+    if kind in CATALOG_KINDS:
+        return _catalog_job(raw, job_id, kind)
     src = raw.get("source") or {}
     if not isinstance(src, dict) or src.get("type") not in SOURCES:
         raise JobError(f"source.type must be one of {', '.join(SOURCES)}")
@@ -149,6 +164,11 @@ def parse_job(raw: dict[str, Any], *, resolve=socket.getaddrinfo) -> Job:
     job.collection = _str(target.get("collection"), "target.collection", 63)
     job.item = _str(target.get("item"), "target.item", 63)
     job.append = bool(target.get("append"))
+    job.replace = bool(target.get("replace"))
+    if job.replace:
+        if job.source != "upload":
+            raise JobError("Upload the file for the new version")
+        job.append = True
     for name, value in (("collection", job.collection), ("item", job.item)):
         if value and not ID_RE.match(value):
             raise JobError(f"The {name} id may use only lower-case letters, digits, - and _ (got {value!r})")
@@ -162,6 +182,9 @@ def parse_job(raw: dict[str, Any], *, resolve=socket.getaddrinfo) -> Job:
     publisher = d.get("publisher") or {}
     if not isinstance(publisher, dict):
         raise JobError("details.publisher must be an object")
+    host = d.get("host") or {}
+    if not isinstance(host, dict):
+        raise JobError("details.host must be an object")
     job.details = Details(
         title=_str(d.get("title"), "Title", 200),
         description=_str(d.get("description"), "Description", 5000),
@@ -172,6 +195,7 @@ def parse_job(raw: dict[str, Any], *, resolve=socket.getaddrinfo) -> Job:
         provider_url=_str(d.get("providerUrl"), "Provider link", 2000),
         datetime=_str(d.get("datetime"), "Date", 40),
         publisher={k: _str(publisher.get(k), f"publisher.{k}", 2000) for k in ("name", "email", "logo") if publisher.get(k)},
+        host={k: _str(host.get(k), f"host.{k}", 2000) for k in ("name", "url", "email") if host.get(k)},
     )
     if job.details.license and not SPDX_RE.match(job.details.license):
         raise JobError("The licence must be an SPDX identifier such as CC-BY-4.0, or 'other'")
@@ -181,6 +205,7 @@ def parse_job(raw: dict[str, Any], *, resolve=socket.getaddrinfo) -> Job:
         ("Licence link", job.details.license_url),
         ("Provider link", job.details.provider_url),
         ("Publisher logo", job.details.publisher.get("logo", "")),
+        ("Organization link", job.details.host.get("url", "")),
     ):
         if link and urlparse(link).scheme != "https":
             raise JobError(f"{name} must start with https://")
@@ -192,4 +217,26 @@ def parse_job(raw: dict[str, Any], *, resolve=socket.getaddrinfo) -> Job:
             raise JobError("Choose an id for the dataset")
         if not job.details.license:
             raise JobError("Choose a licence, so people know how they may use the data")
+    return job
+
+
+def _catalog_job(raw: dict[str, Any], job_id: str, kind: str) -> Job:
+    """A delete, restore or check job. The API found the dataset; its folder must still be a plain path."""
+    job = Job(id=job_id, kind=kind, source="catalog", requested_by=_str(raw.get("requestedBy"), "requestedBy", 200))
+    if kind == "check":
+        return job
+    target = raw.get("target") or {}
+    if not isinstance(target, dict):
+        raise JobError("target must be an object")
+    job.path = _str(target.get("path"), "target.path", 300, required=True)
+    if not PATH_RE.match(job.path) or ".." in job.path.split("/"):
+        raise JobError("The dataset's folder is not valid")
+    job.collection = _str(target.get("collection"), "target.collection", 200)
+    job.parent_key = _str(target.get("parentKey"), "target.parentKey", 400)
+    if job.parent_key and (".." in job.parent_key.split("/") or not job.parent_key.endswith(".json")):
+        raise JobError("The dataset's catalog is not valid")
+    if kind == "restore":
+        job.version = _str(target.get("version"), "target.version", 20, required=True)
+        if not VERSION_RE.match(job.version):
+            raise JobError("Say which version to restore, such as 1.0.2")
     return job

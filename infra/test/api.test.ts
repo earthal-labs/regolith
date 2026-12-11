@@ -383,6 +383,90 @@ describe("Add Data API", () => {
     expect((await call(handler, "PATCH", "/api/portal/items/parks/details", admin, { title: " " })).status).toBe(400);
   });
 
+  it("keeps organization settings, custom roles and an activity log for administrators", async () => {
+    const { handler } = setup();
+    await call(handler, "GET", "/api/portal/me", admin);
+    expect((await call(handler, "PUT", "/api/portal/settings", admin, { defaultRole: "contributor", defaultLicense: "CC-BY-4.0" })).body).toMatchObject({
+      defaultRole: "contributor",
+    });
+    expect((await call(handler, "GET", "/api/portal/settings", admin)).body).toMatchObject({ defaultLicense: "CC-BY-4.0" });
+    const role = await call(handler, "POST", "/api/portal/roles", admin, { title: "Data steward", privileges: ["groups:join", "content:edit-any"] });
+    expect(role.status).toBe(200);
+    expect(role.body).toMatchObject({ id: "data-steward" });
+    expect((await call(handler, "PUT", "/api/portal/roles/administrator", admin, { title: "Boss", privileges: [] })).status).toBe(409);
+    expect((await call(handler, "DELETE", "/api/portal/roles/data-steward", admin)).status).toBe(204);
+    const activity = await call(handler, "GET", "/api/portal/activity", admin);
+    expect(activity.body.map((a: { action: string }) => a.action)).toEqual(["role.delete", "role.save", "settings.change"]);
+    // Members who aren't administrators see none of it.
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+    expect((await call(handler, "GET", "/api/portal/settings", viewer)).status).toBe(403);
+    expect((await call(handler, "GET", "/api/portal/activity", viewer)).status).toBe(403);
+    expect((await call(handler, "GET", "/api/portal/usage", viewer)).status).toBe(403);
+    expect((await call(handler, "GET", "/api/portal/health", viewer)).status).toBe(403);
+  });
+
+  it("starts delete and restore jobs for a dataset's owner or an administrator, with its place in the catalog", async () => {
+    const { handler, written, tasks } = setup();
+    const restore = await call(handler, "POST", "/api/portal/items/parks/restore", admin, { version: "1.0.0" });
+    expect(restore.status).toBe(202);
+    expect(written[`jobs/${restore.body.job}/job.json`]).toMatchObject({
+      kind: "restore",
+      target: { collection: "parks", path: "parks", parentKey: "catalog/catalog.json", version: "1.0.0" },
+    });
+    expect(tasks).toEqual([restore.body.job]);
+    expect((await call(handler, "POST", "/api/portal/items/parks/restore", admin, { version: "../1" })).status).toBe(400);
+    expect((await call(handler, "POST", "/api/portal/items/nope/restore", admin, { version: "1.0.0" })).status).toBe(404);
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+    expect((await call(handler, "DELETE", "/api/portal/items/parks", viewer)).status).toBe(403);
+    const del = await call(handler, "DELETE", "/api/portal/items/parks", admin);
+    expect(del.status).toBe(202);
+    expect(written[`jobs/${del.body.job}/job.json`]).toMatchObject({ kind: "delete", target: { path: "parks" } });
+    const activity = await call(handler, "GET", "/api/portal/activity", admin);
+    const items = activity.body.filter((a: { action: string }) => a.action.startsWith("item."));
+    expect(items.map((a: { action: string; detail?: string }) => [a.action, a.detail])).toEqual([
+      ["item.delete", undefined],
+      ["item.restore", "1.0.0"],
+    ]);
+  });
+
+  it("saves a named style as a Portolan style asset, the default one also as the dataset's symbology", async () => {
+    const { handler, catalog, invalidated } = setup();
+    const symbology = { field: "acres", ramp: "viridis" };
+    const style = { version: 8, sources: { parks: { type: "geojson", data: "../parks.parquet" } }, layers: [{ id: "parks", type: "fill", source: "parks" }] };
+    expect((await call(handler, "POST", "/api/portal/items/parks/styles", admin, { title: "By size", symbology, style })).status).toBe(200);
+    expect(catalog["catalog/parks/styles/by-size.json"]).toMatchObject({ version: 8, name: "By size", metadata: { "regolith:symbology": symbology } });
+    expect(catalog["catalog/parks/collection.json"]).toMatchObject({
+      "regolith:symbology": symbology,
+      assets: { "style-by-size": { href: "./styles/by-size.json", roles: ["style", "default"], title: "By size" } },
+    });
+    // A second default takes over; the first stays as a plain style.
+    await call(handler, "POST", "/api/portal/items/parks/styles", admin, { title: "Plain", symbology: { color: "#123456" } });
+    const assets = catalog["catalog/parks/collection.json"]!.assets as Record<string, { roles: string[] }>;
+    expect(assets["style-by-size"]!.roles).toEqual(["style"]);
+    expect(assets["style-plain"]!.roles).toEqual(["style", "default"]);
+    expect(invalidated.at(-1)).toEqual(["/catalog/parks/collection.json", "/catalog/parks/styles/plain.json"]);
+    expect((await call(handler, "POST", "/api/portal/items/parks/styles", admin, { title: "", symbology })).status).toBe(400);
+  });
+
+  it("reports usage from the catalog's version log and starts one catalog check at a time", async () => {
+    const { handler, catalog, written, tasks } = setup();
+    catalog["catalog/versions.json"] = { collections: { parks: { total_size_bytes: 2048 }, roads: { total_size_bytes: 1024 } } };
+    const usage = await call(handler, "GET", "/api/portal/usage", admin);
+    expect(usage.body).toMatchObject({ datasets: 2, storageBytes: 3072, members: 1, groups: 0, maps: 0 });
+    expect((await call(handler, "GET", "/api/portal/health", admin)).body).toEqual({ checked: null, state: "idle", findings: [] });
+    const started = await call(handler, "POST", "/api/portal/health", admin);
+    expect(started.body.state).toBe("running");
+    expect(started.body.job).toBeUndefined();
+    expect(written[`jobs/${tasks[0]}/job.json`]).toMatchObject({ kind: "check" });
+    await call(handler, "POST", "/api/portal/health", admin);
+    expect(tasks).toHaveLength(1);
+    // A check whose task failed says so.
+    written[`jobs/${tasks[0]}/status.json`] = { state: "failed", error: "Portolan stopped." };
+    expect((await call(handler, "GET", "/api/portal/health", admin)).body).toMatchObject({ state: "failed", error: "Portolan stopped." });
+  });
+
   it("edits a dataset whose id holds a slash, whether the slash arrives encoded or not", async () => {
     const { handler, catalog } = setup();
     catalog["catalog/catalog.json"]!.links = [

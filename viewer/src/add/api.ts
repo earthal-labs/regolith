@@ -5,7 +5,7 @@ export type SourceType = "upload" | "url" | "arcgis" | "wfs" | "carto" | "extern
 export interface JobRequest {
   kind: "inspect" | "publish";
   source: { type: SourceType; uploadId?: string; files?: string[]; url?: string; layers?: string[] };
-  target?: { collection?: string; item?: string; append?: boolean };
+  target?: { collection?: string; item?: string; append?: boolean; replace?: boolean };
   details?: {
     title?: string;
     description?: string;

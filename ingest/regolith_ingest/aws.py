@@ -39,6 +39,24 @@ class AwsStore:
             keys.extend(o["Key"] for o in page.get("Contents", []))
         return keys
 
+    def list_versions(self, bucket: str, prefix: str) -> list[dict[str, Any]]:
+        """Every object version and delete marker under a prefix (the catalog bucket is versioned)."""
+        out: list[dict[str, Any]] = []
+        for page in self.s3.get_paginator("list_object_versions").paginate(Bucket=bucket, Prefix=prefix):
+            for v in page.get("Versions", []):
+                out.append({"Key": v["Key"], "VersionId": v["VersionId"], "LastModified": v["LastModified"], "IsLatest": v["IsLatest"]})
+            for m in page.get("DeleteMarkers", []):
+                out.append({"Key": m["Key"], "VersionId": m["VersionId"], "LastModified": m["LastModified"], "IsLatest": m["IsLatest"], "DeleteMarker": True})
+        return out
+
+    def copy_version(self, bucket: str, key: str, version_id: str) -> None:
+        """Make an earlier version of a key the current one again (a new version with its bytes)."""
+        self.s3.copy({"Bucket": bucket, "Key": key, "VersionId": version_id}, bucket, key)
+
+    def delete_key(self, bucket: str, key: str) -> None:
+        """Delete the current version (a delete marker in a versioned bucket; the earlier versions stay)."""
+        self.s3.delete_object(Bucket=bucket, Key=key)
+
     def invalidate(self, distribution_id: str, paths: list[str]) -> None:
         self.cloudfront.create_invalidation(
             DistributionId=distribution_id,

@@ -60,6 +60,8 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
   }, [signedIn, api, injected, config.catalogUrl]);
 
   const datasetHref = (id: string) => `./portal.html#item=${encodeURIComponent(id)}`;
+  // Upload new version, from a dataset's More menu.
+  const update = useMemo(() => new URLSearchParams(location.search).get("update")?.trim() || undefined, []);
 
   let body;
   if (!auth && !injected) {
@@ -106,7 +108,7 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
       </EmptyState>
     );
   } else {
-    body = <AddDataWizard api={api} datasets={datasets} datasetHref={datasetHref} />;
+    body = <AddDataWizard api={api} datasets={datasets} datasetHref={datasetHref} update={update} />;
   }
 
   return (
@@ -123,7 +125,7 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
       inside
     >
       <div className="regolith-addmain">
-        <h1 className="regolith-addmain__h1">Add data</h1>
+        <h1 className="regolith-addmain__h1">{update ? "Upload new version" : "Add data"}</h1>
         {body}
       </div>
     </SitePage>

@@ -1,7 +1,7 @@
 // The stack's sign-in and the API behind the Map and Datasets pages: the portal (members, groups, sharing) at
 // api/portal and saved web maps at api/maps. Without sign-in (SignIn=None) there is no portal, and the map list is the
 // catalog's own maps only.
-import { createHttpPortal, createHttpWebMaps, type AuthAdapter, type PortalAdapter, type WebMapAdapter } from "@earthal-labs/regolith-ui";
+import { createHttpPortal, createHttpWebMaps, type AuthAdapter, type PortalAdapter, type PortalFeature, type WebMapAdapter } from "@earthal-labs/regolith-ui";
 import { useOidcAdapter, type OidcSettings } from "@earthal-labs/regolith-ui/oidc";
 import { useMemo } from "react";
 import type { ViewerConfig } from "./config";
@@ -30,11 +30,40 @@ export function useBackends(config: ViewerConfig): Backends {
     };
     return {
       auth: settings ? auth : undefined,
-      portal: settings ? createHttpPortal({ baseUrl: api("portal"), fetch: apiFetch }) : undefined,
+      portal: settings ? stackPortal(api, apiFetch) : undefined,
       webMaps: createHttpWebMaps({ baseUrl: api("maps"), fetch: apiFetch }),
       catalogFetch: (url: string, init?: RequestInit) => fetch(url, init),
     };
     // auth changes object on every status change; the adapters only need the token getter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings, getToken, config.api, auth.status]);
+}
+
+/** The optional portal routes this stack's API serves (regolith-ui docs/portal-api.md). */
+const FEATURES: PortalFeature[] = ["settings", "roles", "activity", "delete", "history", "styles", "health", "usage"];
+
+/**
+ * The portal API, with Delete and Restore waiting for their job: the API starts a task that changes the dataset's
+ * files, and the page should only move on once the catalog has changed.
+ */
+function stackPortal(api: (path: string) => string, apiFetch: (url: string, init?: RequestInit) => Promise<Response>): PortalAdapter {
+  const base = createHttpPortal({ baseUrl: api("portal"), fetch: apiFetch, features: FEATURES });
+  const finish = async (answer: unknown) => {
+    const job = (answer as { job?: unknown } | undefined)?.job;
+    if (typeof job !== "string") return;
+    // A few minutes at most; the job goes on even if the page stops waiting.
+    for (let i = 0; i < 100; i++) {
+      await new Promise((r) => setTimeout(r, i < 10 ? 1500 : 3000));
+      const res = await apiFetch(api(`jobs/${encodeURIComponent(job)}`)).catch(() => null);
+      if (!res?.ok) return;
+      const status = (await res.json().catch(() => ({}))) as { state?: string; error?: string };
+      if (status.state === "succeeded") return;
+      if (status.state === "failed") throw new Error(status.error || "That didn't work. Try again in a minute.");
+    }
+  };
+  return {
+    ...base,
+    deleteItem: async (id) => finish(await base.deleteItem!(id)),
+    restoreItemVersion: async (id, version) => finish(await base.restoreItemVersion!(id, version)),
+  };
 }

@@ -115,6 +115,13 @@ class Portolan:
     def check(self, root: Path) -> dict[str, Any]:
         return self.run(["check", "--json"], root, check=False)
 
+    def check_published(self, root: Path, url: str = "") -> dict[str, Any]:
+        """Check the published catalog's documents (no data bytes here); with its address, also what the host serves."""
+        args = ["check", "--json", "--metadata", "--no-data"]
+        if url:
+            args += ["--live", "--url", url]
+        return self.run(args, root, check=False)
+
     def readme(self, root: Path, collection: str) -> bool:
         """Regenerate one collection's README.md. Best effort: a stale README is not worth failing a job."""
         self.log(f"$ portolan readme {collection} --no-recursive")

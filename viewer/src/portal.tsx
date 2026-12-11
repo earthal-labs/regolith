@@ -26,6 +26,9 @@ function PortalPage({ config }: { config: ViewerConfig }) {
       portal={portal}
       webMaps={webMaps}
       addHref="./add.html"
+      updateHref={(id) => `./add.html?update=${encodeURIComponent(id)}`}
+      // Cognito here takes no sign-ups: people join by invitation, so joining by email domain isn't offered.
+      domainJoin={false}
       mapViewerHref={(id) => `./?webmap=${encodeURIComponent(id)}`}
       home
       homeDefaults={HOME_DEFAULTS}

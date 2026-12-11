@@ -20,12 +20,16 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from . import catalog, staging
-from .jobs import SERVICE_SOURCES, Job, JobError, parse_job, slugify
+from .catalog_ops import CatalogOps
+from .jobs import CATALOG_KINDS, SERVICE_SOURCES, Job, JobError, parse_job, slugify
 from .portolan import Portolan, PortolanError
 
 STEPS = {
     "inspect": ["fetch", "convert", "check"],
     "publish": ["fetch", "convert", "describe", "check", "publish"],
+    "delete": ["delete"],
+    "restore": ["restore"],
+    "check": ["read", "check"],
 }
 STEP_LABELS = {
     "fetch": "Get the data",
@@ -33,6 +37,9 @@ STEP_LABELS = {
     "describe": "Write the details",
     "check": "Check against the Portolan spec",
     "publish": "Publish to the catalog",
+    "delete": "Delete the dataset",
+    "restore": "Restore the version",
+    "read": "Read the catalog",
 }
 
 
@@ -41,6 +48,9 @@ class Store(Protocol):
     def put_json(self, bucket: str, key: str, doc: dict[str, Any]) -> None: ...
     def download(self, bucket: str, key: str, path: Path) -> None: ...
     def list_keys(self, bucket: str, prefix: str) -> list[str]: ...
+    def list_versions(self, bucket: str, prefix: str) -> list[dict[str, Any]]: ...
+    def copy_version(self, bucket: str, key: str, version_id: str) -> None: ...
+    def delete_key(self, bucket: str, key: str) -> None: ...
     def invalidate(self, distribution_id: str, paths: list[str]) -> None: ...
 
 
@@ -118,7 +128,7 @@ def run_job(job_id: str, settings: Settings, store: Store, portolan: Portolan | 
         job = parse_job(raw)
         portolan = portolan or Portolan()
         portolan.log = status.note
-        steps = Steps(job, settings, store, portolan, status, work)
+        steps = CatalogOps(job, settings, store, portolan, status, work) if job.kind in CATALOG_KINDS else Steps(job, settings, store, portolan, status, work)
         for step_id in STEPS[job.kind]:
             current = step_id
             status.step(step_id, "running")
@@ -139,6 +149,10 @@ def run_job(job_id: str, settings: Settings, store: Store, portolan: Portolan | 
     finally:
         if current and status.state == "failed":
             status.step(current, "failed")
+        if status.kind == "check" and status.state == "failed":
+            # Organization > Status shows why the check stopped, and keeps the last findings it had.
+            last = store.get_json(settings.work_bucket, "health/latest.json") or {}
+            store.put_json(settings.work_bucket, "health/latest.json", {**last, "state": "failed", "error": status.error, "job": job_id})
         status.write()
         shutil.rmtree(work, ignore_errors=True)
     return status.doc()
@@ -202,6 +216,8 @@ class Steps:
             collection = job.collection or slugify(Path(self.files[0]).stem if self.files else job.url.rsplit("/", 1)[-1])
             if job.kind == "publish" and job.append:
                 self.pull(collection)
+            if job.kind == "publish" and job.replace:
+                self.files = self.take_place_of(collection, self.files)
             if job.source == "external":
                 self.portolan.add_external(self.root, job.url, collection, d.title, d.description, licence, d.license_url)
             else:
@@ -238,12 +254,51 @@ class Steps:
             if rel.endswith(".json") and rel != "versions.json" and ".." not in rel.split("/"):
                 self.store.download(self.settings.catalog_bucket, key, self.root / collection / rel)
 
+    def take_place_of(self, collection: str, files: list[Path]) -> list[Path]:
+        """Upload new version: drop the dataset's data and source files, and give the upload the old data file's name.
+
+        Portolan then converts it into the same asset, and its versions.json records a new version of the dataset.
+        Works on datasets kept as one file (a table or vector layer); a dataset of many items is added to instead.
+        """
+        coll = self.root / collection
+        doc = catalog.read_json(coll / "collection.json")
+        if any(p.is_dir() and (p / f"{p.name}.json").exists() for p in coll.iterdir()):
+            raise JobError("This dataset is made of several items. Add the new files to it instead of replacing it.")
+        assets = doc.get("assets") or {}
+        data = [a for a in assets.values() if "data" in (a.get("roles") or [])]
+        if len(data) != 1:
+            raise JobError("This dataset doesn't keep its data in one file, so a new version can't take its place.")
+        stem = Path(str(data[0].get("href", ""))).stem
+        stems = {_stem(p) for p in files if p.is_file()}
+        if len(stems) != 1:
+            raise JobError("Upload one dataset as the new version (a shapefile's parts are fine).")
+        for name, asset in list(assets.items()):
+            if {"data", "source"} & set(asset.get("roles") or []):
+                href = str(asset.get("href", ""))
+                local = (coll / href).resolve()
+                if href and not href.startswith(("http:", "https:", "s3:")) and local.is_relative_to(coll.resolve()):
+                    local.unlink(missing_ok=True)
+                del assets[name]
+        catalog.write_json(coll / "collection.json", doc)
+        renamed = []
+        for p in files:
+            target = p.with_name(stem + p.name[len(_stem(p)) :]) if p.is_file() else p
+            if target != p:
+                p.rename(target)
+            renamed.append(target)
+        self.status.note(f"The upload replaces {stem}")
+        return renamed
+
     # -- describe ---------------------------------------------------------------------------------------------
     def describe(self) -> None:
         now = now_iso()
         many = len(self.collections) > 1
-        host_name = str((self.remote_catalog or {}).get("title") or self.settings.catalog_title or "")
-        host = {"name": host_name, "url": self.settings.public_url}
+        if self.job.details.host.get("name"):
+            host: dict[str, Any] = {**self.job.details.host, "official": True}
+            host.setdefault("url", self.settings.public_url)
+        else:
+            host_name = str((self.remote_catalog or {}).get("title") or self.settings.catalog_title or "")
+            host = {"name": host_name, "url": self.settings.public_url}
         for c in self.collections:
             catalog.apply_details(self.root / c / "collection.json", self.job.details, now=now, new=c in self.new_collections, keep_title=many, host=host)
             # README.md is generated from the STAC metadata; regenerate it now that the details are in.
@@ -285,3 +340,12 @@ def service_layers(report: dict[str, Any]) -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+def _stem(path: Path) -> str:
+    """A file's name without its extension, counting sidecars such as parks.shp.xml as parks."""
+    name = path.name
+    for double in (".shp.xml", ".aux.xml", ".tif.ovr"):
+        if name.lower().endswith(double):
+            return name[: -len(double)]
+    return path.stem
