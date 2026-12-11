@@ -405,6 +405,7 @@ export class RegolithStack extends Stack {
       emptyOnDelete: (scope, target) => void bucketEmptier(scope, "Emptier", target, "work-emptier"),
       customDomain: { condition: hasDomain, name: domainName.valueAsString },
       apiRequestsPerSecond: apiRequestsPerSecond.valueAsNumber,
+      catalogOnDelete: catalogOnDelete.valueAsString,
     });
 
     // ---- Viewer ---------------------------------------------------------------------------------------------

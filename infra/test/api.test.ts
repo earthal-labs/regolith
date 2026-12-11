@@ -558,10 +558,44 @@ describe("Add Data API", () => {
       "arn:aws:cloudformation:us-east-1:111122223333:stack/Regolith/abc",
     ]);
     expect(res.body.stack).toMatchObject({ name: "Regolith", status: "UPDATE_COMPLETE", parameters: [{ key: "SignIn", value: "Cognito" }] });
+    expect(res.body.consoleUrl).toContain("cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=");
     expect(res.body.resources).toEqual([
       expect.objectContaining({ logicalId: "CatalogBucket5819BC2E", physicalId: "regolith-catalogbucket-abc", component: "catalog", title: "Catalog bucket" }),
       expect.objectContaining({ logicalId: "Mystery", component: "other" }),
     ]);
+  });
+
+  it("deletes the site only for an administrator who typed the stack's name, and keeps the catalog unless asked", async () => {
+    const removed: unknown[] = [];
+    const stackId = "arn:aws:cloudformation:us-east-1:111122223333:stack/Regolith/abc";
+    const { handler } = setup({ stackId, siteRemover: "Regolith-remover" }, { removeSite: async (p: unknown) => void removed.push(p) });
+    const publisher = { sub: "pub-sub", name: "Pat", email: "pub@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: publisher.email, name: "Pat", role: "publisher" });
+    const ask = { confirm: "Regolith", deleteData: false };
+    expect((await call(handler, "POST", "/api/site/delete", undefined, ask)).status).toBe(401);
+    expect((await call(handler, "POST", "/api/site/delete", stranger, ask)).status).toBe(401);
+    expect((await call(handler, "POST", "/api/site/delete", publisher, ask)).status).toBe(403);
+    expect((await call(handler, "POST", "/api/site/delete", admin, { ...ask, confirm: "regolith" })).status).toBe(400);
+    expect((await call(handler, "POST", "/api/site/delete", admin, { confirm: "Regolith" })).status).toBe(400);
+    expect((await call(handler, "POST", "/api/site/delete", admin, { ...ask, deleteData: "true" })).status).toBe(400);
+    expect(removed).toEqual([]);
+    const res = await call(handler, "POST", "/api/site/delete", admin, ask);
+    expect(res.status).toBe(202);
+    expect(res.body.consoleUrl).toBe(
+      "https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=" + encodeURIComponent(stackId),
+    );
+    expect(removed).toEqual([{ deleteData: false }]);
+  });
+
+  it("won't promise to keep a catalog the stack was installed to delete", async () => {
+    const removed: unknown[] = [];
+    const { handler } = setup(
+      { stackId: "arn:aws:cloudformation:us-east-1:111122223333:stack/Regolith/abc", siteRemover: "r", catalogOnDelete: "Delete" },
+      { removeSite: async (p: unknown) => void removed.push(p) },
+    );
+    expect((await call(handler, "POST", "/api/site/delete", admin, { confirm: "Regolith", deleteData: false })).status).toBe(409);
+    expect((await call(handler, "POST", "/api/site/delete", admin, { confirm: "Regolith", deleteData: true })).status).toBe(202);
+    expect(removed).toEqual([{ deleteData: true }]);
   });
 
   it("says plainly when sign-in is off", async () => {

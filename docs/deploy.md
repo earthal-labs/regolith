@@ -182,6 +182,19 @@ Everything the stack made is removed, including its log groups, except:
 
 CloudFront takes a few minutes to disable before it can be deleted, so `destroy` can take 10 minutes or more.
 
+### From the site: Delete site
+
+Administrators can delete the site from **Organization > Deployment > Delete site**, without AWS credentials. They
+type the stack's name, and tick **Also delete the catalog and its data** to remove the catalog bucket too (every object
+and old version first). The box is ticked and fixed when the stack was installed with `CatalogOnDelete=Delete`.
+
+CloudFormation deletes the stack as the stack's **site remover role**, which is the one thing left afterwards: a role
+can't delete itself. Delete it in the IAM console (its name starts with the stack's name and holds `SiteRemoverRole`).
+Its permissions reach only this stack's resources, and only CloudFormation can use it.
+
+**AWS console** on the same page opens the stack in the CloudFormation console: to watch the delete, or to finish it
+there if it ever stops part-way (`DELETE_FAILED`).
+
 ## Later: the one-click template
 
 The "Launch stack" button needs the template and its assets in a public, per-region release bucket

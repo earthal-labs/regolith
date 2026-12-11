@@ -164,6 +164,11 @@ Helpers CloudFormation runs during deploys and deletes. They do nothing in betwe
 
 | Resource | Type | Purpose | Cost | When the stack is deleted |
 | --- | --- | --- | --- | --- |
+| Delete site function | `AWS::Lambda::Function` | Runs only when an administrator uses Delete site: deletes the catalog if asked, then asks CloudFormation to delete the stack. | Runs only during deploys or deletes: effectively free. | Deleted. |
+| Delete site function role | `AWS::IAM::Role` | Lets the Delete site function start this stack's delete as the site remover role, and delete the catalog bucket when asked. | Free. | Deleted. |
+| Delete site function permissions | `AWS::IAM::Policy` | This stack's DeleteStack, passing the site remover role, and the catalog bucket only. | Free. | Deleted. |
+| Site remover role | `AWS::IAM::Role` | CloudFormation deletes the stack as this role on Delete site. Its permissions cover only this stack's resources. | Free. | Kept: a role can't delete itself. After Delete site, delete it in the IAM console. |
+| Delete site logs | `AWS::Logs::LogGroup` | What Delete site did. | Billed per GB of log data written and stored; kept 30 days. Usually cents a month. | Deleted. |
 | Work bucket emptier | `Custom::BucketEmptier` | Empties the work bucket when the stack is deleted, so CloudFormation can remove it. | Runs only during deploys or deletes: effectively free. | Deleted. |
 | Work bucket emptier function | `AWS::Lambda::Function` | Deletes the work bucket's objects when the whole stack is deleted. Never runs on an update. | Runs only during deploys or deletes: effectively free. | Deleted. |
 | Work bucket emptier role | `AWS::IAM::Role` | Lets the emptier list and delete objects in the work bucket only. | Free. | Deleted. |

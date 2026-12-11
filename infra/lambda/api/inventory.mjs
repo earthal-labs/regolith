@@ -371,6 +371,48 @@ export const RESOURCES = [
     purpose: "Passes the sign-in header to the API. Keeps nothing for signed-in people; shares signed-out reads for a minute.",
     cost: FREE,
   },
+  // ---- Delete site (Organization > Deployment)
+  {
+    prefix: "AddDataSiteRemover",
+    type: "AWS::Lambda::Function",
+    component: "housekeeping",
+    title: "Delete site function",
+    purpose: "Runs only when an administrator uses Delete site: deletes the catalog if asked, then asks CloudFormation to delete the stack.",
+    cost: DEPLOY_ONLY,
+  },
+  {
+    prefix: "AddDataSiteRemoverServiceRole",
+    type: "AWS::IAM::Role",
+    component: "housekeeping",
+    title: "Delete site function role",
+    purpose: "Lets the Delete site function start this stack's delete as the site remover role, and delete the catalog bucket when asked.",
+    cost: FREE,
+  },
+  {
+    prefix: "AddDataSiteRemoverServiceRoleDefaultPolicy",
+    type: "AWS::IAM::Policy",
+    component: "housekeeping",
+    title: "Delete site function permissions",
+    purpose: "This stack's DeleteStack, passing the site remover role, and the catalog bucket only.",
+    cost: FREE,
+  },
+  {
+    prefix: "AddDataSiteRemoverRole",
+    type: "AWS::IAM::Role",
+    component: "housekeeping",
+    title: "Site remover role",
+    purpose: "CloudFormation deletes the stack as this role on Delete site. Its permissions cover only this stack's resources.",
+    cost: FREE,
+    onDelete: "Kept: a role can't delete itself. After Delete site, delete it in the IAM console.",
+  },
+  {
+    prefix: "AddDataSiteRemoverLogs",
+    type: "AWS::Logs::LogGroup",
+    component: "housekeeping",
+    title: "Delete site logs",
+    purpose: "What Delete site did.",
+    cost: LOGS,
+  },
   // ---- Add Data jobs
   {
     prefix: "AddDataWorkBucket",

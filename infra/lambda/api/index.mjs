@@ -8,6 +8,7 @@
 //   POST /api/jobs           start an inspect or publish job (an ECS Fargate task running Portolan CLI)
 //   GET  /api/jobs/{id}      the job's status document, written by the task as it goes
 //   GET  /api/receipt        administrators: everything this stack made, live from CloudFormation (./receipt.mjs)
+//   POST /api/site/delete    administrators: Delete site (Organization > Deployment), after the stack's name is typed
 //
 // Plain Node.js, AWS calls signed by ./sigv4.mjs; the portal rules come from regolith-ui/core, bundled at synth.
 import { randomUUID } from "node:crypto";
@@ -52,7 +53,19 @@ export function settingsFrom(env = process.env) {
     catalogBucket: env.CATALOG_BUCKET,
     catalogPrefix: env.CATALOG_PREFIX ?? "catalog",
     distributionId: env.DISTRIBUTION_ID,
+    siteRemover: env.SITE_REMOVER,
+    catalogOnDelete: env.CATALOG_ON_DELETE ?? "Retain",
   };
+}
+
+/** The stack's name, from its id (arn:aws:cloudformation:region:account:stack/<name>/<uuid>). */
+export function stackNameOf(stackId) {
+  return String(stackId ?? "").split("/")[1] ?? "";
+}
+
+/** The stack's page in the CloudFormation console: to watch Delete site, or to delete by hand if it ever stops. */
+export function consoleUrlOf(stackId, region) {
+  return `https://${region}.console.aws.amazon.com/cloudformation/home?region=${region}#/stacks/stackinfo?stackId=${encodeURIComponent(stackId)}`;
 }
 
 /** The AWS calls, made with fetch and SigV4. Replaced by fakes in tests. */
@@ -163,6 +176,15 @@ export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaC
       const text = await res.text();
       if (!res.ok) throw new Error(`CloudFormation ${params.Action}: ${res.status} ${text.slice(0, 300)}`);
       return text;
+    },
+    /** Starts Delete site (lib/site_remover.py) without waiting: emptying a big catalog takes longer than a request. */
+    async removeSite(payload) {
+      const path = `/2015-03-31/functions/${encodeURIComponent(settings.siteRemover)}/invocations`;
+      const res = await call("POST", `lambda.${settings.region}.amazonaws.com`, path, "lambda", JSON.stringify(payload), {
+        "content-type": "application/json",
+        "x-amz-invocation-type": "Event",
+      });
+      if (res.status !== 202) throw new Error(`Invoke site remover: ${res.status} ${(await res.text()).slice(0, 300)}`);
     },
     async runTask(jobId) {
       const host = `ecs.${settings.region}.amazonaws.com`;
@@ -506,7 +528,24 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         if (!member) throw new HttpError(401, "You're signed in, but not a member of this organization. Ask an administrator to invite you.");
         if (!self?.privileges.includes("portal:configure")) throw new HttpError(403, "Only administrators can see what the stack installed.");
         if (!settings.stackId) throw new HttpError(503, "This stack doesn't say which CloudFormation stack it is.");
-        return json(200, await buildReceipt((params) => aws.cloudformation(params), settings.stackId, now()));
+        const receipt = await buildReceipt((params) => aws.cloudformation(params), settings.stackId, now());
+        return json(200, { ...receipt, consoleUrl: consoleUrlOf(settings.stackId, settings.region) });
+      }
+      if (method === "POST" && path === "/api/site/delete") {
+        // Deletes the whole site: administrators only, and only with the stack's name typed back.
+        const { member, value: self, claims } = await runAs(event, (engine) => engine.me());
+        if (!member) throw new HttpError(401, "You're signed in, but not a member of this organization. Ask an administrator to invite you.");
+        if (!self?.privileges.includes("portal:configure")) throw new HttpError(403, "Only administrators can delete the site.");
+        if (!settings.stackId || !settings.siteRemover) throw new HttpError(503, "This stack can't delete itself. Delete it in the CloudFormation console.");
+        const body = parseBody(event, 1024);
+        const name = stackNameOf(settings.stackId);
+        if (typeof body.confirm !== "string" || body.confirm.trim() !== name) throw new HttpError(400, `Type ${name} to confirm.`);
+        if (typeof body.deleteData !== "boolean") throw new HttpError(400, "Say whether to delete the catalog too.");
+        if (!body.deleteData && settings.catalogOnDelete === "Delete")
+          throw new HttpError(409, "This site was installed to delete its catalog with it (CatalogOnDelete is Delete). Tick the box to go ahead.");
+        console.log(JSON.stringify({ event: "site-delete", by: claims?.sub ?? "", deleteData: body.deleteData, stack: name }));
+        await aws.removeSite({ deleteData: body.deleteData });
+        return json(202, { consoleUrl: consoleUrlOf(settings.stackId, settings.region) });
       }
       const route = routes[`${method} ${path}`];
       if (!route && !(method === "GET" && jobMatch)) return json(404, { error: "Not found" });

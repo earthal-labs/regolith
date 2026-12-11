@@ -13,6 +13,7 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
+import { readFileSync } from "node:fs";
 import { Construct } from "constructs";
 import { logGroupName } from "./names.ts";
 import { signInBranding } from "./sign-in-branding.ts";
@@ -36,6 +37,8 @@ export interface AddDataProps {
   customDomain: { condition: CfnCondition; name: string };
   /** Requests per second the API takes before answering 429 (ApiRequestsPerSecond parameter). */
   apiRequestsPerSecond: number;
+  /** The CatalogOnDelete parameter ("Retain" or "Delete"): Delete site can't keep a catalog the stack was told to delete. */
+  catalogOnDelete: string;
 }
 
 /**
@@ -369,6 +372,157 @@ export class AddData extends Construct {
       ThrottlingRateLimit: props.apiRequestsPerSecond,
       ThrottlingBurstLimit: props.apiRequestsPerSecond,
     });
+
+    // ---- Delete site (Organization > Deployment) -------------------------------------------------------------
+    // The API checks the administrator and the typed stack name, then starts the remover, which (optionally) deletes
+    // the catalog bucket and asks CloudFormation to delete the stack as SiteRemoverRole. That role can't delete itself,
+    // so the stack keeps it (DeletionPolicy Retain): the one thing Delete site leaves, named in the receipt and docs.
+    const arn = (service: string, resource: string, region: string = Aws.REGION) =>
+      Fn.join("", ["arn:", Aws.PARTITION, ":", service, ":", region, ":", Aws.ACCOUNT_ID, ":", resource]);
+    const stackPrefix = (service: string, resource: string) =>
+      Fn.join("", ["arn:", Aws.PARTITION, ":", service, ":", Aws.REGION, ":", Aws.ACCOUNT_ID, ":", resource, Aws.STACK_NAME, "-*"]);
+    const ownedByStack = { StringEquals: { "aws:ResourceTag/aws:cloudformation:stack-id": Aws.STACK_ID } };
+    const removerRole = new iam.Role(this, "SiteRemoverRole", {
+      assumedBy: new iam.ServicePrincipal("cloudformation.amazonaws.com"),
+      description: "Regolith Delete site: CloudFormation deletes this stack as this role. Kept after the delete; remove it by hand.",
+      // Inline, so the permissions live on the role itself and stay while CloudFormation deletes everything else.
+      inlinePolicies: {
+        DeleteThisStack: new iam.PolicyDocument({
+          statements: [
+            new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks", "cloudformation:DescribeStackResources"], resources: [Aws.STACK_ID] }),
+            // Functions (custom resources run on delete), their roles and log groups: all named after the stack.
+            new iam.PolicyStatement({
+              actions: [
+                "lambda:DeleteFunction",
+                "lambda:GetFunction",
+                "lambda:InvokeFunction",
+                "lambda:RemovePermission",
+                "lambda:GetPolicy",
+                "lambda:ListTags",
+              ],
+              resources: [stackPrefix("lambda", "function:")],
+            }),
+            new iam.PolicyStatement({ actions: ["lambda:DeleteLayerVersion", "lambda:GetLayerVersion"], resources: [arn("lambda", "layer:*")] }),
+            new iam.PolicyStatement({
+              actions: [
+                "iam:DeleteRole",
+                "iam:DeleteRolePolicy",
+                "iam:DetachRolePolicy",
+                "iam:GetRole",
+                "iam:GetRolePolicy",
+                "iam:ListRolePolicies",
+                "iam:ListAttachedRolePolicies",
+                "iam:ListInstanceProfilesForRole",
+              ],
+              resources: [Fn.join("", ["arn:", Aws.PARTITION, ":iam::", Aws.ACCOUNT_ID, ":role/", Aws.STACK_NAME, "-*"])],
+            }),
+            new iam.PolicyStatement({
+              actions: ["logs:DeleteLogGroup", "logs:ListTagsForResource"],
+              resources: [arn("logs", Fn.join("", ["log-group:/regolith/", Aws.STACK_NAME, "/*"]))],
+            }),
+            new iam.PolicyStatement({ actions: ["logs:DescribeLogGroups"], resources: ["*"] }),
+            new iam.PolicyStatement({
+              actions: ["dynamodb:DeleteTable", "dynamodb:DescribeTable", "dynamodb:DescribeContinuousBackups", "dynamodb:ListTagsOfResource"],
+              resources: [portalTable.tableArn],
+            }),
+            new iam.PolicyStatement({
+              actions: ["s3:DeleteBucket", "s3:DeleteBucketPolicy", "s3:GetBucketPolicy", "s3:GetBucketLocation", "s3:GetBucketTagging", "s3:ListBucket"],
+              resources: [catalogBucket.bucketArn, work.bucketArn],
+            }),
+            new iam.PolicyStatement({ actions: ["ecs:DeleteCluster", "ecs:DescribeClusters"], resources: [cluster.clusterArn] }),
+            new iam.PolicyStatement({ actions: ["ecs:DeregisterTaskDefinition", "ecs:DescribeTaskDefinition"], resources: ["*"] }),
+            new iam.PolicyStatement({
+              actions: [
+                "cognito-idp:Delete*",
+                "cognito-idp:Describe*",
+                "cognito-idp:AdminDeleteUser",
+                "cognito-idp:AdminGetUser",
+                "cognito-idp:Get*",
+                "cognito-idp:List*",
+              ],
+              resources: [arn("cognito-idp", "userpool/*")],
+            }),
+            // The network: only what CloudFormation tagged as this stack's.
+            new iam.PolicyStatement({ actions: ["ec2:Describe*"], resources: ["*"] }),
+            new iam.PolicyStatement({
+              actions: [
+                "ec2:DeleteVpc",
+                "ec2:DeleteSubnet",
+                "ec2:DeleteRouteTable",
+                "ec2:DeleteRoute",
+                "ec2:DisassociateRouteTable",
+                "ec2:DeleteInternetGateway",
+                "ec2:DetachInternetGateway",
+                "ec2:DeleteSecurityGroup",
+                "ec2:RevokeSecurityGroupEgress",
+                "ec2:RevokeSecurityGroupIngress",
+                "ec2:DeleteVpcEndpoints",
+              ],
+              resources: ["*"],
+              conditions: ownedByStack,
+            }),
+            new iam.PolicyStatement({
+              actions: ["apigateway:DELETE", "apigateway:GET"],
+              resources: [
+                Fn.join("", ["arn:", Aws.PARTITION, ":apigateway:", Aws.REGION, "::/apis/", api.apiId]),
+                Fn.join("", ["arn:", Aws.PARTITION, ":apigateway:", Aws.REGION, "::/apis/", api.apiId, "/*"]),
+              ],
+            }),
+            // CloudFront: the distribution is disabled, then deleted; its policies, key group, key and OAC after it.
+            new iam.PolicyStatement({
+              actions: [
+                "cloudfront:GetDistribution",
+                "cloudfront:GetDistributionConfig",
+                "cloudfront:UpdateDistribution",
+                "cloudfront:DeleteDistribution",
+                "cloudfront:ListTagsForResource",
+              ],
+              resources: [props.distributionArn],
+            }),
+            new iam.PolicyStatement({
+              actions: [
+                "cloudfront:DeleteCachePolicy",
+                "cloudfront:GetCachePolicy",
+                "cloudfront:DeleteResponseHeadersPolicy",
+                "cloudfront:GetResponseHeadersPolicy",
+                "cloudfront:DeleteOriginAccessControl",
+                "cloudfront:GetOriginAccessControl",
+                "cloudfront:DeleteKeyGroup",
+                "cloudfront:GetKeyGroup",
+                "cloudfront:DeletePublicKey",
+                "cloudfront:GetPublicKey",
+              ],
+              resources: [Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":*"])],
+            }),
+          ],
+        }),
+      },
+    });
+    removerRole.applyRemovalPolicy(RemovalPolicy.RETAIN);
+    const removerLogs = new logs.LogGroup(this, "SiteRemoverLogs", {
+      logGroupName: logGroupName("site-remover"),
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const remover = new lambda.Function(this, "SiteRemover", {
+      runtime: lambda.Runtime.PYTHON_3_13,
+      handler: "index.handler",
+      code: lambda.Code.fromInline(readFileSync(new URL("./site_remover.py", import.meta.url), "utf8")),
+      timeout: Duration.minutes(15),
+      memorySize: 256,
+      logGroup: removerLogs,
+      description: "Regolith Delete site: deletes the catalog when asked, then the stack.",
+      environment: { STACK_ID: Aws.STACK_ID, CATALOG_BUCKET: catalogBucket.bucketName, SERVICE_ROLE_ARN: removerRole.roleArn },
+    });
+    remover.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DeleteStack", "cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
+    remover.addToRolePolicy(new iam.PolicyStatement({ actions: ["iam:PassRole"], resources: [removerRole.roleArn] }));
+    remover.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ["s3:ListBucket", "s3:ListBucketVersions", "s3:DeleteBucket"], resources: [catalogBucket.bucketArn] }),
+    );
+    remover.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:DeleteObject", "s3:DeleteObjectVersion"], resources: [catalogBucket.arnForObjects("*")] }));
+    remover.grantInvoke(fn);
+    fn.addEnvironment("SITE_REMOVER", remover.functionName);
+    fn.addEnvironment("CATALOG_ON_DELETE", props.catalogOnDelete);
 
     // CloudFront forwards the Authorization header only when it is part of the cache key, and a cache key needs a
     // TTL above zero. The API answers `Cache-Control: no-store` to anyone with a token, so nothing of theirs is kept;

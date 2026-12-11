@@ -1,10 +1,11 @@
 // The install receipt page (receipt.html): everything this stack made in the AWS account, read live from CloudFormation
 // by the API (GET api/receipt, administrators only) and explained by Regolith's inventory (docs/resources.md).
 import { EmptyState, FormSections, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
-import { Download, LogIn, ShieldAlert } from "lucide-react";
+import { Download, ExternalLink, LogIn, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useBackends, type Backends } from "../backends";
 import type { ViewerConfig } from "../config";
+import { DeleteSite, type DeleteSiteResult } from "./DeleteSite";
 
 export interface ReceiptResource {
   logicalId: string;
@@ -32,6 +33,8 @@ export interface Receipt {
   components: { id: string; title: string; summary: string }[];
   resources: ReceiptResource[];
   also: { component: string; title: string; purpose: string; cost: string }[];
+  /** The stack's page in the CloudFormation console. */
+  consoleUrl?: string;
 }
 
 type State = { phase: "idle" | "loading" } | { phase: "error"; status: number; message: string } | { phase: "done"; receipt: Receipt };
@@ -99,8 +102,23 @@ export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfi
     };
   }, [signedIn, getToken, config.api]);
 
+  // Delete site: the API checks the administrator and the typed name again, then starts the stack's delete.
+  const deleteSite = async (deleteData: boolean): Promise<DeleteSiteResult> => {
+    if (state.phase !== "done") throw new Error("The deployment hasn't loaded.");
+    const token = await getToken?.();
+    const res = await fetch(new URL(`${(config.api ?? "api").replace(/\/+$/, "")}/site/delete`, document.baseURI), {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ confirm: state.receipt.stack.name, deleteData }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? body.message ?? `The API answered ${res.status}.`);
+    return body as DeleteSiteResult;
+  };
+
   let body;
-  if (demo) body = <ReceiptView receipt={demo} />;
+  if (demo)
+    body = <ReceiptView receipt={demo} onDelete={async () => ({ consoleUrl: demo.consoleUrl ?? "https://console.aws.amazon.com/cloudformation/home" })} />;
   else if (!auth) {
     body = (
       <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading="This stack has no sign-in">
@@ -134,12 +152,12 @@ export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfi
         </Notice>
       );
   else if (state.phase !== "done") body = <Loader label="Reading the stack from CloudFormation" />;
-  else body = <ReceiptView receipt={state.receipt} />;
+  else body = <ReceiptView receipt={state.receipt} onDelete={deleteSite} />;
   return body;
 }
 
 /** The receipt itself: a few facts, then one section per part of the stack, closed until opened. */
-export function ReceiptView({ receipt }: { receipt: Receipt }) {
+export function ReceiptView({ receipt, onDelete }: { receipt: Receipt; onDelete?: (deleteData: boolean) => Promise<DeleteSiteResult> }) {
   const groups = useMemo(() => {
     const known = [...receipt.components, { id: "other", title: "Not in the inventory", summary: "" }];
     return known
@@ -171,10 +189,18 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
             <dd>{when(receipt.stack.created)}</dd>
           </div>
         </dl>
-        <a className="rgl-button" href={download} download={`regolith-receipt-${receipt.stack.name}.json`}>
-          <Download size={16} aria-hidden="true" />
-          <span>Download</span>
-        </a>
+        <div className="regolith-receipt__links">
+          {receipt.consoleUrl ? (
+            <a className="rgl-button" href={receipt.consoleUrl} target="_blank" rel="noreferrer">
+              <ExternalLink size={16} aria-hidden="true" />
+              <span>AWS console</span>
+            </a>
+          ) : null}
+          <a className="rgl-button" href={download} download={`regolith-receipt-${receipt.stack.name}.json`}>
+            <Download size={16} aria-hidden="true" />
+            <span>Download</span>
+          </a>
+        </div>
       </div>
       {problems ? <Notice kind="warning" title={`${problems} resource${problems === 1 ? " isn't" : "s aren't"} finished`} /> : null}
       <FormSections
@@ -242,6 +268,13 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
           };
         })}
       />
+      {onDelete ? (
+        <DeleteSite
+          stackName={receipt.stack.name}
+          catalogGoesWithStack={receipt.stack.parameters.some((p) => p.key === "CatalogOnDelete" && p.value === "Delete")}
+          onDelete={onDelete}
+        />
+      ) : null}
     </div>
   );
 }
