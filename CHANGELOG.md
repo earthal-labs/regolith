@@ -7,6 +7,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- regolith-ui v0.44.0: Organization > Status lets an administrator Accept a kind of catalog check finding that can't
+  truthfully be fixed (kept in the organization settings, out of the counts, with Undo).
 - Item pages: administrators can hand a dataset or web map to another member (Change owner, `GET`/`PUT
 /api/portal/items/:id/owner`; reading the owner works signed out for items the visitor may see), and a dataset's owner
   or an administrator can upload a new thumbnail from Edit details (`PUT /api/portal/items/:id/thumbnail`: PNG, JPEG,
