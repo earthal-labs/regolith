@@ -47,15 +47,14 @@ address and what is in the request.
 | Service                               | When                                                            | What it sees                             |
 | ------------------------------------- | --------------------------------------------------------------- | ---------------------------------------- |
 | OpenFreeMap (`tiles.openfreemap.org`) | Any map with the default basemaps                               | The area of the map being viewed         |
-| Photon by Komoot (`photon.komoot.io`) | Someone types in the place search                               | The text they type                       |
 | Hosts of data a catalog links to      | A dataset whose files live elsewhere                            | Which files are read                     |
 | Picture addresses                     | Members' pictures and publisher logos set to an outside address | That the picture was shown               |
 | Your sign-in provider                 | Signing in                                                      | The sign-in (Cognito is in your account) |
 
 Add Data's worker also fetches the URLs a member gives it, from AWS.
 
-The basemaps and place search are regolith-ui's defaults. A site that can't use them can point the map at its own tile
-service and geocoder (see regolith-ui's README, "Outside services").
+The basemaps are regolith-ui's defaults (OpenFreeMap, built on OpenStreetMap). A site that can't use them can build the
+viewer with its own tile service through the templates' `basemaps` option (see regolith-ui's README, "Outside services").
 
 ## Removing someone
 
