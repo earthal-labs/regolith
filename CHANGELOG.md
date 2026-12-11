@@ -30,6 +30,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- regolith-ui v0.46.2: a tall layer row can be dragged to the very top or bottom of the Layers list (v0.46.1), and a
+  custom role that may manage members can no longer give anyone, its holder included, a role with more privileges than
+  its own, such as Administrator (the portal engine runs in the API, so the server refuses it too).
 - regolith-ui v0.46.0: long lists page, Activity opens on the last 30 days, a short last page of cards keeps a full
   page's size, catalog maps count in My content, accepted findings are hidden until Check now, copy buttons show
   success without adding text, and layer dragging is smoother.
