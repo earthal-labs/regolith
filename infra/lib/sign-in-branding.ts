@@ -4,14 +4,13 @@
  * To see every setting Cognito accepts, describe a branding with `--return-merged-resources`.
  */
 
-// The viewer's favicon (viewer/public/favicon.svg), with its rounded square drawn as a path: the sign-in page accepts
-// only a short list of SVG elements.
+// Regolith's mark (docs/brand/regolith-mark.svg): three tilted bands, blue over ink over teal. The sign-in page accepts
+// only a short list of SVG elements, so the bands' tilt is worked into plain paths (no group, transform or title).
 export const SIGN_IN_MARK = [
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">',
-  '<path d="M6 0h20a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6V6a6 6 0 0 1 6-6z" fill="#1f4e8c"/>',
-  '<path d="M16 7 5 12.5 16 18l11-5.5z" fill="#fff"/>',
-  '<path d="m5 17 11 5.5L27 17" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>',
-  '<path d="m5 21.5 11 5.5 11-5.5" fill="none" stroke="#9fc3f0" stroke-width="2" stroke-linejoin="round"/>',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 60 60">',
+  '<path d="M17.24 22.92L50.15 14.37" fill="none" stroke="#0a5cad" stroke-width="9.5" stroke-linecap="round"/>',
+  '<path d="M10.71 37.54L53.29 26.46" fill="none" stroke="#0b1f33" stroke-width="9.5" stroke-linecap="round"/>',
+  '<path d="M13.85 49.63L46.76 41.08" fill="none" stroke="#0e7c6b" stroke-width="9.5" stroke-linecap="round"/>',
   "</svg>",
 ].join("");
 

@@ -67,6 +67,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- The new Regolith logo: three tilted bands, blue over ink over teal. It is the viewer's favicon (with a `favicon.ico`
+  fallback), the mark above the sign-in form, and the README's header. A site's own favicon from Organization > Site still
+  replaces it. The files are in docs/brand/.
 - Viewer on regolith-ui v0.36.0: the site bar's tab says Catalog; the user menu starts with Account; item pages drop the
   parent catalog's name; the item details editor's Cancel and Save show properly when opened from an item page.
 - Organization > Install receipt is now Organization > Deployment.
