@@ -30,6 +30,7 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- regolith-ui v0.46.1: a tall layer row can be dragged to the very top or bottom of the Layers list.
 - regolith-ui v0.46.0: long lists page, Activity opens on the last 30 days, a short last page of cards keeps a full
   page's size, catalog maps count in My content, accepted findings are hidden until Check now, copy buttons show
   success without adding text, and layer dragging is smoother.
