@@ -24,17 +24,18 @@ pnpm stack:deploy --parameters AdminEmail=you@example.com
 Then publish a catalog with the `PublishCommand` the stack prints (`portolan push s3://<bucket>/catalog`). The full walkthrough, parameters, outputs, a test
 checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 
-| Parameter              | Default          | Meaning                                                                                          |
-| ---------------------- | ---------------- | ------------------------------------------------------------------------------------------------ |
-| `SiteTitle`            | blank            | Header title; blank uses the catalog's title                                                     |
-| `CatalogOnDelete`      | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted; `Delete` empties it too             |
-| `PriceClass`           | `PriceClass_100` | CloudFront edge locations (100 = North America and Europe, the cheapest)                         |
-| `WriterPrincipal`      | blank            | Account ID or role ARN that may publish to `catalog/` and invalidate the cache                   |
-| `SignIn`               | `Cognito`        | Add Data sign-in: `Cognito` (in the stack), `OIDC` (any provider) or `None`                      |
-| `AdminEmail`           | **required**     | The first admin (Cognito emails them a temporary password)                                       |
-| `DomainName`           | blank            | Your own address, e.g. `maps.example.org`, with `CertificateArn` ([docs](docs/custom-domain.md)) |
-| `CertificateArn`       | blank            | An issued ACM certificate in us-east-1 covering `DomainName`                                     |
-| `ApiRequestsPerSecond` | `50`             | Most requests per second the API takes from everyone together; past it, a free 429               |
+| Parameter              | Default          | Meaning                                                                                                |
+| ---------------------- | ---------------- | ------------------------------------------------------------------------------------------------------ |
+| `SiteTitle`            | blank            | Header title; blank uses the catalog's title                                                           |
+| `CatalogOnDelete`      | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted; `Delete` empties it too                   |
+| `PriceClass`           | `PriceClass_100` | CloudFront edge locations (100 = North America and Europe, the cheapest)                               |
+| `WriterPrincipal`      | blank            | Account ID or role ARN that may publish to `catalog/` and invalidate the cache                         |
+| `SignIn`               | `Cognito`        | Add Data sign-in: `Cognito` (in the stack), `OIDC` (any provider) or `None`                            |
+| `AdminEmail`           | **required**     | The first admin (Cognito emails them a temporary password)                                             |
+| `DomainName`           | blank            | Your own address, e.g. `maps.example.org`, with `CertificateArn` ([docs](docs/custom-domain.md))       |
+| `CertificateArn`       | blank            | An issued ACM certificate in us-east-1 covering `DomainName`                                           |
+| `ApiRequestsPerSecond` | `50`             | Most requests per second the API takes from everyone together; past it, a free 429                     |
+| `WebAclArn`            | blank            | A web ACL to attach, e.g. from a CloudFront pricing plan, so updates keep it ([docs](docs/traffic.md)) |
 
 ## What's in it
 

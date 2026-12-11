@@ -139,6 +139,17 @@ export class RegolithStack extends Stack {
         { assert: Fn.conditionNot(Fn.conditionEquals(domainName.valueAsString, "")), assertDescription: "CertificateArn is only used with DomainName." },
       ],
     });
+    // A web ACL the owner attached outside the stack, usually by choosing a CloudFront flat-rate plan in the console
+    // (docs/traffic.md). The template must name it, or a stack update would try to detach it.
+    const webAclArn = new CfnParameter(this, "WebAclArn", {
+      type: "String",
+      default: "",
+      allowedPattern: "^(arn:aws[a-z-]*:wafv2:us-east-1:\\d{12}:global/webacl/[^\\s]+)?$",
+      constraintDescription: "a WAF web ACL ARN with CloudFront scope (arn:aws:wafv2:us-east-1:...:global/webacl/...), or blank",
+      description:
+        "Optional. The web ACL attached to this site's distribution, e.g. by a CloudFront pricing plan chosen in the console. Set it so stack updates keep it attached. Leave blank for none.",
+    });
+    const hasWebAcl = new CfnCondition(this, "HasWebAcl", { expression: Fn.conditionNot(Fn.conditionEquals(webAclArn.valueAsString, "")) });
     const apiRequestsPerSecond = new CfnParameter(this, "ApiRequestsPerSecond", {
       type: "Number",
       default: 50,
@@ -157,7 +168,7 @@ export class RegolithStack extends Stack {
             Label: { default: "Add Data sign-in" },
             Parameters: ["SignIn", "AdminEmail", "OidcIssuer", "OidcClientId", "OidcScopes"],
           },
-          { Label: { default: "Advanced" }, Parameters: [priceClass.logicalId, "ApiRequestsPerSecond", catalogOnDelete.logicalId] },
+          { Label: { default: "Advanced" }, Parameters: [priceClass.logicalId, "ApiRequestsPerSecond", webAclArn.logicalId, catalogOnDelete.logicalId] },
         ],
         ParameterLabels: {
           [siteTitle.logicalId]: { default: "Site title" },
@@ -166,6 +177,7 @@ export class RegolithStack extends Stack {
           [domainName.logicalId]: { default: "Domain name" },
           [certificateArn.logicalId]: { default: "Certificate ARN (us-east-1)" },
           ApiRequestsPerSecond: { default: "API requests per second (limit)" },
+          [webAclArn.logicalId]: { default: "Web ACL ARN (from a CloudFront pricing plan)" },
           [writerPrincipal.logicalId]: { default: "Who may publish (account ID or role ARN)" },
           SignIn: { default: "Sign-in for Add Data" },
           AdminEmail: { default: "First admin's email (Cognito)" },
@@ -375,6 +387,7 @@ export class RegolithStack extends Stack {
         Aws.NO_VALUE,
       ),
     );
+    cfnDistribution.addPropertyOverride("DistributionConfig.WebACLId", Fn.conditionIf(hasWebAcl.logicalId, webAclArn.valueAsString, Aws.NO_VALUE));
     // cfn-lint checks CertificateArn's blank default against the certificate ARN pattern, though the If above only uses
     // it with a domain (and the DomainNeedsCertificate rule makes sure there is one then).
     cfnDistribution.addMetadata("cfn-lint", { config: { ignore_checks: ["W1030"] } });

@@ -93,6 +93,7 @@ need Docker.
 | `OidcIssuer`, `OidcClientId`, `OidcScopes` | blank            | OIDC only: your provider's issuer URL and a public client (code + PKCE) with redirect URLs `<ViewerUrl>/`, `/index.html`, `/portal.html`, `/add.html` and `/receipt.html`. |
 | `DomainName`, `CertificateArn`             | blank            | Optional: your own address and its us-east-1 ACM certificate. See [custom-domain.md](custom-domain.md).                                                                    |
 | `ApiRequestsPerSecond`                     | `50`             | The API's rate ceiling for everyone together; past it, a free 429. See [traffic.md](traffic.md).                                                                           |
+| `WebAclArn`                                | blank            | Optional: a web ACL attached to the distribution (a CloudFront pricing plan makes one), so updates keep it. See [traffic.md](traffic.md).                                  |
 
 When it finishes it prints the outputs:
 

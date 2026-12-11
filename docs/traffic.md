@@ -49,14 +49,23 @@ To cap the first as well, use one of the options below.
 These cost money or need the AWS console, so the stack doesn't make them for you.
 
 1. **A CloudFront flat-rate plan** (recommended). Plans have a fixed monthly price with no overage charges, and include AWS
-   WAF, DDoS protection and per-IP rate limiting. Blocked requests don't count toward the allowance. Turn one on in the
-   CloudFront console (the distribution's _Pricing plan_), or with the CLI. The free plan's request allowance is small for a
-   map site, because each map view makes many tile and range requests; the next plan up has ten times as many. Check AWS's
-   current pricing page for prices and allowances. Plans need a web ACL attached to the distribution, which the console
-   creates; it can't be removed while the plan is on. AWS Free Tier accounts can't use them.
+   WAF, DDoS protection and per-IP rate limiting. Blocked requests don't count toward the allowance. The free plan's request
+   allowance is small for a map site, because each map view makes many tile and range requests; the next plan up has ten
+   times as many. Check AWS's current pricing page for prices and allowances. AWS Free Tier accounts can't use them. To
+   switch:
+   1. In the CloudFront console, open the distribution (the `DistributionId` output) and choose a pricing plan. The console
+      creates a web ACL and attaches it; it can't be detached while the plan is on.
+   2. Copy the web ACL's ARN (AWS WAF console, global (CloudFront) web ACLs, or the distribution's _Security_ tab).
+   3. Update the stack with `WebAclArn` set to it. The template then names the web ACL, so later Regolith updates keep it
+      attached instead of trying to remove it.
+
+   To leave the plan, switch the distribution back to pay-as-you-go in the console, then clear `WebAclArn` on the next
+   update. Plans can also be managed with the CLI and CloudFormation (`AWS::PricingPlanManager::Subscription`); a paid plan
+   made that way waits until it is approved separately.
+
 2. **AWS WAF, billed as you go.** A web ACL with a rate-based rule (for example, 2,000 requests per 5 minutes per IP) and AWS's
    managed IP reputation list. Billed per web ACL, per rule and per million requests. Web ACLs for CloudFront live in
-   us-east-1, so a stack in another region can't make one; create it there and attach it to the distribution.
+   us-east-1, so a stack in another region can't make one; create it there and set `WebAclArn` to attach it.
 3. **A budget alert.** AWS Budgets can email you when the month's forecast passes an amount. Activate the `regolith:stack`
    cost allocation tag in Billing to budget one stack rather than the whole account.
 
