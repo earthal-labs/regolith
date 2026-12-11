@@ -4,6 +4,22 @@
   gap: 1rem;
 }
 
+.regolith-receipt__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.regolith-receipt__top .rgl-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.regolith-receipt__cap {
+  text-transform: capitalize;
+}
+
 .regolith-receipt__facts {
   display: flex;
   flex-wrap: wrap;
@@ -22,21 +38,6 @@
   margin: 0;
   font-size: 1.125rem;
   font-weight: 600;
-  text-transform: capitalize;
-}
-
-.regolith-receipt__actions {
-  margin: 0;
-}
-.regolith-receipt__actions .rgl-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.regolith-receipt__group > header {
-  display: grid;
-  gap: 0.35rem;
 }
 
 .regolith-receipt__list {
@@ -73,7 +74,6 @@
   background: color-mix(in srgb, var(--rgl-success, #1a7f4b) 12%, transparent);
   color: var(--rgl-success-text, #135e37);
   font-size: 0.75rem;
-  text-transform: capitalize;
 }
 .regolith-receipt__status--bad {
   background: color-mix(in srgb, var(--rgl-danger, #b42318) 12%, transparent);
@@ -104,29 +104,12 @@
   font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
-/* Wide screens: type, name, cost and delete behaviour on one line, so the receipt reads like one. */
+/* Wide screens: name, cost and delete behaviour on one line. */
 @media (min-width: 900px) {
   .regolith-receipt__meta {
-    grid-template-columns: 1fr 1fr 1.3fr 1fr;
+    grid-template-columns: 1.2fr 1.3fr 1fr;
   }
 }
 .regolith-receipt__id {
   overflow-wrap: anywhere;
-}
-
-.regolith-receipt__also h3 {
-  margin: 0 0 0.35rem;
-  font-size: 0.875rem;
-}
-.regolith-receipt__also ul {
-  margin: 0;
-  padding-inline-start: 1.1rem;
-}
-
-.regolith-receipt__footer {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0;
-  font-size: 0.75rem;
 }

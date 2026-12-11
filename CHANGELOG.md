@@ -14,8 +14,7 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   no charge, so a flood can't run up the function, table or bill.
 - docs/traffic.md: where each request goes, what a flood costs, and the paid protections an owner can add.
 - regolith-ui v0.34.0 (viewer and API): thumbnails drawn from data are kept in the browser between visits, so a reload no
-  longer redraws every card. Restricted datasets' thumbnails are never kept. Also brings v0.33.0: one Save/Cancel footer,
-  forms in sections, and featured content as groups only.
+  longer redraws every card. Restricted datasets' thumbnails are never kept.
 
 ### Changed
 
@@ -134,6 +133,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- Viewer on regolith-ui v0.33.0: every form ends with Cancel and Save (spinner, then Saved or Couldn't save); item details
+  and Organization > Site are in sections, one open at a time; item pages say "View"; featured content is groups only;
+  less help text; phones no longer zoom into a field on focus.
+- The install receipt is simpler: stack facts and a Download button, then one closed section per part of the stack.
 - Viewer on regolith-ui v0.32.0: Organization > Site is one short form with one Save; the user menu shows the person's
   name with the same avatar as everywhere else, and Sign out lives on the Account page; Account has Sign out and Delete account
   under Edit profile; Members puts the role filter first; on phones, Sort by moves into Filters and item pages' bands run the
