@@ -58,7 +58,7 @@ export function ReceiptApp({ config, demo }: { config: ViewerConfig; demo?: Rece
       inside
     >
       <div className="regolith-addmain regolith-receipt">
-        <h1 className="regolith-addmain__h1">Install receipt</h1>
+        <h1 className="regolith-addmain__h1">Deployment</h1>
         <ReceiptBody config={config} auth={backends.auth} demo={demo} />
       </div>
     </SitePage>

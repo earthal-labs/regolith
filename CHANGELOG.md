@@ -22,6 +22,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- Viewer on regolith-ui v0.36.0: the site bar's tab says Catalog; the user menu starts with Account; item pages drop the
+  parent catalog's name; the item details editor's Cancel and Save show properly when opened from an item page.
+- Organization > Install receipt is now Organization > Deployment.
+
 - README's Status describes the stack as it is today.
 - Signed-out API reads (the home page's featured datasets, public web maps, "sign in first") are shared by CloudFront for a
   minute, so a busy home page costs one function call per edge per minute instead of one per view.
