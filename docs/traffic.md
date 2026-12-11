@@ -30,15 +30,6 @@ CloudFront also ignores query strings for everything but the API, so `?anything`
 - **The API has a ceiling.** `ApiRequestsPerSecond` (default 50, steady rate and burst) is the most the API takes from
   everyone together. Past it, API Gateway answers 429 itself, which costs nothing, and the function, table and bill stay
   flat. Raise it in the stack's parameters if a large organization signs in at once.
-- **CloudFront's free plan and a firewall**, by default in us-east-1 (`CloudFrontPlan=Free`). The stack puts the distribution
-  on CloudFront's free flat-rate plan, so the bill has no overage charges, and attaches a web ACL that blocks addresses on
-  AWS's known-bad list, any IP over `RequestsPerIpPer5Min` (default 20,000 per 5 minutes), and any IP over 2,000 API
-  requests per 5 minutes. Blocked requests don't count toward the plan's allowance. The free plan's allowance is small for a
-  busy map site (each map view makes many tile requests); going over adds no charge, but if it lasts for months AWS may slow
-  delivery until you upgrade. To upgrade, choose Pro or Business for the distribution in the CloudFront console: nothing in
-  the stack changes. Choose `CloudFrontPlan=None` for pay-as-you-go, or when an install fails because the account can't use
-  flat-rate plans (new AWS accounts still on AWS's own free plan can't). Setting it back to None cancels the plan (a paid one
-  at the end of its billing period).
 - **Shield Standard** (AWS's network and transport layer DDoS protection) is on for every CloudFront distribution at no
   charge.
 
@@ -51,12 +42,13 @@ With the defaults, the worst case is bounded by two things:
 - **Requests that reach the API** are capped at `ApiRequestsPerSecond`, about 130 million a month at 50 per second if
   someone kept it busy day and night. Requests over the cap are refused free.
 
-The free plan (above) caps the first as well. Stacks outside us-east-1, or with `CloudFrontPlan=None`, can use the options
-below.
+To cap the first as well, use one of the options below.
 
 ## Options you can add
 
-1. **A CloudFront flat-rate plan in the console** (stacks outside us-east-1, or `CloudFrontPlan=None`). Plans have a fixed monthly price with no overage charges, and include AWS
+These cost money or need the AWS console, so the stack doesn't make them for you.
+
+1. **A CloudFront flat-rate plan** (recommended). Plans have a fixed monthly price with no overage charges, and include AWS
    WAF, DDoS protection and per-IP rate limiting. Blocked requests don't count toward the allowance. The free plan's request
    allowance is small for a map site, because each map view makes many tile and range requests; the next plan up has ten
    times as many. Check AWS's current pricing page for prices and allowances. AWS Free Tier accounts can't use them. To
@@ -71,7 +63,7 @@ below.
    update. Plans can also be managed with the CLI and CloudFormation (`AWS::PricingPlanManager::Subscription`); a paid plan
    made that way waits until it is approved separately.
 
-2. **AWS WAF, billed as you go** (costs money, so the stack doesn't make it). A web ACL with a rate-based rule (for example, 2,000 requests per 5 minutes per IP) and AWS's
+2. **AWS WAF, billed as you go.** A web ACL with a rate-based rule (for example, 2,000 requests per 5 minutes per IP) and AWS's
    managed IP reputation list. Billed per web ACL, per rule and per million requests. Web ACLs for CloudFront live in
    us-east-1, so a stack in another region can't make one; create it there and set `WebAclArn` to attach it.
 3. **A budget alert.** AWS Budgets can email you when the month's forecast passes an amount. Activate the `regolith:stack`
