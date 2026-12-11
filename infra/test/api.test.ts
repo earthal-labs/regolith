@@ -501,6 +501,8 @@ describe("Add Data API", () => {
     expect((await call(handler, "PUT", "/api/portal/items/parks/owner", admin, { userId: "nobody" })).status).toBe(400);
     expect((await call(handler, "PUT", "/api/portal/items/parks/owner", admin, { userId: patId })).status).toBe(200);
     expect((await call(handler, "GET", "/api/portal/items/parks/owner", admin)).body).toMatchObject({ id: patId, name: "Pat" });
+    // Every owner at once, for cards: signed out too, only items the visitor may see.
+    expect((await call(handler, "GET", "/api/portal/items/owners")).body).toEqual({ parks: { id: patId, name: "Pat" } });
   });
 
   it("reports usage from the catalog's version log and starts one catalog check at a time", async () => {
@@ -678,7 +680,7 @@ describe("Add Data API", () => {
   });
 
   it("shows the install receipt to administrators only, live from this stack", async () => {
-    const { handler, cfCalls } = setup({ stackId: "arn:aws:cloudformation:us-east-1:111122223333:stack/Regolith/abc" });
+    const { handler, cfCalls } = setup({ stackId: "arn:aws:cloudformation:us-east-1:111122223333:stack/Regolith/abc", version: "v1.2.3" });
     const viewer = { sub: "viewer-sub", name: "Vi", email: "viewer@example.org", email_verified: true };
     const publisher = { sub: "pub-sub", name: "Pat", email: "pub@example.org", email_verified: true };
     await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, name: "Vi", role: "viewer" });
@@ -696,6 +698,8 @@ describe("Add Data API", () => {
     ]);
     expect(res.body.stack).toMatchObject({ name: "Regolith", status: "UPDATE_COMPLETE", parameters: [{ key: "SignIn", value: "Cognito" }] });
     expect(res.body.consoleUrl).toContain("cloudformation/home?region=us-east-1#/stacks/stackinfo?stackId=");
+    // The id every resource is tagged with (regolith:deployment) and the release it runs.
+    expect(res.body.deployment).toEqual({ id: "abc", version: "v1.2.3" });
     expect(res.body.resources).toEqual([
       expect.objectContaining({ logicalId: "CatalogBucket5819BC2E", physicalId: "regolith-catalogbucket-abc", component: "catalog", title: "Catalog bucket" }),
       expect.objectContaining({ logicalId: "Mystery", component: "other" }),

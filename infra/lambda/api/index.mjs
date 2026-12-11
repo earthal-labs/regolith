@@ -61,12 +61,18 @@ export function settingsFrom(env = process.env) {
     securityGroup: env.SECURITY_GROUP,
     containerName: env.CONTAINER_NAME ?? "ingest",
     stackId: env.STACK_ID,
+    version: env.REGOLITH_VERSION,
     catalogBucket: env.CATALOG_BUCKET,
     catalogPrefix: env.CATALOG_PREFIX ?? "catalog",
     distributionId: env.DISTRIBUTION_ID,
     siteRemover: env.SITE_REMOVER,
     catalogOnDelete: env.CATALOG_ON_DELETE ?? "Retain",
   };
+}
+
+/** The deployment id every resource is tagged with (regolith:deployment): the last part of the stack's ARN. */
+export function deploymentIdOf(stackId) {
+  return String(stackId ?? "").split("/")[2] ?? "";
 }
 
 /** The stack's name, from its id (arn:aws:cloudformation:region:account:stack/<name>/<uuid>). */
@@ -472,7 +478,7 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         return json(200, value);
       }
       // An item's owner shows on its page for everyone who may see the item, signed in or not.
-      if (method === "GET" && /^\/items\/.+\/owner$/.test(subPath) && !bearer(event.headers)) {
+      if (method === "GET" && (subPath === "/items/owners" || /^\/items\/.+\/owner$/.test(subPath)) && !bearer(event.headers)) {
         const { value } = await portal.view(null, (engine) => route.fn(engine, route.params, new URLSearchParams(), {}));
         return json(200, value);
       }
@@ -651,7 +657,11 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         if (!self?.privileges.includes("portal:configure")) throw new HttpError(403, "Only administrators can see what the stack installed.");
         if (!settings.stackId) throw new HttpError(503, "This stack doesn't say which CloudFormation stack it is.");
         const receipt = await buildReceipt((params) => aws.cloudformation(params), settings.stackId, now());
-        return json(200, { ...receipt, consoleUrl: consoleUrlOf(settings.stackId, settings.region) });
+        return json(200, {
+          ...receipt,
+          deployment: { id: deploymentIdOf(settings.stackId), version: settings.version ?? "" },
+          consoleUrl: consoleUrlOf(settings.stackId, settings.region),
+        });
       }
       if (method === "POST" && path === "/api/site/delete") {
         // Deletes the whole site: administrators only, and only with the stack's name typed back.

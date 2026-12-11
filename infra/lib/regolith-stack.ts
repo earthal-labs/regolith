@@ -407,6 +407,7 @@ export class RegolithStack extends Stack {
       customDomain: { condition: hasDomain, name: domainName.valueAsString },
       apiRequestsPerSecond: apiRequestsPerSecond.valueAsNumber,
       catalogOnDelete: catalogOnDelete.valueAsString,
+      version: props.version,
     });
 
     // ---- Viewer ---------------------------------------------------------------------------------------------
@@ -623,6 +624,9 @@ function labelResources(stack: Stack, version: string) {
   const resourcesOnly = { excludeResourceTypes: ["aws:cdk:stack"] };
   Tags.of(stack).add("regolith:stack", Aws.STACK_NAME, resourcesOnly);
   Tags.of(stack).add("regolith:version", version, resourcesOnly);
+  // One account can hold several Regolith sites: every resource of this one carries the same deployment id, the
+  // stack's own unique id (the last part of its ARN), which stays the same through updates.
+  Tags.of(stack).add("regolith:deployment", deploymentIdOf(), resourcesOnly);
   for (const c of stack.node.findAll()) {
     if (!(c instanceof CfnResource)) continue;
     const note = describeResource(stack.resolve(c.logicalId) as string, c.cfnResourceType);
@@ -635,11 +639,17 @@ function labelResources(stack: Stack, version: string) {
         { Key: "regolith:component", Value: note.component },
         { Key: "regolith:stack", Value: Aws.STACK_NAME },
         { Key: "regolith:version", Value: version },
+        { Key: "regolith:deployment", Value: deploymentIdOf() },
       ]);
     const description = note.purpose.slice(0, 250);
     if (c instanceof iam.CfnRole && !c.description) c.description = `Regolith: ${description}`.slice(0, 1000);
     if (c instanceof lambda.CfnFunction && !c.description) c.description = `Regolith: ${description}`.slice(0, 256);
   }
+}
+
+/** This deployment's id: the unique part of the stack's ARN (arn:...:stack/<name>/<id>), as the API reports it too. */
+function deploymentIdOf(): string {
+  return Fn.select(2, Fn.split("/", Aws.STACK_ID));
 }
 
 /** Puts every CloudFormation resource under `scope` behind `condition`. */

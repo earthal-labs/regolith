@@ -35,6 +35,8 @@ export interface Receipt {
   also: { component: string; title: string; purpose: string; cost: string }[];
   /** The stack's page in the CloudFormation console. */
   consoleUrl?: string;
+  /** This site's deployment id (every resource's regolith:deployment tag) and the Regolith release it runs. */
+  deployment?: { id: string; version: string };
 }
 
 type State = { phase: "idle" | "loading" } | { phase: "error"; status: number; message: string } | { phase: "done"; receipt: Receipt };
@@ -197,6 +199,20 @@ export function ReceiptView({ receipt, onDelete }: { receipt: Receipt; onDelete?
           </div>
         </div>
         <dl className="regolith-receipt__facts">
+          {receipt.deployment?.version ? (
+            <div>
+              <dt>Regolith version</dt>
+              <dd>{receipt.deployment.version}</dd>
+            </div>
+          ) : null}
+          {receipt.deployment?.id ? (
+            <div className="regolith-receipt__fact--wide">
+              <dt>Deployment ID</dt>
+              <dd className="regolith-receipt__id" title="Every resource of this site is tagged regolith:deployment with this id">
+                {receipt.deployment.id}
+              </dd>
+            </div>
+          ) : null}
           <div>
             <dt>Resources</dt>
             <dd>{receipt.resources.length}</dd>

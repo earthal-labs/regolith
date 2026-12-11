@@ -45,13 +45,20 @@ describe("the stack's inventory", () => {
     expect(Object.values(resources).map((r) => r.Type)).not.toContain("AWS::CDK::Metadata");
   });
 
-  it("tags every taggable resource with its stack, component and version", () => {
+  it("tags every taggable resource with its stack, component, version and deployment id", () => {
     const untagged: string[] = [];
     for (const [id, r] of Object.entries(resources)) {
       const tags = (r.Properties?.Tags ?? r.Properties?.UserPoolTags) as { Key: string; Value: unknown }[] | Record<string, unknown> | undefined;
       if (!tags) continue;
       const get = (k: string) => (Array.isArray(tags) ? tags.find((t) => t.Key === k)?.Value : tags[k]);
-      if (get("regolith:component") !== describeResource(id, r.Type)!.component || get("regolith:version") !== "v9.9.9" || !get("regolith:stack"))
+      // The deployment id: the unique part of the stack's ARN, the same on every resource.
+      const deployment = JSON.stringify(get("regolith:deployment"));
+      if (
+        get("regolith:component") !== describeResource(id, r.Type)!.component ||
+        get("regolith:version") !== "v9.9.9" ||
+        !get("regolith:stack") ||
+        deployment !== JSON.stringify({ "Fn::Select": [2, { "Fn::Split": ["/", { Ref: "AWS::StackId" }] }] })
+      )
         untagged.push(id);
     }
     expect(untagged).toEqual([]);

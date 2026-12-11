@@ -16,6 +16,7 @@ export function demoReceipt(): Receipt {
       outputs: [],
     },
     consoleUrl: "https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1",
+    deployment: { id: "5f0c2a70-d6b1-11f0-9c2e-0a1b2c3d4e5f", version: "v0.9.0" },
     components: [...COMPONENTS],
     resources: RESOURCES.filter((r) => !r.when?.startsWith("CatalogOnDelete")).map((r, i) => ({
       logicalId: `${r.prefix}${i}`,

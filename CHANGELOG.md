@@ -7,6 +7,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Every resource carries a `regolith:deployment` tag: the stack's unique id (the last part of its ARN), the same
+  through updates, so one account can tell several Regolith sites apart. Organization > Deployment shows it with the
+  Regolith version the site runs (the receipt's new `deployment` field; the API gets `REGOLITH_VERSION`).
+- `GET /api/portal/items/owners`: every owner the caller may see, so cards name an item's owner by the member's name.
 - regolith-ui v0.44.0: Organization > Status lets an administrator Accept a kind of catalog check finding that can't
   truthfully be fixed (kept in the organization settings, out of the counts, with Undo).
 - Item pages: administrators can hand a dataset or web map to another member (Change owner, `GET`/`PUT
@@ -17,6 +21,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- regolith-ui v0.45.0: cards in a grid all the same size, owners named by their member name, My content's sharing as
+  one icon, and the Data tab reads tables joined to boundaries.
 - regolith-ui v0.43.0: one More actions menu on item pages, owner and thumbnail editing, web map pages filled in like
   dataset pages, an animated thumbnail that keeps its place, and "Browse catalog" on Home.
 - regolith-ui v0.42.1: plain titles on Status for the remaining kinds of catalog check findings.
