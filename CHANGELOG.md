@@ -95,6 +95,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- Editing or sharing a dataset whose id holds a slash (a collection in a sub-folder, such as the weather layers) answered
+  "doesn't exist": the item routes now take the whole id, whether the slash arrives encoded or not.
 - The home page's title, tagline and featured datasets showed only to signed-in people: signed out, the API refused
   `GET /api/portal/featured`, so visitors saw the catalog's own title. It now answers everyone (public items only), and the
   smoke test checks it.

@@ -71,6 +71,9 @@ export function createPortal({ call, table, adminEmail }) {
 }
 
 const seg = "([^/]+)";
+// Dataset ids can hold a slash (a collection in a sub-folder, "weather/temperature"), sent as %2F; some front ends decode it
+// before the function sees the path, so item routes take everything up to their last segment.
+const itemSeg = "(.+)";
 const ROUTES = [
   ["GET", "/me", (e) => e.me()],
   ["GET", "/roles", (e) => e.roles()],
@@ -94,9 +97,9 @@ const ROUTES = [
   ["POST", `/groups/${seg}/leave`, (e, [id]) => e.leaveGroup(id)],
   ["GET", `/groups/${seg}/items`, (e, [id]) => e.groupItems(id)],
   ["GET", "/items/mine", (e) => e.myItems()],
-  ["GET", `/items/${seg}/sharing`, async (e, [id]) => found(await e.getSharing(id), "That dataset doesn't exist or isn't shared with you.")],
-  ["PUT", `/items/${seg}/sharing`, (e, [id], _q, b) => setSharing(e, id, b)],
-  ["PATCH", `/items/${seg}/details`, (e, [id], _q, b) => itemDetailsEdit(e, id, b)],
+  ["GET", `/items/${itemSeg}/sharing`, async (e, [id]) => found(await e.getSharing(id), "That dataset doesn't exist or isn't shared with you.")],
+  ["PUT", `/items/${itemSeg}/sharing`, (e, [id], _q, b) => setSharing(e, id, b)],
+  ["PATCH", `/items/${itemSeg}/details`, (e, [id], _q, b) => itemDetailsEdit(e, id, b)],
   ["GET", "/featured", (e) => e.getFeatured()],
   ["PUT", "/featured", (e, _p, _q, b) => e.setFeatured(b)],
 ].map(([method, pattern, fn]) => ({ method, re: new RegExp(`^${pattern}$`), fn }));
