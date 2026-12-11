@@ -15,9 +15,12 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 - docs/traffic.md: where each request goes, what a flood costs, and the paid protections an owner can add.
 - regolith-ui v0.34.0 (viewer and API): thumbnails drawn from data are kept in the browser between visits, so a reload no
   longer redraws every card. Restricted datasets' thumbnails are never kept.
+- regolith-ui v0.35.0 (viewer and API): dataset cards show each collection's `regolith:summary`, and an item's "Covers" row
+  reads a short span to the day ("Dec 8 – 15, 2026").
 
 ### Changed
 
+- README's Status describes the stack as it is today.
 - Signed-out API reads (the home page's featured datasets, public web maps, "sign in first") are shared by CloudFront for a
   minute, so a busy home page costs one function call per edge per minute instead of one per view.
 - Browsers keep the viewer's hashed scripts and styles for a year and recheck its pages on every visit (CloudFront answers
