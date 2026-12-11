@@ -22,6 +22,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- The new Regolith logo: three tilted bands, blue over ink over teal. It is the viewer's favicon (with a `favicon.ico`
+  fallback), the mark above the sign-in form, and the README's header. A site's own favicon from Organization > Site still
+  replaces it. The files are in docs/brand/.
 - README's Status describes the stack as it is today.
 - Signed-out API reads (the home page's featured datasets, public web maps, "sign in first") are shared by CloudFront for a
   minute, so a busy home page costs one function call per edge per minute instead of one per view.

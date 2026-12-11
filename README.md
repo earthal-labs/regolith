@@ -1,5 +1,10 @@
 # Regolith
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/regolith-logo-dark.svg" />
+  <img src="docs/brand/regolith-logo.svg" alt="" width="240" />
+</picture>
+
 A Portolan catalog and map viewer in your own AWS account, from one CloudFormation stack: S3 holds the catalog, CloudFront serves it, and the viewer is
 static files built from [regolith-ui](https://github.com/earthal-labs/regolith-ui). No servers to manage.
 
