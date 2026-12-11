@@ -60,7 +60,12 @@ for (const [name, url] of Object.entries(pages)) {
   if (name === "map") {
     check(Boolean(res.headers.get("content-security-policy")), "the viewer sends a Content-Security-Policy");
     check(Boolean(res.headers.get("strict-transport-security")), "the viewer sends Strict-Transport-Security");
+    check(Boolean(res.headers.get("permissions-policy")), "the viewer sends a Permissions-Policy");
   }
+}
+{
+  const res = await get(new URL("third-party-licenses.md", viewer).href);
+  check(res.ok && (await res.text()).includes("maplibre-gl"), `the viewer ships its third-party licences (got ${res.status})`);
 }
 const assets = new Set(Object.entries(html).flatMap(([name, text]) => pageAssets(text, pages[name])));
 for (const url of assets) {

@@ -1,0 +1,33 @@
+# Weekly update PRs for npm packages, the ingest worker's Python packages and base image, and GitHub Actions. Minor and
+# patch updates come as one grouped PR per ecosystem. Merging one deploys (staging, then live), so each waits for its
+# checks and a person or thread to merge it. Security updates come as soon as an advisory is published.
+# regolith-ui is pinned to a release tag on purpose (CLAUDE.md): a thread moves the pin with the release's changes.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "@earthal-labs/regolith-ui"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /ingest
+    schedule:
+      interval: weekly
+    # The worker parses Portolan CLI's output, so moving its pin is a change of its own, tested by hand.
+    ignore:
+      - dependency-name: portolan-cli
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /ingest
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

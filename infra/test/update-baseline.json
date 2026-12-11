@@ -62,6 +62,12 @@
       "AllowedValues": ["Cognito", "OIDC", "None"],
       "Description": "Who may add data from the browser. Cognito: the stack makes a user pool (set AdminEmail). OIDC: your own OpenID Connect provider (Keycloak, Clerk, Auth0, Entra ID...). None: no web sign-in; publish with Portolan CLI."
     },
+    "SignInMfa": {
+      "Type": "String",
+      "Default": "Off",
+      "AllowedValues": ["Off", "Required"],
+      "Description": "Cognito only. Required: everyone signs in with a code from an authenticator app as well as their password, and sets the app up at their next sign-in. With your own provider, set this in the provider."
+    },
     "SiteTitle": {
       "Type": "String",
       "Default": "",
@@ -162,6 +168,18 @@
         "DeletionProtection": "INACTIVE",
         "EmailVerificationMessage": "The verification code to your new account is {####}",
         "EmailVerificationSubject": "Verify your new account",
+        "EnabledMfas": {
+          "Fn::If": [
+            "MfaRequired",
+            ["SOFTWARE_TOKEN_MFA"],
+            {
+              "Ref": "AWS::NoValue"
+            }
+          ]
+        },
+        "MfaConfiguration": {
+          "Fn::If": ["MfaRequired", "ON", "OFF"]
+        },
         "Policies": {
           "PasswordPolicy": {
             "MinimumLength": 12

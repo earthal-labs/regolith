@@ -216,6 +216,32 @@ describe("Add Data API", () => {
     expect((await call(handler, "GET", "/api/portal/me", viewer)).status).toBe(401);
   });
 
+  it("deletes a removed member's Cognito sign-in, and an untaken invitation's by its email", async () => {
+    const { handler, deleted } = setup({ userPoolId: "us-east-1_pool" });
+    await call(handler, "GET", "/api/portal/me", admin);
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+    await call(handler, "GET", "/api/portal/me", viewer);
+    const pending = await call(handler, "POST", "/api/portal/users", admin, { email: "later@example.org", role: "viewer" });
+    // A viewer can't remove anyone, and nothing leaves the pool.
+    expect((await call(handler, "DELETE", "/api/portal/users/admin-sub", viewer)).status).toBe(403);
+    expect(deleted).toEqual([]);
+    expect((await call(handler, "DELETE", "/api/portal/users/viewer-sub", admin)).status).toBe(204);
+    expect((await call(handler, "DELETE", `/api/portal/users/${pending.body.id}`, admin)).status).toBe(204);
+    expect(deleted).toEqual(["viewer-sub", "later@example.org"]);
+    expect((await call(handler, "GET", "/api/portal/me", viewer)).status).toBe(401);
+  });
+
+  it("leaves another provider's accounts alone when a member is removed", async () => {
+    const { handler, deleted } = setup();
+    await call(handler, "GET", "/api/portal/me", admin);
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+    await call(handler, "GET", "/api/portal/me", viewer);
+    expect((await call(handler, "DELETE", "/api/portal/users/viewer-sub", admin)).status).toBe(204);
+    expect(deleted).toEqual([]);
+  });
+
   it("finds the first administrator's email in UserInfo when the access token has none (Cognito access tokens never do)", async () => {
     const { handler } = setup();
     // A Cognito access token: client_id instead of aud, no email, no name.
