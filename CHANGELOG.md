@@ -7,6 +7,16 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Dataset history and lifecycle, on regolith-ui v0.37.0: Restore an earlier version (a `restore` job copies back the
+  bucket's object versions and logs a new version), Upload new version (`add.html?update=<id>`, a `replace` publish),
+  Delete (a `delete` job), and named styles saved into the catalog as Portolan style assets. docs/add-data.md.
+- Organization: Roles (custom roles), Access (starting role, default sharing and licence), Status (counts, catalog size,
+  and a `portolan check` of the published catalog as a `check` job) and Activity. The organization's name, link and
+  contact from Organization > Site become new datasets' host provider. Joining by email domain stays off: the stack's
+  Cognito pool takes no sign-ups.
+- The ingest task may list and read the catalog bucket's object versions (Restore); the API and the task share
+  `health/*` in the work bucket. No new resources.
+
 - Delete site (Organization > Deployment): an administrator types the stack's name, chooses whether the catalog and
   its data go too, and the stack deletes itself through CloudFormation as a new site remover role (inline permissions
   limited to this stack's resources). That role is kept, since a role can't delete itself; the docs say how to remove it.

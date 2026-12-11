@@ -10,12 +10,14 @@ import tempfile
 import unittest
 import unittest.mock
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from regolith_ingest import catalog, staging  # noqa: E402
+from regolith_ingest.catalog_ops import health_findings, restore_plan  # noqa: E402
 from regolith_ingest.jobs import Details, JobError, check_public_url, parse_job, slugify  # noqa: E402
 from regolith_ingest.portolan import Portolan, PortolanError, parse_report  # noqa: E402
 from regolith_ingest.runner import Settings, run_job  # noqa: E402
@@ -199,6 +201,9 @@ class FakeStore:
         self.objects = {}
         self.files = files or {}
         self.invalidations = []
+        self.history = {}
+        self.copied = []
+        self.deleted = []
 
     def get_json(self, bucket, key):
         return self.objects.get((bucket, key))
@@ -215,6 +220,28 @@ class FakeStore:
 
     def invalidate(self, distribution_id, paths):
         self.invalidations.append(paths)
+
+    # The versioned catalog bucket: (bucket, key) -> [(version_id, when, doc or None for a delete marker)].
+    def list_versions(self, bucket, prefix):
+        out = []
+        for (b, k), history in getattr(self, "history", {}).items():
+            if b != bucket or not k.startswith(prefix):
+                continue
+            for i, (vid, when, doc) in enumerate(history):
+                entry = {"Key": k, "VersionId": vid, "LastModified": when, "IsLatest": i == len(history) - 1}
+                if doc is None:
+                    entry["DeleteMarker"] = True
+                out.append(entry)
+        return out
+
+    def copy_version(self, bucket, key, version_id):
+        doc = next(d for v, _, d in self.history[(bucket, key)] if v == version_id)
+        self.copied.append((key, version_id))
+        self.objects[(bucket, key)] = doc
+
+    def delete_key(self, bucket, key):
+        self.deleted.append(key)
+        self.objects.pop((bucket, key), None)
 
 
 class FakePortolan(Portolan):
@@ -294,6 +321,132 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual([c[0] for c in portolan.calls], ["init", "add", "check"])
         self.assertEqual(status["result"]["datasets"][0]["featureCount"], 3)
         self.assertEqual(store.invalidations, [])
+
+
+def at(day):
+    return datetime(2026, 12, day, 12, tzinfo=UTC)
+
+
+VERSIONS = {
+    "current_version": "1.0.1",
+    "versions": [
+        {"version": "1.0.0", "created": "2026-12-01T12:00:00+00:00", "assets": {"parks.parquet": {}}, "changes": ["parks.parquet"]},
+        {"version": "1.0.1", "created": "2026-12-05T12:00:00+00:00", "assets": {"parks.parquet": {}, "extra.parquet": {}}, "changes": ["extra.parquet"]},
+    ],
+}
+
+
+class CatalogJobTests(unittest.TestCase):
+    def run_job(self, job, store):
+        store.objects[("work", f"jobs/{JOB_ID}/job.json")] = {"id": JOB_ID, **job}
+        return run_job(JOB_ID, Settings("work", "cat", distribution_id="E1", public_url="https://maps.example.org/"), store, FakePortolan())
+
+    def test_catalog_jobs_take_only_plain_paths_and_versions(self):
+        ok = parse_job({"id": JOB_ID, "kind": "restore", "target": {"path": "weather/temp", "version": "1.0.0", "parentKey": "catalog/weather/catalog.json"}})
+        self.assertEqual((ok.path, ok.version, ok.parent_key), ("weather/temp", "1.0.0", "catalog/weather/catalog.json"))
+        for target in ({"path": "../x", "version": "1.0.0"}, {"path": "a", "version": "latest"}, {"path": "a/../../b", "version": "1.0.0"}):
+            with self.subTest(target=target), self.assertRaises(JobError):
+                parse_job({"id": JOB_ID, "kind": "restore", "target": target})
+
+    def test_restore_puts_back_the_files_a_version_had_and_logs_a_new_version(self):
+        store = FakeStore()
+        store.history = {
+            ("cat", "catalog/parks/parks.parquet"): [("v1", at(1), {"n": 1}), ("v2", at(5), {"n": 2})],
+            ("cat", "catalog/parks/extra.parquet"): [("e1", at(5), {"x": 1})],
+            ("cat", "catalog/parks/collection.json"): [("c1", at(1), {"id": "parks", "title": "Old"}), ("c2", at(6), {"id": "parks", "title": "New"})],
+        }
+        for (b, k), h in store.history.items():
+            store.objects[(b, k)] = h[-1][2]
+        store.objects[("cat", "catalog/parks/versions.json")] = json.loads(json.dumps(VERSIONS))
+        store.objects[("cat", "catalog/versions.json")] = {"collections": {"parks": {"current_version": "1.0.1"}}}
+        status = self.run_job({"kind": "restore", "target": {"path": "parks", "collection": "parks", "version": "1.0.0"}}, store)
+        self.assertEqual(status["state"], "succeeded", status["error"])
+        self.assertEqual(sorted(store.copied), [("catalog/parks/collection.json", "c1"), ("catalog/parks/parks.parquet", "v1")])
+        self.assertEqual(store.deleted, ["catalog/parks/extra.parquet"])
+        log = store.objects[("cat", "catalog/parks/versions.json")]
+        self.assertEqual((log["current_version"], log["versions"][-1]["message"]), ("1.0.2", "Restored from 1.0.0"))
+        self.assertEqual(store.objects[("cat", "catalog/versions.json")]["collections"]["parks"]["current_version"], "1.0.2")
+        self.assertEqual(store.invalidations, [["/catalog/parks/*", "/catalog/versions.json"]])
+
+    def test_the_current_version_is_not_restored(self):
+        store = FakeStore()
+        store.objects[("cat", "catalog/parks/versions.json")] = json.loads(json.dumps(VERSIONS))
+        status = self.run_job({"kind": "restore", "target": {"path": "parks", "version": "1.0.1"}}, store)
+        self.assertEqual(status["state"], "failed")
+        self.assertIn("already the current one", status["error"])
+
+    def test_restore_plan_leaves_untouched_files_alone(self):
+        versions = [{"Key": "p/a", "VersionId": "1", "LastModified": at(1), "IsLatest": True}]
+        self.assertEqual(restore_plan(versions, at(3)), ([], []))
+
+    def test_delete_unlinks_the_dataset_then_deletes_its_files(self):
+        store = FakeStore()
+        store.objects[("cat", "catalog/catalog.json")] = {
+            "links": [{"rel": "child", "href": "./parks/collection.json"}, {"rel": "child", "href": "./roads/collection.json"}]
+        }
+        store.objects[("cat", "catalog/parks/collection.json")] = {"id": "parks"}
+        store.objects[("cat", "catalog/parks/parks.parquet")] = {}
+        store.objects[("cat", "catalog/versions.json")] = {"collections": {"parks": {}, "roads": {}}}
+        status = self.run_job({"kind": "delete", "target": {"path": "parks", "collection": "parks", "parentKey": "catalog/catalog.json"}}, store)
+        self.assertEqual(status["state"], "succeeded", status["error"])
+        self.assertEqual(store.objects[("cat", "catalog/catalog.json")]["links"], [{"rel": "child", "href": "./roads/collection.json"}])
+        self.assertEqual(sorted(store.deleted), ["catalog/parks/collection.json", "catalog/parks/parks.parquet"])
+        self.assertEqual(list(store.objects[("cat", "catalog/versions.json")]["collections"]), ["roads"])
+
+    def test_a_check_reads_the_documents_and_writes_the_findings(self):
+        store = FakeStore()
+        store.objects[("cat", "catalog/catalog.json")] = {}
+        store.objects[("cat", "catalog/parks/collection.json")] = {}
+        store.objects[("cat", "catalog/parks/parks.parquet")] = {}
+        status = self.run_job({"kind": "check"}, store)
+        self.assertEqual(status["state"], "succeeded", status["error"])
+        health = store.objects[("work", "health/latest.json")]
+        self.assertEqual((health["state"], health["findings"][0]["rule"], health["findings"][0]["dataset"]), ("idle", "PTL-X", "parks"))
+
+    def test_a_failed_check_says_why_on_the_status_page(self):
+        status = self.run_job({"kind": "check"}, FakeStore())
+        self.assertEqual(status["state"], "failed")
+        self.assertIn("nothing to check", status["error"])
+
+    def test_findings_sort_errors_first(self):
+        report = {
+            "data": {"findings": [{"severity": "info", "message": "i", "path": "catalog.json"}, {"severity": "error", "message": "e", "path": "a/b.json"}]}
+        }
+        self.assertEqual([f["severity"] for f in health_findings(report)], ["error", "info"])
+
+
+class ReplaceTests(unittest.TestCase):
+    def test_a_new_version_takes_the_old_data_file_s_name(self):
+        from regolith_ingest.runner import Steps
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "catalog"
+            coll = root / "parks"
+            coll.mkdir(parents=True)
+            (coll / "parks.parquet").write_text("old")
+            (coll / "parks.geojson").write_text("old")
+            catalog.write_json(
+                coll / "collection.json",
+                {
+                    "assets": {
+                        "parks": {"href": "./parks.parquet", "roles": ["data"]},
+                        "src": {"href": "./parks.geojson", "roles": ["source"]},
+                        "t": {"href": "./t.jpg", "roles": ["thumbnail"]},
+                    }
+                },
+            )
+            staged = Path(tmp) / "staged"
+            staged.mkdir()
+            upload = staged / "parks-2026.shp"
+            upload.write_text("new")
+            (staged / "parks-2026.dbf").write_text("new")
+            steps = Steps.__new__(Steps)
+            steps.root = root
+            steps.status = SimpleNamespace(note=lambda line: None)
+            files = steps.take_place_of("parks", [upload, staged / "parks-2026.dbf"])
+            self.assertEqual(sorted(p.name for p in files), ["parks.dbf", "parks.shp"])
+            self.assertFalse((coll / "parks.parquet").exists())
+            self.assertEqual(list(catalog.read_json(coll / "collection.json")["assets"]), ["t"])
 
 
 class PortolanTests(unittest.TestCase):

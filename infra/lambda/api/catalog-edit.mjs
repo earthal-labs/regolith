@@ -45,6 +45,49 @@ export function createCatalogEditor(aws, { prefix, now = () => new Date() }) {
   }
 
   return {
+    /**
+     * Where a dataset lives: its collection.json key and the key of the catalog that links it, or null. Jobs that
+     * change a dataset's files (delete, restore) are given these, so the worker never walks the catalog itself.
+     */
+    async locate(id) {
+      const found = await find(id);
+      return found ? { key: found.key, parentKey: found.parent?.key ?? null, doc: found.doc } : null;
+    },
+
+    /**
+     * Saves a named style into a dataset (POST /api/portal/items/:id/styles): the MapLibre style as
+     * styles/<slug>.json beside its collection.json, listed as a Portolan style asset. The default one also becomes
+     * regolith:symbology, so maps open with it, and the other style assets stop being "default".
+     */
+    async saveStyle(id, { title, symbology, default: isDefault = true, style }) {
+      const found = await find(id);
+      if (!found) throw new CatalogEditError(404, "That dataset isn't in the catalog.");
+      const slug = styleSlug(title);
+      const dir = posix.dirname(found.key);
+      const doc = found.doc;
+      const assets = doc.assets && typeof doc.assets === "object" ? doc.assets : {};
+      const paths = [`/${found.key}`];
+      const asset = { title, type: "application/json", roles: isDefault ? ["style", "default"] : ["style"] };
+      // Always a file: a MapLibre style (vector layers as drawn), with the symbology in its metadata. A raster's look is
+      // the symbology alone, so its style file has no layers.
+      const key = `${dir}/styles/${slug}.json`;
+      const base = style && typeof style === "object" ? style : { version: 8, sources: {}, layers: [] };
+      await aws.putCatalogJson(key, { ...base, name: title, metadata: { ...(base.metadata ?? {}), "regolith:symbology": symbology } });
+      paths.push(`/${key}`);
+      asset.href = `./styles/${slug}.json`;
+      if (isDefault) {
+        for (const a of Object.values(assets)) {
+          if (Array.isArray(a?.roles) && a.roles.includes("style")) a.roles = a.roles.filter((r) => r !== "default");
+        }
+        doc["regolith:symbology"] = symbology;
+      }
+      doc.assets = { ...assets, [`style-${slug}`]: asset };
+      doc.updated = now().toISOString();
+      await aws.putCatalogJson(found.key, doc);
+      await aws.invalidate(paths);
+      return { asset: `style-${slug}` };
+    },
+
     /** Writes the cleaned details into the dataset's collection. Throws CatalogEditError 404 when there is no such dataset. */
     async update(id, details) {
       const found = await find(id);
@@ -71,4 +114,17 @@ export function createCatalogEditor(aws, { prefix, now = () => new Date() }) {
       return next;
     },
   };
+}
+
+/** A style's file name from its title: lower case, a-z 0-9 and -, at most 48 characters. */
+export function styleSlug(title) {
+  return (
+    String(title)
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48)
+      .replace(/-+$/, "") || "style"
+  );
 }

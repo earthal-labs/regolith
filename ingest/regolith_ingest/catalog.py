@@ -70,7 +70,7 @@ MEDIA_NAMES = {
 }
 
 
-def apply_details(path: Path, details: Details, *, now: str, new: bool, keep_title: bool = False, host: dict[str, str] | None = None) -> dict[str, Any]:
+def apply_details(path: Path, details: Details, *, now: str, new: bool, keep_title: bool = False, host: dict[str, Any] | None = None) -> dict[str, Any]:
     """Write what the person typed into collection.json: title, description, tags, licence, source, publisher, dates.
 
     `host` is the catalog itself as a STAC provider with the "host" role, which Portolan's check asks for.
@@ -99,8 +99,14 @@ def apply_details(path: Path, details: Details, *, now: str, new: bool, keep_tit
             links = [link for link in doc.get("links", []) if not (link.get("rel") == "via" and link.get("type") == "text/html")]
             links.append({"rel": "via", "href": details.provider_url, "type": "text/html", "title": details.provider})
             doc["links"] = links
-    if host and host.get("name") and not any("host" in (p.get("roles") or []) for p in doc.get("providers", [])):
-        doc["providers"] = [*doc.get("providers", []), {**{k: v for k, v in host.items() if v}, "roles": ["host"]}]
+    if host and host.get("name"):
+        # The organization's own description (Organization > Site) replaces whatever host the dataset had; a host
+        # guessed from the catalog's title only fills a gap.
+        hosts = [p for p in doc.get("providers", []) if "host" in (p.get("roles") or [])]
+        if not hosts or host.get("official"):
+            entry = {k: v for k, v in host.items() if v and k != "official"}
+            others = [p for p in doc.get("providers", []) if "host" not in (p.get("roles") or [])]
+            doc["providers"] = [*others, {**entry, "roles": ["host"]}]
     # Name each file by what it is, so the item page and STAC browsers don't show bare file names.
     title = doc.get("title") or ""
     for asset in (doc.get("assets") or {}).values():

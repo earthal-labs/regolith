@@ -102,6 +102,20 @@ const ROUTES = [
   ["PATCH", `/items/${itemSeg}/details`, (e, [id], _q, b) => itemDetailsEdit(e, id, b)],
   ["GET", "/featured", (e) => e.getFeatured()],
   ["PUT", "/featured", (e, _p, _q, b) => e.setFeatured(b)],
+  // Organization settings, custom roles and the activity log: the engine's own rules (portal:configure).
+  ["GET", "/settings", (e) => e.getSettings()],
+  ["PUT", "/settings", (e, _p, _q, b) => e.setSettings(b)],
+  ["POST", "/roles", (e, _p, _q, b) => e.saveRole({ ...b, id: undefined })],
+  ["PUT", `/roles/${seg}`, (e, [id], _q, b) => e.saveRole({ ...b, id })],
+  ["DELETE", `/roles/${seg}`, (e, [id]) => e.deleteRole(id)],
+  ["GET", "/activity", (e) => e.listActivity()],
+  // A dataset's files: the engine says who may, index.mjs does the work (a worker job, or the catalog editor).
+  ["DELETE", `/items/${itemSeg}`, (e, [id]) => catalogJob(e, id, "delete")],
+  ["POST", `/items/${itemSeg}/restore`, (e, [id], _q, b) => catalogJob(e, id, "restore", { version: versionOf(b?.version) })],
+  ["POST", `/items/${itemSeg}/styles`, (e, [id], _q, b) => styleSave(e, id, b)],
+  ["GET", "/health", (e) => adminOnly(e, { [CATALOG_HEALTH]: "read" })],
+  ["POST", "/health", (e) => adminOnly(e, { [CATALOG_HEALTH]: "check" })],
+  ["GET", "/usage", (e) => adminOnly(e, { [CATALOG_USAGE]: usageCounts(e) })],
 ].map(([method, pattern, fn]) => ({ method, re: new RegExp(`^${pattern}$`), fn }));
 
 /** The most invitations one bulk request takes; the library's dialog sends batches of 50. */
@@ -157,6 +171,58 @@ function itemDetailsEdit(engine, id, body) {
 
 /** Marks a portal answer that asks index.mjs to write the catalog. */
 export const CATALOG_EDIT = Symbol("catalog edit");
+/** Marks an answer that asks index.mjs to start a catalog job (delete, restore) on a dataset. */
+export const CATALOG_JOB = Symbol("catalog job");
+/** Marks an answer that asks index.mjs to save a style into a dataset's collection. */
+export const STYLE_SAVE = Symbol("style save");
+/** Marks an answer that asks index.mjs to read ("read") or start ("check") the catalog check. */
+export const CATALOG_HEALTH = Symbol("catalog health");
+/** Marks an answer carrying the portal's own counts, to which index.mjs adds the catalog's. */
+export const CATALOG_USAGE = Symbol("catalog usage");
+
+const VERSION_RE = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
+function versionOf(value) {
+  if (typeof value !== "string" || !VERSION_RE.test(value)) throw new PortalHttpError(400, "Say which version to restore, such as 1.0.2.");
+  return value;
+}
+
+/** Datasets only: the owner (content:edit-own) or anyone with content:edit-any, as for details. */
+function catalogJob(engine, id, kind, extra = {}) {
+  if (MAP_ID_RE.test(id)) throw new PortalHttpError(400, kind === "delete" ? "Delete a web map from the map." : "Web maps keep no versions.");
+  if (!engine.canEditItemDetails(id)) throw new PortalHttpError(403, "Only the dataset's owner or an administrator can do that.");
+  return { [CATALOG_JOB]: { id, kind, ...extra } };
+}
+
+/** At most this many characters of style (the MapLibre style plus the symbology) in one save. */
+export const MAX_STYLE_CHARS = 200_000;
+
+function styleSave(engine, id, body) {
+  if (MAP_ID_RE.test(id)) throw new PortalHttpError(400, "Save a web map's look by saving the map.");
+  if (!engine.canEditItemDetails(id)) throw new PortalHttpError(403, "Only the dataset's owner or an administrator can save its styles.");
+  const title = typeof body?.title === "string" ? body.title.trim() : "";
+  if (!title || title.length > 80) throw new PortalHttpError(400, "Give the style a name of up to 80 characters.");
+  if (!body.symbology || typeof body.symbology !== "object") throw new PortalHttpError(400, "There is no style to save.");
+  if (body.style !== undefined && (typeof body.style !== "object" || body.style === null || Array.isArray(body.style)))
+    throw new PortalHttpError(400, "The map style must be a JSON object.");
+  if (JSON.stringify(body).length > MAX_STYLE_CHARS) throw new PortalHttpError(413, "That style is too large to save.");
+  return { [STYLE_SAVE]: { id, style: { title, symbology: body.symbology, default: body.default !== false, ...(body.style ? { style: body.style } : {}) } } };
+}
+
+async function adminOnly(engine, value) {
+  const self = await engine.me();
+  if (!self?.privileges?.includes("portal:configure")) throw new PortalHttpError(403, "Only administrators can see this.");
+  return value;
+}
+
+/** Members, groups and saved maps, from the portal's own state. */
+function usageCounts(engine) {
+  const state = engine.toState();
+  return {
+    members: state.users.filter((u) => u.status !== "disabled").length,
+    groups: state.groups.length,
+    maps: Object.keys(state.items ?? {}).filter((id) => MAP_ID_RE.test(id)).length,
+  };
+}
 
 /** Finds the route for a method and the path after /api/portal; null when there is none. */
 export function matchPortalRoute(method, subPath) {

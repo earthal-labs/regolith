@@ -5,7 +5,8 @@
 //   *    /api/portal/*       members, groups, sharing, featured content (regolith-ui's portal API)
 //   *    /api/maps[/{id}]    saved web maps (regolith-ui's web map API); reading needs no sign-in for public maps
 //   POST /api/uploads        presigned PUT URLs for the files a person is about to upload
-//   POST /api/jobs           start an inspect or publish job (an ECS Fargate task running Portolan CLI)
+//   POST /api/jobs           start an inspect or publish job (an ECS Fargate task running Portolan CLI); the portal
+//                            routes start delete, restore and check jobs on the same task
 //   GET  /api/jobs/{id}      the job's status document, written by the task as it goes
 //   GET  /api/receipt        administrators: everything this stack made, live from CloudFormation (./receipt.mjs)
 //   POST /api/site/delete    administrators: Delete site (Organization > Deployment), after the stack's name is typed
@@ -14,7 +15,7 @@
 import { randomUUID } from "node:crypto";
 import { AuthError, createVerifier } from "./oidc.mjs";
 import { createMaps, MapsError } from "./maps.mjs";
-import { CATALOG_EDIT, createPortal, matchPortalRoute, PortalHttpError } from "./portal.mjs";
+import { CATALOG_EDIT, CATALOG_HEALTH, CATALOG_JOB, CATALOG_USAGE, createPortal, matchPortalRoute, PortalHttpError, STYLE_SAVE } from "./portal.mjs";
 import { CatalogEditError, createCatalogEditor } from "./catalog-edit.mjs";
 import { buildReceipt } from "./receipt.mjs";
 import { lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
@@ -276,6 +277,100 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     return { ...out, claims };
   }
 
+  /**
+   * Writes a job and its first status, then starts the ingest task on it. A task that can't start leaves a failed
+   * status behind and throws 503.
+   */
+  async function startJob(job) {
+    await aws.putJson(`jobs/${job.id}/job.json`, job);
+    const status = (state, error = "") => ({ id: job.id, kind: job.kind, state, steps: [], result: {}, error, log: [], updated: now().toISOString() });
+    await aws.putJson(`jobs/${job.id}/status.json`, status("queued"));
+    try {
+      await aws.runTask(job.id);
+    } catch (e) {
+      console.error(e);
+      await aws.putJson(`jobs/${job.id}/status.json`, status("failed", "The job could not start. Try again in a minute."));
+      throw new HttpError(503, "The job could not start. Try again in a minute.");
+    }
+    return job.id;
+  }
+
+  /** Adds one line to the activity log as the caller (a publish, a restore), after the work itself. Best effort. */
+  async function record(event, action, target, detail) {
+    try {
+      await runAs(event, async (engine) => engine.record(action, target, detail));
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  /** A dataset's catalog job (delete, restore): its place in the catalog, then the worker does the rest. */
+  async function datasetJob(event, member, { id, kind, version }) {
+    const where = await catalogEditor.locate(id);
+    if (!where) throw new CatalogEditError(404, "That dataset isn't in the catalog.");
+    const prefix = `${settings.catalogPrefix ?? "catalog"}/`;
+    const dir = where.key.slice(prefix.length, -"/collection.json".length);
+    const job = {
+      id: randomUUID(),
+      kind,
+      source: { type: "catalog" },
+      target: { collection: String(where.doc.id ?? ""), path: dir, parentKey: where.parentKey, ...(version ? { version } : {}) },
+      requestedBy: member.id,
+      requested: now().toISOString(),
+    };
+    await startJob(job);
+    const name = typeof where.doc.title === "string" ? where.doc.title : id;
+    if (kind === "delete") {
+      // The portal forgets the dataset too (its sharing, its place in groups and featured content).
+      await runAs(event, async (engine) => {
+        if (engine.canEditItem(id)) await engine.removeItem(id);
+        else engine.record("item.delete", { id, name, kind: "item" });
+      });
+    } else await record(event, "item.restore", { id, name, kind: "item" }, version);
+    return job.id;
+  }
+
+  /** The last catalog check (health/latest.json), with a check whose task died reported as failed. */
+  async function catalogHealth() {
+    const doc = (await aws.getJson("health/latest.json")) ?? { checked: null, state: "idle", findings: [] };
+    if (doc.state === "running" && doc.job) {
+      const status = await aws.getJson(`jobs/${doc.job}/status.json`);
+      if (status?.state === "failed") return { ...doc, state: "failed", error: status.error || "The check didn't finish." };
+    }
+    const { job, ...report } = doc;
+    void job;
+    return report;
+  }
+
+  /** Starts a catalog check unless one started less than 20 minutes ago is still running. */
+  async function startCheck(member) {
+    const doc = (await aws.getJson("health/latest.json")) ?? { checked: null, state: "idle", findings: [] };
+    const fresh = doc.state === "running" && Date.parse(doc.started ?? "") > now().getTime() - 20 * 60 * 1000;
+    if (fresh) return catalogHealth();
+    const id = randomUUID();
+    await aws.putJson("health/latest.json", { ...doc, state: "running", job: id, started: now().toISOString(), error: undefined });
+    try {
+      await startJob({ id, kind: "check", source: { type: "catalog" }, target: {}, requestedBy: member.id, requested: now().toISOString() });
+    } catch (e) {
+      await aws.putJson("health/latest.json", { ...doc, state: "failed", error: "The check could not start. Try again in a minute." });
+      throw e;
+    }
+    return catalogHealth();
+  }
+
+  /** How much the catalog holds, from its root versions.json (Portolan keeps each collection's size there). */
+  async function usage(counts) {
+    const prefix = settings.catalogPrefix ?? "catalog";
+    const versions = await aws.getCatalogJson(`${prefix}/versions.json`).catch(() => null);
+    const collections = versions && typeof versions.collections === "object" ? Object.values(versions.collections) : [];
+    const storageBytes = collections.reduce((n, c) => n + (Number.isFinite(c?.total_size_bytes) ? c.total_size_bytes : 0), 0);
+    return {
+      ...counts,
+      ...(versions ? { datasets: collections.length, storageBytes } : {}),
+      billingHref: "https://console.aws.amazon.com/billing/home#/bills",
+    };
+  }
+
   const maps = createMaps({ portal, aws, now });
   const catalogEditor = createCatalogEditor(aws, { prefix: settings.catalogPrefix ?? "catalog", now });
 
@@ -359,16 +454,32 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         return json(200, value);
       }
       // The home page and site brand may carry a small logo and tab icon inline (up to 40,000 characters each).
-      const body = method === "GET" || method === "DELETE" ? {} : parseBody(event, subPath === "/featured" ? 192 * 1024 : undefined);
+      const body =
+        method === "GET" || method === "DELETE" ? {} : parseBody(event, subPath === "/featured" || subPath.endsWith("/styles") ? 256 * 1024 : undefined);
       const query = new URLSearchParams(event.rawQueryString ?? "");
       const { member, value } = await runAs(event, (engine) => route.fn(engine, route.params, query, body ?? {}));
       if (!member) return json(401, { message: "You're signed in, but not a member of this organization. Ask an administrator to invite you." });
       // Item details: the engine said yes; now write the dataset's collection.json.
       if (value && typeof value === "object" && CATALOG_EDIT in value) {
         const { id, details } = value[CATALOG_EDIT];
-        await catalogEditor.update(id, details);
+        const next = await catalogEditor.update(id, details);
+        await record(event, "item.edit", { id, name: typeof next?.title === "string" ? next.title : id, kind: "item" });
         return { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" };
       }
+      if (value && typeof value === "object" && CATALOG_JOB in value) {
+        const job = await datasetJob(event, member, value[CATALOG_JOB]);
+        return json(202, { job });
+      }
+      if (value && typeof value === "object" && STYLE_SAVE in value) {
+        const { id, style } = value[STYLE_SAVE];
+        const saved = await catalogEditor.saveStyle(id, style);
+        await record(event, "item.style", { id, kind: "item" }, style.title);
+        return json(200, saved);
+      }
+      if (value && typeof value === "object" && CATALOG_HEALTH in value) {
+        return json(200, value[CATALOG_HEALTH] === "check" ? await startCheck(member) : await catalogHealth());
+      }
+      if (value && typeof value === "object" && CATALOG_USAGE in value) return json(200, await usage(value[CATALOG_USAGE]));
       // After the portal saved the invitation: with Cognito, the person also needs a sign-in. With another provider,
       // the administrator creates it there; the portal matches it by verified email on first sign-in.
       if (method === "POST" && subPath === "/users" && settings.userPoolId) {
@@ -465,42 +576,22 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
       // The publisher is whoever is signed in. The browser can't name someone else. Their email stays out: the
       // catalog is public files, and a published address is a harvested one.
       const publisher = person.name ? { name: person.name, ...(person.picture ? { logo: person.picture } : {}) } : undefined;
+      // The host is the organization, as its administrators describe it on Organization > Site.
+      const { value: featured } = await portal.view(null, (engine) => engine.getFeatured());
+      const profile = featured?.profile ?? {};
+      const host = profile.name
+        ? { name: profile.name, ...(profile.url ? { url: profile.url } : {}), ...(profile.email ? { email: profile.email } : {}) }
+        : undefined;
       const job = {
         id,
         kind: body.kind,
         source: body.source,
         target: body.target ?? {},
-        details: { ...details, publisher },
+        details: { ...details, publisher, ...(host ? { host } : {}) },
         requestedBy: person.sub,
         requested: now().toISOString(),
       };
-      await aws.putJson(`jobs/${id}/job.json`, job);
-      await aws.putJson(`jobs/${id}/status.json`, {
-        id,
-        kind: job.kind,
-        state: "queued",
-        steps: [],
-        result: {},
-        error: "",
-        log: [],
-        updated: now().toISOString(),
-      });
-      try {
-        await aws.runTask(id);
-      } catch (e) {
-        console.error(e);
-        await aws.putJson(`jobs/${id}/status.json`, {
-          id,
-          kind: job.kind,
-          state: "failed",
-          steps: [],
-          result: {},
-          error: "The job could not start. Try again in a minute.",
-          log: [],
-          updated: now().toISOString(),
-        });
-        throw new HttpError(503, "The job could not start. Try again in a minute.");
-      }
+      await startJob(job);
       return { id };
     },
   };
@@ -556,6 +647,16 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         if (!JOB_ID_RE.test(jobMatch[1])) throw new HttpError(400, "Not a job id");
         const status = await aws.getJson(`jobs/${jobMatch[1]}/status.json`);
         if (!status) throw new HttpError(404, "No such job");
+        // A finished publish goes in the activity log once, by the person following it.
+        if (status.kind === "publish" && status.state === "succeeded" && !status.logged) {
+          const job = await aws.getJson(`jobs/${jobMatch[1]}/job.json`);
+          const target = job?.target ?? {};
+          const action = target.append || target.replace ? "item.update" : "item.add";
+          for (const d of status.result?.datasets ?? []) {
+            if (typeof d?.id === "string") await record(event, action, { id: d.id, name: typeof d.title === "string" ? d.title : d.id, kind: "item" });
+          }
+          await aws.putJson(`jobs/${jobMatch[1]}/status.json`, { ...status, logged: true });
+        }
         return json(200, status);
       }
       return json(200, await route(event, who));

@@ -34,6 +34,8 @@ export interface AddDataWizardProps {
   datasets: CatalogDataset[];
   /** Link to a published dataset in the portal. */
   datasetHref: (id: string) => string;
+  /** Upload new version: the dataset whose data the upload replaces (add.html?update=<id>). */
+  update?: string;
 }
 
 interface Details {
@@ -47,7 +49,7 @@ interface Details {
   provider: string;
   providerUrl: string;
   datetime: string;
-  mode: "new" | "append";
+  mode: "new" | "append" | "replace";
   appendTo: string;
 }
 
@@ -69,7 +71,8 @@ const emptyDetails: Details = {
 const formatBytes = (n: number) =>
   n < 1024 ** 2 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`;
 
-export function AddDataWizard({ api, datasets, datasetHref }: AddDataWizardProps) {
+export function AddDataWizard({ api, datasets, datasetHref, update }: AddDataWizardProps) {
+  const startDetails: Details = update ? { ...emptyDetails, mode: "replace", appendTo: update } : emptyDetails;
   const [step, setStep] = useState<StepId>("source");
   const [source, setSource] = useState<SourceType>("upload");
   const [files, setFiles] = useState<File[]>([]);
@@ -78,7 +81,7 @@ export function AddDataWizard({ api, datasets, datasetHref }: AddDataWizardProps
   const [progress, setProgress] = useState<{ loaded: number; total: number } | null>(null);
   const [inspect, setInspect] = useState<JobStatus | null>(null);
   const [layers, setLayers] = useState<string[]>([]);
-  const [details, setDetails] = useState<Details>(emptyDetails);
+  const [details, setDetails] = useState<Details>(startDetails);
   const [publish, setPublish] = useState<JobStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -142,11 +145,11 @@ export function AddDataWizard({ api, datasets, datasetHref }: AddDataWizardProps
     setBusy(true);
     abort.current = new AbortController();
     try {
-      const append = details.mode === "append";
+      const append = details.mode !== "new";
       const req: JobRequest = {
         kind: "publish",
         source: sourceRequest(),
-        target: { collection: append ? details.appendTo : details.id, append },
+        target: { collection: append ? details.appendTo : details.id, append, ...(details.mode === "replace" ? { replace: true } : {}) },
         details: {
           title: append ? undefined : details.title,
           description: details.description,
@@ -176,7 +179,7 @@ export function AddDataWizard({ api, datasets, datasetHref }: AddDataWizardProps
     setProgress(null);
     setInspect(null);
     setPublish(null);
-    setDetails(emptyDetails);
+    setDetails(startDetails);
     setError(null);
   }
 
@@ -185,7 +188,7 @@ export function AddDataWizard({ api, datasets, datasetHref }: AddDataWizardProps
   const idTaken = details.mode === "new" && ids.has(details.id);
   const idValid = /^[a-z0-9][a-z0-9_-]{0,62}$/.test(details.id);
   const detailsReady =
-    (details.mode === "append" ? !!details.appendTo : !!details.title.trim() && idValid && !idTaken) &&
+    (details.mode !== "new" ? !!details.appendTo : !!details.title.trim() && idValid && !idTaken) &&
     !!details.license &&
     (details.license !== "other" || /^https:\/\//.test(details.licenseUrl));
   const checkReady = source === "external" || (inspect?.state === "succeeded" && (!isService || layers.length > 0));
@@ -220,6 +223,7 @@ export function AddDataWizard({ api, datasets, datasetHref }: AddDataWizardProps
 
         {step === "source" ? (
           <SourceStep
+            uploadOnly={!!update}
             source={source}
             setSource={setSource}
             files={files}
@@ -244,7 +248,7 @@ export function AddDataWizard({ api, datasets, datasetHref }: AddDataWizardProps
               <button type="button" className="rgl-button" onClick={reset}>
                 Add more data
               </button>
-              <a className="rgl-button rgl-button--primary" href={datasetHref(details.mode === "append" ? details.appendTo : details.id)}>
+              <a className="rgl-button rgl-button--primary" href={datasetHref(details.mode !== "new" ? details.appendTo : details.id)}>
                 View the dataset
               </a>
             </>
@@ -308,6 +312,8 @@ function prettify(name: string): string {
 
 // ---- Step 1: source -------------------------------------------------------------------------------------------
 function SourceStep(props: {
+  /** Upload new version takes a file only. */
+  uploadOnly?: boolean;
   source: SourceType;
   setSource: (s: SourceType) => void;
   files: File[];
@@ -315,12 +321,12 @@ function SourceStep(props: {
   url: string;
   setUrl: (u: string) => void;
 }) {
-  const { source, setSource, files, setFiles, url, setUrl } = props;
+  const { source, setSource, files, setFiles, url, setUrl, uploadOnly } = props;
   const name = useId();
   const chosen = SOURCES.find((s) => s.type === source)!;
   return (
     <>
-      <fieldset className="regolith-sources">
+      <fieldset className="regolith-sources" hidden={uploadOnly}>
         <legend className="regolith-sr">Source</legend>
         {SOURCES.map((s) => (
           <label key={s.type} className={`regolith-source${s.type === source ? " regolith-source--on" : ""}`}>
@@ -552,7 +558,7 @@ function DetailsStep(props: {
   };
   return (
     <div className="regolith-form">
-      {datasets.length ? (
+      {datasets.length && d.mode !== "replace" ? (
         <SegmentedControl
           label="Add as"
           options={[
@@ -563,7 +569,7 @@ function DetailsStep(props: {
           onChange={(mode) => set({ mode })}
         />
       ) : null}
-      {d.mode === "append" ? (
+      {d.mode === "replace" ? null : d.mode === "append" ? (
         <div className="rgl-textfield">
           <label htmlFor={appendId} className="rgl-textfield__label">
             Dataset
@@ -681,7 +687,7 @@ function ReviewStep(props: {
   const rows: [string, ReactNode][] = [
     ["Source", source === "upload" ? `${files.length} file${files.length === 1 ? "" : "s"} from your device` : url],
     ...(layers ? ([["Layers", String(layers)]] as [string, ReactNode][]) : []),
-    d.mode === "append" ? ["Adds to", d.appendTo] : ["Title", d.title],
+    d.mode === "replace" ? ["New version of", d.appendTo] : d.mode === "append" ? ["Adds to", d.appendTo] : ["Title", d.title],
     ...(d.mode === "new" ? ([["Id", d.id]] as [string, ReactNode][]) : []),
     ["Licence", licence],
     ...(d.provider ? ([["Source", d.provider]] as [string, ReactNode][]) : []),

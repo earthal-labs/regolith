@@ -257,16 +257,21 @@ export class AddData extends Construct {
     work.grantRead(task.taskRole, "uploads/*");
     work.grantRead(task.taskRole, "jobs/*");
     work.grantPut(task.taskRole, "jobs/*");
+    // Catalog check results, shown on Organization > Status.
+    work.grantReadWrite(task.taskRole, "health/*");
     task.taskRole.addToPrincipalPolicy(
       new iam.PolicyStatement({
-        actions: ["s3:ListBucket"],
+        // ListBucketVersions: restoring a dataset's earlier version reads the bucket's object versions.
+        actions: ["s3:ListBucket", "s3:ListBucketVersions"],
         resources: [catalogBucket.bucketArn],
         conditions: { StringLike: { "s3:prefix": [props.catalogPrefix, `${props.catalogPrefix}/*`] } },
       }),
     );
     task.taskRole.addToPrincipalPolicy(
       new iam.PolicyStatement({
-        actions: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+        // GetObjectVersion: copying an earlier version back (Restore). DeleteObject only adds delete markers in the
+        // versioned bucket; nothing here may delete an object version.
+        actions: ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
         resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*`)],
       }),
     );
@@ -325,6 +330,7 @@ export class AddData extends Construct {
     // The install receipt: read-only, and only this stack.
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks", "cloudformation:ListStackResources"], resources: [Aws.STACK_ID] }));
     work.grantReadWrite(fn, "jobs/*");
+    work.grantReadWrite(fn, "health/*");
     // Saved web maps (maps/<id>.json): read, written and deleted only through the API, which checks sharing.
     work.grantReadWrite(fn, "maps/*");
     work.grantDelete(fn, "maps/*");
