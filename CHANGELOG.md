@@ -7,6 +7,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- regolith-ui v0.41.0: Sign out beside Edit profile on Account, and Organization > Status usage styled again.
+- Organization > Deployment: Delete site looks like Account's Delete account: a "Delete site" heading over a red-edged
+  card, what it does at the left and the button at the right.
+
 - regolith-ui v0.40.0 (viewer and API): Account is a plain settings page (Profile, Sign-in, Delete account cards), Home
   has its full-height band back with a richer Recently updated panel, and Organization > Status shows why a failed first
   check failed (v0.39.0).

@@ -8,7 +8,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@earthal-labs/regolith-ui": "github:earthal-labs/regolith-ui#v0.40.0",
+    "@earthal-labs/regolith-ui": "github:earthal-labs/regolith-ui#v0.41.0",
     "aws-cdk-lib": "^2.278.0",
     "constructs": "^10.8.1"
   },
