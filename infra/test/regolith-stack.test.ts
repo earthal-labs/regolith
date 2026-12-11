@@ -135,14 +135,22 @@ describe("RegolithStack", () => {
     expect(Buffer.byteLength(code)).toBeLessThan(4096);
   });
 
-  it("lets nothing but the catalog bucket outlive the stack", () => {
+  it("lets nothing but the catalog bucket and the site remover role outlive the stack", () => {
     for (const [id, r] of Object.entries(json.Resources)) {
       if (r.Type === "AWS::S3::Bucket") continue;
+      // Delete site's CloudFormation role: it can't delete itself, so it is kept (and has its permissions inline, so
+      // none of them are deleted while it is still working). Nothing else may join it.
+      if (id.startsWith("AddDataSiteRemoverRole")) {
+        expect(r.DeletionPolicy).toBe("Retain");
+        expect(r.Properties!.Policies).toBeDefined();
+        expect(ofType("AWS::IAM::Policy").some(([, p]) => JSON.stringify(p.Properties!.Roles).includes(id))).toBe(false);
+        continue;
+      }
       expect([undefined, "Delete"], `${id} would be left behind`).toContain(r.DeletionPolicy);
     }
     // Log groups are created by the stack (not left to Lambda or ECS), so they go with it: one per Lambda (catalog
-    // emptier, work-bucket emptier, viewer upload, API) and the ingest task's.
-    expect(ofType("AWS::Logs::LogGroup")).toHaveLength(6);
+    // emptier, work-bucket emptier, viewer upload, API, Delete site) and the ingest task's.
+    expect(ofType("AWS::Logs::LogGroup")).toHaveLength(7);
     for (const [, fn] of ofType("AWS::Lambda::Function")) expect(fn.Properties!.LoggingConfig).toBeDefined();
     for (const [, task] of ofType("AWS::ECS::TaskDefinition")) {
       const defs = task.Properties!.ContainerDefinitions as { LogConfiguration: { Options: Record<string, unknown> } }[];

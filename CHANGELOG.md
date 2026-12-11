@@ -7,6 +7,11 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Delete site (Organization > Deployment): an administrator types the stack's name, chooses whether the catalog and
+  its data go too, and the stack deletes itself through CloudFormation as a new site remover role (inline permissions
+  limited to this stack's resources). That role is kept, since a role can't delete itself; the docs say how to remove it.
+  The page also links the stack in the CloudFormation console, to watch the delete or finish it by hand.
+
 - `WebAclArn`: attach a web ACL to the distribution, such as the one a CloudFront flat-rate plan makes in the console, so a
   stack update keeps it attached instead of trying to remove it. docs/traffic.md has the plan upgrade steps.
 - Your own domain: `DomainName` and `CertificateArn` (an ACM certificate in us-east-1) serve the site at your address. Sign-in

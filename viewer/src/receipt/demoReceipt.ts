@@ -12,9 +12,10 @@ export function demoReceipt(): Receipt {
       description: "Regolith dev",
       created: "2026-12-01T17:00:00Z",
       updated: now,
-      parameters: [],
+      parameters: [{ key: "CatalogOnDelete", value: "Retain" }],
       outputs: [],
     },
+    consoleUrl: "https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1",
     components: [...COMPONENTS],
     resources: RESOURCES.filter((r) => !r.when?.startsWith("CatalogOnDelete")).map((r, i) => ({
       logicalId: `${r.prefix}${i}`,

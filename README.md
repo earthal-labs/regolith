@@ -56,6 +56,8 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
   API reads included; the API has a rate ceiling. What a flood costs and the paid protections you can add are in
   [docs/traffic.md](docs/traffic.md).
 - **Clean deletes**: deleting the stack removes everything it made, log groups included, except the catalog bucket (unless `CatalogOnDelete=Delete`).
+  Administrators can also delete the site from Organization > Deployment, which leaves one IAM role behind
+  ([docs/deploy.md](docs/deploy.md#from-the-site-delete-site)).
 - **Nothing unexplained**: every resource the stack makes is listed with its purpose, cost and delete behaviour in
   [docs/resources.md](docs/resources.md), tagged `regolith:component`, and named after the stack. After an install, administrators see the live list at
   `/receipt.html` (the `ReceiptUrl` output); `pnpm stack:receipt` prints it from a terminal, and each Deploy run puts it in its summary.
