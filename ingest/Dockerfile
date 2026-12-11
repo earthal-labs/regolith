@@ -6,6 +6,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HOME=/home/i
 
 RUN useradd --create-home --home-dir /home/ingest --uid 10001 ingest
 
+# rasterio's wheel links the system's expat, which the slim image no longer ships: without it every raster read and
+# `portolan check` fail on import.
+RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt
 

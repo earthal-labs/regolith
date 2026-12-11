@@ -71,3 +71,5 @@ jobs:
           docker run --rm --network none --entrypoint portolan "$image" --version
           docker run --rm --network none --entrypoint python "$image" -c "import duckdb; c=duckdb.connect(); c.execute('LOAD spatial'); c.execute('LOAD httpfs'); print('extensions ok')"
           docker run --rm --network none --entrypoint python "$image" -c "import regolith_ingest.runner; print('worker imports ok')"
+          docker run --rm --network none --entrypoint python "$image" -c "import rasterio; print('rasterio', rasterio.__version__)"
+          docker run --rm --network none --entrypoint portolan "$image" check --help > /dev/null
