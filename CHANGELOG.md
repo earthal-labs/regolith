@@ -7,6 +7,12 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Organization-wide banner (regolith-ui v0.47.0): administrators turn on a notice under the top bar of every page from
+  Organization > Site > Banner, with a type (info, warning, critical), an optional link and time window, and whether
+  visitors may close it. It is stored with the site's other settings; signed-out visitors see a change within a minute.
+- A new stack's first page sits under the site bar (sign-in, the banner), says the catalog is empty, and offers Add data
+  in the browser, with the Portolan CLI steps one click away. Stacks without sign-in show the CLI steps directly.
+
 - `SignInMfa` parameter (default `Off`): `Required` makes everyone using the stack's Cognito sign-in add an
   authenticator app (one-time codes) at their next sign-in. Changing it is an in-place update of the user pool.
 - The viewer sends a Permissions-Policy (camera, microphone, payment and USB off; location and full screen for its own

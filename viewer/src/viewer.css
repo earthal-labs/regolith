@@ -5,14 +5,38 @@ body,
   margin: 0;
 }
 
-/* The getting-started screen of a stack with no catalog yet. Library tokens keep it in the same look. */
+/* The first-run page of a stack with no catalog yet, under the site bar. Library tokens keep it in the same look. */
 .regolith-start {
-  max-width: 40rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  max-width: 44rem;
   margin: 0 auto;
-  padding: 3rem 1.25rem;
+  padding-block: 1rem 2rem;
   font-family: var(--rgl-font, system-ui, sans-serif);
   line-height: 1.5;
   color: var(--rgl-text, #1c2430);
+}
+
+.regolith-start__cli {
+  padding: 1rem 1.25rem;
+  background: var(--rgl-bg, #fff);
+  border: 1px solid var(--rgl-border, #d5dbe3);
+  border-radius: var(--rgl-radius, 6px);
+}
+
+.regolith-start__cli summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.regolith-start__cli[open] summary {
+  margin-block-end: 0.75rem;
+}
+
+.regolith-start__steps {
+  margin: 0 0 1rem;
+  padding-inline-start: 1.25rem;
 }
 
 .regolith-start pre {
@@ -30,7 +54,7 @@ body,
 
 /* The page links in the header subtitle (map <-> portal) use the library's accent, not browser blue. */
 .rgl-headerbar__subtitle a,
-.regolith-start a {
+.regolith-start a:not(.rgl-button) {
   color: var(--rgl-accent, #1d5fb8);
 }
 
@@ -39,7 +63,8 @@ body,
 }
 
 .regolith-start__version {
-  margin-top: 2rem;
+  margin: 0;
+  text-align: center;
   font-size: 0.875rem;
   color: var(--rgl-muted, #5a6573);
 }

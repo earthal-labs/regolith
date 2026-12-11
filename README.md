@@ -49,8 +49,9 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
   `catalog/`, the viewer under `viewer/`. Nobody reads the bucket directly.
 - **CloudFront** with Origin Access Control. `/` serves the viewer. `/catalog/*` serves the catalog with CORS and range requests, so PMTiles, COG and
   GeoParquet work in the browser, and QGIS or any STAC client can read it too.
-- **Viewer**: the map at `/` (`CatalogExplorerApp`) and a dataset portal at `/portal.html` (`CatalogPortalApp`). A new stack shows how to publish data
-  until the first push.
+- **Viewer**: the map at `/` (`CatalogExplorerApp`) and a dataset portal at `/portal.html` (`CatalogPortalApp`). A new stack says its catalog is
+  empty and offers Add data (or the Portolan CLI steps) until the first dataset. Administrators can put a banner under the top bar of every page
+  (maintenance, an outage, news) from Organization > Site > Banner.
 - **Publishing from outside**: an optional writer role for pipelines and short cache lifetimes for catalog
   JSON. See [docs/publishing.md](docs/publishing.md).
 - **Add Data**: a four-step wizard at `/add.html` (source, check, details, add) for uploads, file URLs, REST feature services, WFS and Carto. A Fargate task
