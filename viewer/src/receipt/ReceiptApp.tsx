@@ -1,7 +1,7 @@
 // The install receipt page (receipt.html): everything this stack made in the AWS account, read live from CloudFormation
 // by the API (GET api/receipt, administrators only) and explained by Regolith's inventory (docs/resources.md).
-import { EmptyState, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
-import { Download, LogIn, ReceiptText, ShieldAlert } from "lucide-react";
+import { EmptyState, FormSections, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
+import { Download, LogIn, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useBackends, type Backends } from "../backends";
 import type { ViewerConfig } from "../config";
@@ -105,8 +105,7 @@ export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfi
     body = (
       <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading="This stack has no sign-in">
         <p>
-          The receipt is for administrators. Without sign-in (SignIn is None), see the stack's Resources tab in the CloudFormation console, or run{" "}
-          <code>pnpm stack:receipt</code> from a computer with AWS credentials.
+          Run <code>pnpm stack:receipt</code> with AWS credentials instead.
         </p>
       </EmptyState>
     );
@@ -121,9 +120,7 @@ export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfi
             Sign in
           </button>
         }
-      >
-        <p>Only administrators can see what the stack installed.</p>
-      </EmptyState>
+      />
     );
   else if (state.phase === "error")
     body =
@@ -141,10 +138,10 @@ export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfi
   return body;
 }
 
-/** The receipt itself: a summary, then each part of the stack with what it holds. */
+/** The receipt itself: a few facts, then one section per part of the stack, closed until opened. */
 export function ReceiptView({ receipt }: { receipt: Receipt }) {
   const groups = useMemo(() => {
-    const known = [...receipt.components, { id: "other", title: "Not in Regolith's inventory", summary: "Report these: every resource should be described." }];
+    const known = [...receipt.components, { id: "other", title: "Not in the inventory", summary: "" }];
     return known
       .map((c) => ({ ...c, rows: receipt.resources.filter((r) => r.component === c.id), also: receipt.also.filter((a) => a.component === c.id) }))
       .filter((g) => g.rows.length);
@@ -155,103 +152,96 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
 
   return (
     <div className="regolith-receipt__body">
-      <p className="regolith-add__lead">
-        Everything the <strong>{receipt.stack.name}</strong> stack made in this AWS account, read from CloudFormation just now. Each resource is tagged{" "}
-        <code>regolith:component</code> with its part below, so AWS Billing can show what each part costs.
-      </p>
-      <dl className="regolith-receipt__facts">
-        <div>
-          <dt>Status</dt>
-          <dd>{receipt.stack.status.replace(/_/g, " ").toLowerCase()}</dd>
-        </div>
-        <div>
-          <dt>Resources</dt>
-          <dd>{receipt.resources.length}</dd>
-        </div>
-        <div>
-          <dt>Installed</dt>
-          <dd>{when(receipt.stack.created)}</dd>
-        </div>
-        {receipt.stack.updated ? (
+      <div className="regolith-receipt__top">
+        <dl className="regolith-receipt__facts">
           <div>
-            <dt>Last updated</dt>
-            <dd>{when(receipt.stack.updated)}</dd>
+            <dt>Stack</dt>
+            <dd>{receipt.stack.name}</dd>
           </div>
-        ) : null}
-      </dl>
-      {problems ? (
-        <Notice kind="warning" title={`${problems} resource${problems === 1 ? " isn't" : "s aren't"} in a finished state`}>
-          Check the stack's Events tab in the CloudFormation console.
-        </Notice>
-      ) : null}
-      <p className="regolith-receipt__actions">
+          <div>
+            <dt>Status</dt>
+            <dd className="regolith-receipt__cap">{receipt.stack.status.replace(/_/g, " ").toLowerCase()}</dd>
+          </div>
+          <div>
+            <dt>Resources</dt>
+            <dd>{receipt.resources.length}</dd>
+          </div>
+          <div>
+            <dt>Installed</dt>
+            <dd>{when(receipt.stack.created)}</dd>
+          </div>
+        </dl>
         <a className="rgl-button" href={download} download={`regolith-receipt-${receipt.stack.name}.json`}>
           <Download size={16} aria-hidden="true" />
-          <span>Download as JSON</span>
+          <span>Download</span>
         </a>
-      </p>
-      {groups.map((g) => (
-        <section key={g.id} className="regolith-add__panel regolith-receipt__group" aria-labelledby={`receipt-${g.id}`}>
-          <header>
-            <h2 id={`receipt-${g.id}`} className="regolith-add__title">
-              {g.title} <span className="regolith-muted">({g.rows.length})</span>
-            </h2>
-            <p className="regolith-add__lead">{g.summary}</p>
-          </header>
-          <ul className="regolith-receipt__list">
-            {g.rows.map((r) => (
-              <li key={r.logicalId} className="regolith-receipt__item">
-                <div className="regolith-receipt__head">
-                  <span className="regolith-receipt__title">{r.title}</span>
-                  <span className={ok(r.status) ? "regolith-receipt__status" : "regolith-receipt__status regolith-receipt__status--bad"}>
-                    {r.status.replace(/_/g, " ").toLowerCase()}
-                  </span>
-                </div>
-                <p className="regolith-receipt__purpose">{r.purpose}</p>
-                <dl className="regolith-receipt__meta">
-                  <div>
-                    <dt>Type</dt>
-                    <dd>
-                      <code>{r.type}</code>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Name or id</dt>
-                    <dd>
-                      <code className="regolith-receipt__id">{r.physicalId || "none"}</code>
-                    </dd>
-                  </div>
-                  {r.cost ? (
-                    <div>
-                      <dt>Cost</dt>
-                      <dd>{r.cost}</dd>
-                    </div>
-                  ) : null}
-                  <div>
-                    <dt>If you delete the stack</dt>
-                    <dd>{r.onDelete}</dd>
-                  </div>
-                </dl>
-              </li>
-            ))}
-          </ul>
-          {g.also.length ? (
-            <div className="regolith-receipt__also">
-              <h3>Also, outside CloudFormation's list</h3>
-              <ul>
-                {g.also.map((a) => (
-                  <li key={a.title}>
-                    <strong>{a.title}.</strong> {a.purpose} {a.cost}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </section>
-      ))}
-      <p className="regolith-muted regolith-receipt__footer">
-        <ReceiptText size={14} aria-hidden="true" /> Read {when(receipt.generated)}. Resource purposes and costs: docs/resources.md in the Regolith repository.
-      </p>
+      </div>
+      {problems ? <Notice kind="warning" title={`${problems} resource${problems === 1 ? " isn't" : "s aren't"} finished`} /> : null}
+      <FormSections
+        headingLevel={2}
+        sections={groups.map((g) => {
+          const bad = g.rows.filter((r) => !ok(r.status)).length;
+          return {
+            id: g.id,
+            title: g.title,
+            preview: bad ? `${bad} not finished` : `${g.rows.length}`,
+            invalid: bad > 0,
+            children: (
+              <>
+                <ul className="regolith-receipt__list">
+                  {g.rows.map((r) => (
+                    <li key={r.logicalId} className="regolith-receipt__item">
+                      <div className="regolith-receipt__head">
+                        <span className="regolith-receipt__title">{r.title}</span>
+                        {ok(r.status) ? null : (
+                          <span className="regolith-receipt__status regolith-receipt__status--bad regolith-receipt__cap">
+                            {r.status.replace(/_/g, " ").toLowerCase()}
+                          </span>
+                        )}
+                      </div>
+                      <p className="regolith-receipt__purpose">{r.purpose}</p>
+                      <dl className="regolith-receipt__meta">
+                        <div>
+                          <dt>Name</dt>
+                          <dd>
+                            <code className="regolith-receipt__id" title={r.type}>
+                              {r.physicalId || "none"}
+                            </code>
+                          </dd>
+                        </div>
+                        {r.cost ? (
+                          <div>
+                            <dt>Cost</dt>
+                            <dd>{r.cost}</dd>
+                          </div>
+                        ) : null}
+                        <div>
+                          <dt>On stack delete</dt>
+                          <dd>{r.onDelete}</dd>
+                        </div>
+                      </dl>
+                    </li>
+                  ))}
+                  {g.also.map((a) => (
+                    <li key={a.title} className="regolith-receipt__item">
+                      <span className="regolith-receipt__title">{a.title}</span>
+                      <p className="regolith-receipt__purpose">{a.purpose}</p>
+                      {a.cost ? (
+                        <dl className="regolith-receipt__meta">
+                          <div>
+                            <dt>Cost</dt>
+                            <dd>{a.cost}</dd>
+                          </div>
+                        </dl>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ),
+          };
+        })}
+      />
     </div>
   );
 }
