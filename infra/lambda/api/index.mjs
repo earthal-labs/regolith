@@ -498,7 +498,19 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         return { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" };
       }
       if (value && typeof value === "object" && CATALOG_JOB in value) {
-        const job = await datasetJob(event, member, value[CATALOG_JOB]);
+        const request = value[CATALOG_JOB];
+        // A map the catalog publishes is one entry in the root catalog: it goes at once, with no worker job.
+        if (request.kind === "delete" && !(await catalogEditor.locate(request.id))) {
+          const title = await catalogEditor.deleteMap(request.id);
+          if (title === null) throw new CatalogEditError(404, "That item isn't in the catalog.");
+          await runAs(event, async (engine) => {
+            // Its portal record (sharing, groups, featured) goes too, when it has one.
+            if (engine.canEditItem(request.id)) await engine.removeItem(request.id);
+            else engine.record("item.delete", { id: request.id, name: title, kind: "item" });
+          });
+          return { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" };
+        }
+        const job = await datasetJob(event, member, request);
         return json(202, { job });
       }
       if (value && typeof value === "object" && STYLE_SAVE in value) {
