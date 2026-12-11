@@ -37,6 +37,7 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 | `WriterPrincipal`      | blank            | Account ID or role ARN that may publish to `catalog/` and invalidate the cache                         |
 | `SignIn`               | `Cognito`        | Add Data sign-in: `Cognito` (in the stack), `OIDC` (any provider) or `None`                            |
 | `AdminEmail`           | **required**     | The first admin (Cognito emails them a temporary password)                                             |
+| `SignInMfa`            | `Off`            | `Required`: everyone also signs in with an authenticator app code (Cognito only)                       |
 | `DomainName`           | blank            | Your own address, e.g. `maps.example.org`, with `CertificateArn` ([docs](docs/custom-domain.md))       |
 | `CertificateArn`       | blank            | An issued ACM certificate in us-east-1 covering `DomainName`                                           |
 | `ApiRequestsPerSecond` | `50`             | Most requests per second the API takes from everyone together; past it, a free 429                     |
@@ -56,7 +57,9 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
   runs Portolan CLI and writes licence, providers, publisher and dates. Sign-in is any OpenID Connect provider, Cognito by default. See
   [docs/add-data.md](docs/add-data.md).
 - **Locked-down pages**: the viewer sends a Content-Security-Policy that only runs its own scripts, and files opened straight from `catalog/` run no
-  script at all.
+  script at all. How the stack is secured, and what stays your job, is in [docs/security.md](docs/security.md).
+- **Private by default**: nothing is sent to Earthal Labs, there are no analytics, and visitors' IP addresses aren't logged. What personal data the
+  stack keeps, which outside services the viewer calls, and how to remove someone are in [docs/privacy.md](docs/privacy.md).
 - **Cheap under load**: browsers keep scripts, data files and drawn thumbnails; CloudFront answers repeat requests, signed-out
   API reads included; the API has a rate ceiling. What a flood costs and the paid protections you can add are in
   [docs/traffic.md](docs/traffic.md).
@@ -80,6 +83,8 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 | `docs/custom-domain.md`       | Serving the site at your own domain                                                               |
 | `docs/traffic.md`             | Caching, rate limits, what a flood costs, and optional DDoS protection                            |
 | `docs/resources.md`           | Every resource the stack creates: purpose, cost, tags, names (generated, `pnpm docs:resources`)   |
+| `docs/security.md`            | Who can do what, headers, data protection, your responsibilities, known gaps                      |
+| `docs/privacy.md`             | Personal data kept, outside services, browser storage, removing someone                           |
 
 ## Develop
 
@@ -109,6 +114,11 @@ Merging to `main` deploys the staging stack and then the live one from GitHub Ac
    no CDK bootstrap needed) and a `PUBLISH.md` with the upload commands and the quick-create link.
 3. Upload with credentials for the release account. This step isn't set up yet: it waits on the AWS account decision.
 
+## Security
+
+Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
+
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The viewer's bundled packages and their licences are listed in
+`third-party-licenses.md`, built beside the viewer and served with it.

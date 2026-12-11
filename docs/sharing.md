@@ -34,6 +34,10 @@ administrator or still own items or groups; otherwise it removes them and their 
 the API also deletes their user in the pool (`cognito-idp:AdminDeleteUser`, on this stack's pool only). Each sign-in
 records the member's last sign-in time from the token's `auth_time`.
 
+When an administrator removes a member, the same happens to their Cognito user (an invitation nobody took up is
+deleted by its email). With another provider, the provider's accounts are left alone. What a removed person leaves
+behind is in [privacy.md](privacy.md#removing-someone).
+
 ## How restricted data stays hidden
 
 - **The public catalog never mentions it.** `catalog/catalog.json`, `versions.json` and Portolan's side files list
@@ -41,7 +45,7 @@ records the member's last sign-in time from the token's `auth_time`.
 - **Each person gets their own catalog.** Signed in, the viewer asks `GET /api/catalog`, which answers the public
   catalog plus child links to the restricted datasets that person can see, nothing else.
 - **Files need a cookie for that dataset.** The same call sets CloudFront signed cookies, one set per visible
-  restricted dataset with `Path=/restricted/<item>/`, valid for an hour and refreshed while the viewer is open. A file
+  restricted dataset with `Path=/restricted/<item>/`, valid for 15 minutes and refreshed while the viewer is open. A file
   of another restricted dataset gets 403 from CloudFront. Cookies are `Secure`, `HttpOnly`, `SameSite=Strict`.
 - **Changing sharing moves the data.** Public to restricted moves the collection from `catalog/` to `restricted/<item>/`
   (and takes it out of the public root); the reverse moves it back. A Fargate job does the move, like a publish, and

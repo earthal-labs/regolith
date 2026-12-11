@@ -2,3 +2,12 @@ Regolith
 Copyright 2026 Earthal Labs
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The viewer bundles open-source packages under their own licences (MIT, BSD, ISC, Apache-2.0 and others, all
+permissive). Each build lists them, with their licence texts, in third-party-licenses.md beside the viewer's pages.
+
+The ingest worker image (ingest/Dockerfile) installs Portolan CLI and other Python packages from PyPI on the
+official Python image; each keeps its own licence, shipped inside the image with the package.
+
+Maps show OpenStreetMap data through OpenFreeMap by default (© OpenStreetMap contributors, ODbL), credited on the
+map itself.

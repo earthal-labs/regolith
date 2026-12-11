@@ -7,6 +7,17 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- `SignInMfa` parameter (default `Off`): `Required` makes everyone using the stack's Cognito sign-in add an
+  authenticator app (one-time codes) at their next sign-in. Changing it is an in-place update of the user pool.
+- The viewer sends a Permissions-Policy (camera, microphone, payment and USB off; location and full screen for its own
+  pages), and the smoke test checks it.
+- The viewer build writes `third-party-licenses.md` (every bundled package with its licence text), served beside the
+  viewer; the smoke test checks it is there.
+- `SECURITY.md`, `docs/security.md` (who can do what, headers, data, your responsibilities, known gaps) and
+  `docs/privacy.md` (personal data kept, outside services, browser storage, removing someone).
+- Dependabot: weekly grouped updates for npm, the ingest worker's Python packages and base image, and GitHub Actions
+  (regolith-ui and Portolan CLI stay pinned by hand).
+
 - A map the catalog publishes (in the root catalog's `regolith:webmaps`, or the one made from an older
   `regolith:viewer`) can be edited (`PATCH /api/portal/items/:id/details`: title, summary, description, tags) and
   deleted (`DELETE /api/portal/items/:id`, at once, no worker job; its layers stay) by its owner or an administrator.
@@ -56,6 +67,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- Removing a member (Organization > Members) also deletes their user in the stack's Cognito pool, as deleting your own
+  account already did, so a removed person's email and password don't stay behind. An invitation nobody took up is
+  deleted by its email. With another sign-in provider, its accounts are left alone.
 - Catalog checks reported "range requests unsupported": CloudFront answers a ranged GET from its cache with 206 but no
   `Accept-Ranges` header. The catalog's response headers now carry `Accept-Ranges: bytes` (unless S3's own arrives), and
   the deploy smoke test asks for a byte range and expects both.

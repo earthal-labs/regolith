@@ -50,6 +50,9 @@ export const VIEWER_CSP = [
   "frame-ancestors 'self'",
 ].join("; ");
 
+/** Browser features the viewer's pages may use (Permissions-Policy): its own origin's location and full screen only. */
+export const VIEWER_PERMISSIONS = "camera=(), microphone=(), payment=(), usb=(), geolocation=(self), fullscreen=(self)";
+
 export interface RegolithStackProps extends StackProps {
   /** The built viewer (viewer/dist). */
   viewerDir: string;
@@ -172,7 +175,7 @@ export class RegolithStack extends Stack {
           { Label: { default: "Publishing" }, Parameters: [writerPrincipal.logicalId] },
           {
             Label: { default: "Add Data sign-in" },
-            Parameters: ["SignIn", "AdminEmail", "OidcIssuer", "OidcClientId", "OidcScopes"],
+            Parameters: ["SignIn", "AdminEmail", "SignInMfa", "OidcIssuer", "OidcClientId", "OidcScopes"],
           },
           { Label: { default: "Advanced" }, Parameters: [priceClass.logicalId, "ApiRequestsPerSecond", webAclArn.logicalId, catalogOnDelete.logicalId] },
         ],
@@ -183,6 +186,7 @@ export class RegolithStack extends Stack {
           [domainName.logicalId]: { default: "Domain name" },
           [certificateArn.logicalId]: { default: "Certificate ARN (us-east-1)" },
           ApiRequestsPerSecond: { default: "API requests per second (limit)" },
+          SignInMfa: { default: "Two-step sign-in (Cognito)" },
           [webAclArn.logicalId]: { default: "Web ACL ARN (from a CloudFront pricing plan)" },
           [writerPrincipal.logicalId]: { default: "Who may publish (account ID or role ARN)" },
           SignIn: { default: "Sign-in for Add Data" },
@@ -318,6 +322,9 @@ export class RegolithStack extends Stack {
     const viewerHeaders = new cloudfront.ResponseHeadersPolicy(this, "ViewerHeadersPolicy", {
       responseHeadersPolicyName: cfName("viewer-headers"),
       comment: "Regolith viewer: security headers and Content-Security-Policy",
+      // Browser features the viewer never uses stay off, so a script that slipped in couldn't ask for them either.
+      // Location (the map's locate button) and full screen keep working.
+      customHeadersBehavior: { customHeaders: [{ header: "Permissions-Policy", value: VIEWER_PERMISSIONS, override: true }] },
       securityHeadersBehavior: {
         contentSecurityPolicy: { contentSecurityPolicy: VIEWER_CSP, override: true },
         contentTypeOptions: { override: true },
