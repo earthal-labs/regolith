@@ -450,6 +450,59 @@ describe("Add Data API", () => {
     expect((await call(handler, "POST", "/api/portal/items/parks/styles", admin, { title: "", symbology })).status).toBe(400);
   });
 
+  it("saves a new thumbnail for a dataset's owner or an administrator, as its only thumbnail asset", async () => {
+    const files: Record<string, { bytes: Uint8Array; type: string }> = {};
+    const { handler, catalog, invalidated } = setup(
+      {},
+      { putCatalogFile: async (key: string, bytes: Uint8Array, type: string) => void (files[key] = { bytes, type }) },
+    );
+    catalog["catalog/parks/collection.json"]!.assets = {
+      data: { href: "./parks.parquet", roles: ["data"] },
+      thumb: { href: "./thumb.png", roles: ["thumbnail"] },
+      moving: { href: "./thumb.webp", roles: ["thumbnail", "animated"] },
+    };
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
+    const ok = await call(handler, "PUT", "/api/portal/items/parks/thumbnail", admin, { contentType: "image/png", data: png.toString("base64") });
+    expect(ok.status).toBe(204);
+    const [key] = Object.keys(files);
+    expect(key).toMatch(/^catalog\/parks\/thumbnails\/\d{8}T\d{6}Z\.png$/);
+    expect(Buffer.from(files[key!]!.bytes).equals(png)).toBe(true);
+    expect(files[key!]!.type).toBe("image/png");
+    const assets = catalog["catalog/parks/collection.json"]!.assets as Record<string, { href: string; roles: string[] }>;
+    expect(Object.keys(assets).sort()).toEqual(["data", "thumbnail"]);
+    expect(assets.thumbnail).toMatchObject({ href: `./thumbnails/${key!.split("/").at(-1)}`, roles: ["thumbnail"], type: "image/png" });
+    expect(invalidated.at(-1)).toEqual(["/catalog/parks/collection.json"]);
+    // A file that isn't the picture it claims, the wrong kind, too large, a web map, or someone who may not edit it.
+    const put = (claims: Record<string, unknown>, body: unknown, id = "parks") => call(handler, "PUT", `/api/portal/items/${id}/thumbnail`, claims, body);
+    expect((await put(admin, { contentType: "image/jpeg", data: png.toString("base64") })).status).toBe(400);
+    expect((await put(admin, { contentType: "image/svg+xml", data: png.toString("base64") })).status).toBe(400);
+    expect((await put(admin, { contentType: "image/png", data: "not base64!" })).status).toBe(400);
+    const big = Buffer.concat([png, Buffer.alloc(1024 * 1024)]);
+    expect((await put(admin, { contentType: "image/png", data: big.toString("base64") })).status).toBe(413);
+    expect((await put(admin, { contentType: "image/png", data: png.toString("base64") }, "map-00000000-0000-4000-8000-000000000000")).status).toBe(400);
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+    expect((await put(viewer, { contentType: "image/png", data: png.toString("base64") })).status).toBe(403);
+    expect(Object.keys(files)).toHaveLength(1);
+  });
+
+  it("tells anyone who owns a dataset and lets an administrator hand it to another member", async () => {
+    const { handler } = setup();
+    const me = (await call(handler, "GET", "/api/portal/me", admin)).body;
+    const pub = { sub: "pub-sub", name: "Pat", email: "pat@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: pub.email, role: "publisher" });
+    const patId = (await call(handler, "GET", "/api/portal/me", pub)).body.id;
+    // No record yet (public by default): no owner to show; an administrator gives it one, and it stays public.
+    expect((await call(handler, "GET", "/api/portal/items/parks/owner")).status).toBe(404);
+    expect((await call(handler, "PUT", "/api/portal/items/parks/owner", pub, { userId: patId })).status).toBe(403);
+    const set = await call(handler, "PUT", "/api/portal/items/parks/owner", admin, { userId: me.id });
+    expect(set.body).toMatchObject({ owner: me.id, access: "public" });
+    expect((await call(handler, "GET", "/api/portal/items/parks/owner")).body).toMatchObject({ id: me.id, name: "Ada Admin" });
+    expect((await call(handler, "PUT", "/api/portal/items/parks/owner", admin, { userId: "nobody" })).status).toBe(400);
+    expect((await call(handler, "PUT", "/api/portal/items/parks/owner", admin, { userId: patId })).status).toBe(200);
+    expect((await call(handler, "GET", "/api/portal/items/parks/owner", admin)).body).toMatchObject({ id: patId, name: "Pat" });
+  });
+
   it("reports usage from the catalog's version log and starts one catalog check at a time", async () => {
     const { handler, catalog, written, tasks } = setup();
     catalog["catalog/versions.json"] = { collections: { parks: { total_size_bytes: 2048 }, roads: { total_size_bytes: 1024 } } };

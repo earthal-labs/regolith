@@ -6,6 +6,9 @@
 import { posix } from "node:path";
 import { applyItemDetails } from "@earthal-labs/regolith-ui/core";
 
+/** File endings for the picture types a thumbnail may be. */
+const THUMBNAIL_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+
 /** At most this many catalog documents are read looking for a dataset, so a deep or looping catalog can't run on. */
 const MAX_DOCS = 400;
 
@@ -17,7 +20,7 @@ export class CatalogEditError extends Error {
 }
 
 /**
- * @param {{ getCatalogJson(key: string): Promise<any>, putCatalogJson(key: string, doc: unknown): Promise<void>, invalidate(paths: string[]): Promise<void> }} aws
+ * @param {{ getCatalogJson(key: string): Promise<any>, putCatalogJson(key: string, doc: unknown): Promise<void>, putCatalogFile?(key: string, bytes: Uint8Array, contentType: string): Promise<void>, invalidate(paths: string[]): Promise<void> }} aws
  * @param {{ prefix: string, now?: () => Date }} options
  */
 export function createCatalogEditor(aws, { prefix, now = () => new Date() }) {
@@ -91,6 +94,33 @@ export function createCatalogEditor(aws, { prefix, now = () => new Date() }) {
       await aws.putCatalogJson(found.key, doc);
       await aws.invalidate(paths);
       return { asset: `style-${slug}` };
+    },
+
+    /**
+     * A new picture for a dataset (PUT /api/portal/items/:id/thumbnail): saved as thumbnails/<time>.<ext> beside its
+     * collection.json and listed as its only thumbnail asset, so a still or animated picture it had before stops
+     * showing. Earlier pictures stay in the bucket (and its versions), unlisted.
+     */
+    async saveThumbnail(id, { contentType, bytes }) {
+      const found = await find(id);
+      if (!found) throw new CatalogEditError(404, "That dataset isn't in the catalog.");
+      const ext = THUMBNAIL_EXT[contentType];
+      if (!ext) throw new CatalogEditError(400, "Use a PNG, JPEG, WebP or GIF image.");
+      const at = now();
+      const name = `${at
+        .toISOString()
+        .replace(/[-:]/g, "")
+        .replace(/\.\d+Z$/, "Z")}.${ext}`;
+      const key = `${posix.dirname(found.key)}/thumbnails/${name}`;
+      await aws.putCatalogFile(key, bytes, contentType);
+      const doc = found.doc;
+      const assets = doc.assets && typeof doc.assets === "object" ? doc.assets : {};
+      const kept = Object.fromEntries(Object.entries(assets).filter(([, a]) => !(Array.isArray(a?.roles) && a.roles.includes("thumbnail"))));
+      doc.assets = { ...kept, thumbnail: { href: `./thumbnails/${name}`, type: contentType, title: "Thumbnail", roles: ["thumbnail"] } };
+      doc.updated = at.toISOString();
+      await aws.putCatalogJson(found.key, doc);
+      await aws.invalidate([`/${found.key}`]);
+      return { asset: "thumbnail", href: `./thumbnails/${name}` };
     },
 
     /** Writes the cleaned details into the dataset's collection. Throws CatalogEditError 404 when there is no such dataset. */

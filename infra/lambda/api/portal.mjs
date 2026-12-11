@@ -100,6 +100,10 @@ const ROUTES = [
   ["GET", `/items/${itemSeg}/sharing`, async (e, [id]) => found(await e.getSharing(id), "That dataset doesn't exist or isn't shared with you.")],
   ["PUT", `/items/${itemSeg}/sharing`, (e, [id], _q, b) => setSharing(e, id, b)],
   ["PATCH", `/items/${itemSeg}/details`, (e, [id], _q, b) => itemDetailsEdit(e, id, b)],
+  // Who owns an item: anyone who may see it; handing it to another member: content:edit-any (the engine's rule).
+  ["GET", `/items/${itemSeg}/owner`, async (e, [id]) => found(await e.getItemOwner(id), "That item doesn't exist or isn't shared with you.")],
+  ["PUT", `/items/${itemSeg}/owner`, (e, [id], _q, b) => e.setItemOwner(id, typeof b?.userId === "string" ? b.userId : "")],
+  ["PUT", `/items/${itemSeg}/thumbnail`, (e, [id], _q, b) => thumbnailSave(e, id, b)],
   ["GET", "/featured", (e) => e.getFeatured()],
   ["PUT", "/featured", (e, _p, _q, b) => e.setFeatured(b)],
   // Organization settings, custom roles and the activity log: the engine's own rules (portal:configure).
@@ -175,6 +179,32 @@ export const CATALOG_EDIT = Symbol("catalog edit");
 export const CATALOG_JOB = Symbol("catalog job");
 /** Marks an answer that asks index.mjs to save a style into a dataset's collection. */
 export const STYLE_SAVE = Symbol("style save");
+/** Marks an answer that asks index.mjs to save a new thumbnail picture for a dataset. */
+export const THUMBNAIL_SAVE = Symbol("thumbnail save");
+/** The largest thumbnail picture accepted, in bytes (the library's editor says the same). */
+export const MAX_THUMBNAIL_BYTES = 1024 * 1024;
+/** Picture types a thumbnail may be, each with the first bytes its file must start with. */
+const THUMBNAIL_TYPES = {
+  "image/png": (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  "image/gif": (b) => b.subarray(0, 4).toString("latin1") === "GIF8",
+  "image/webp": (b) => b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP",
+};
+
+/** Datasets only: the owner or an administrator, a PNG, JPEG, GIF or WebP picture of at most 1 MB that is what it says. */
+function thumbnailSave(engine, id, body) {
+  if (MAP_ID_RE.test(id)) throw new PortalHttpError(400, "A web map's picture comes from its layers.");
+  if (!engine.canEditItemDetails(id)) throw new PortalHttpError(403, "Only the dataset's owner or an administrator can change its picture.");
+  const contentType = body?.contentType;
+  const check = typeof contentType === "string" && Object.hasOwn(THUMBNAIL_TYPES, contentType) ? THUMBNAIL_TYPES[contentType] : null;
+  if (!check) throw new PortalHttpError(400, "Use a PNG, JPEG, WebP or GIF image.");
+  if (typeof body.data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.data)) throw new PortalHttpError(400, "The picture isn't readable.");
+  const bytes = Buffer.from(body.data, "base64");
+  if (bytes.length > MAX_THUMBNAIL_BYTES) throw new PortalHttpError(413, "Use an image under 1 MB.");
+  if (bytes.length < 12 || !check(bytes)) throw new PortalHttpError(400, "That file isn't the kind of image it says it is.");
+  return { [THUMBNAIL_SAVE]: { id, contentType, bytes } };
+}
+
 /** Marks an answer that asks index.mjs to read ("read") or start ("check") the catalog check. */
 export const CATALOG_HEALTH = Symbol("catalog health");
 /** Marks an answer carrying the portal's own counts, to which index.mjs adds the catalog's. */

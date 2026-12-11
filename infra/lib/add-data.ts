@@ -355,6 +355,10 @@ export class AddData extends Construct {
     fn.addToRolePolicy(
       new iam.PolicyStatement({ actions: ["s3:GetObject", "s3:PutObject"], resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*.json`)] }),
     );
+    // A dataset's new picture from its item page: written only into a thumbnails/ folder inside the catalog.
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ["s3:PutObject"], resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*/thumbnails/*`)] }),
+    );
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudfront:CreateInvalidation"], resources: [props.distributionArn] }));
     fn.addToRolePolicy(
       new iam.PolicyStatement({
