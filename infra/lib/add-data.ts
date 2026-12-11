@@ -487,12 +487,14 @@ export class AddData extends Construct {
                 "cloudfront:GetResponseHeadersPolicy",
                 "cloudfront:DeleteOriginAccessControl",
                 "cloudfront:GetOriginAccessControl",
-                "cloudfront:DeleteKeyGroup",
-                "cloudfront:GetKeyGroup",
-                "cloudfront:DeletePublicKey",
-                "cloudfront:GetPublicKey",
               ],
               resources: [Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":*"])],
+            }),
+            // Key group and public key actions take no resource ARN, so IAM only matches them on "*" (an ARN pattern was
+            // refused on staging). The role is still CloudFormation's alone, and only for deleting this stack.
+            new iam.PolicyStatement({
+              actions: ["cloudfront:DeleteKeyGroup", "cloudfront:GetKeyGroup", "cloudfront:DeletePublicKey", "cloudfront:GetPublicKey"],
+              resources: ["*"],
             }),
           ],
         }),

@@ -146,6 +146,17 @@ describe("RegolithStack", () => {
     expect(Buffer.byteLength(code)).toBeLessThan(4096);
   });
 
+  it("gives the site remover's key group and public key actions the only resource IAM matches them on", () => {
+    const [, role] = ofType("AWS::IAM::Role").find(([id]) => id.startsWith("AddDataSiteRemoverRole"))!;
+    const statements = (role.Properties!.Policies as { PolicyDocument: { Statement: { Action: string | string[]; Resource: unknown }[] } }[]).flatMap(
+      (p) => p.PolicyDocument.Statement,
+    );
+    for (const action of ["cloudfront:DeleteKeyGroup", "cloudfront:DeletePublicKey"]) {
+      const st = statements.find((x) => ([] as string[]).concat(x.Action).includes(action));
+      expect(st?.Resource, action).toBe("*");
+    }
+  });
+
   it("lets nothing but the catalog bucket and the site remover role outlive the stack", () => {
     for (const [id, r] of Object.entries(json.Resources)) {
       if (r.Type === "AWS::S3::Bucket") continue;
