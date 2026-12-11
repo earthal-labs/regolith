@@ -303,6 +303,7 @@ class Steps:
             catalog.apply_details(self.root / c / "collection.json", self.job.details, now=now, new=c in self.new_collections, keep_title=many, host=host)
             # README.md is generated from the STAC metadata; regenerate it now that the details are in.
             self.portolan.readme(self.root, c)
+            catalog.note_source(self.root / c, self.job.details)
         self.status.result["datasets"] = [catalog.summarize(self.root / c) for c in self.collections]
 
     # -- check ------------------------------------------------------------------------------------------------

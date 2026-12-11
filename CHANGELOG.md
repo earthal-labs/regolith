@@ -19,6 +19,11 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- Catalog checks reported "range requests unsupported": CloudFront answers a ranged GET from its cache with 206 but no
+  `Accept-Ranges` header. The catalog's response headers now carry `Accept-Ranges: bytes` (unless S3's own arrives), and
+  the deploy smoke test asks for a byte range and expects both.
+- Add Data gives every file a description as well as a title, saved styles get one too, and a dataset's README says
+  where the data comes from when a source was named, so Portolan's check stops warning about them.
 - The browser tab no longer flashes Regolith's default name and icon on a refresh: `brand-early.js` puts the site's
   name and icon from the last visit on the tab before the app loads (CSP-safe: a file of the site, no inline script).
   It now runs after each page's own title, so the app can still put that title back when a site has no name of its own.

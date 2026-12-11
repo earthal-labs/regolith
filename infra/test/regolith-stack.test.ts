@@ -346,9 +346,10 @@ describe("RegolithStack", () => {
           .CustomHeadersConfig?.Items,
       ]),
     );
-    expect(headers.CatalogJsonHeadersPolicy).toEqual([{ Header: "Cache-Control", Value: "no-cache", Override: true }]);
+    const ranges = { Header: "Accept-Ranges", Value: "bytes", Override: false };
+    expect(headers.CatalogJsonHeadersPolicy).toEqual([ranges, { Header: "Cache-Control", Value: "no-cache", Override: true }]);
     // Data files and thumbnails: an hour in the browser, unless uploaded with their own Cache-Control.
-    expect(headers.CatalogHeadersPolicy).toEqual([{ Header: "Cache-Control", Value: "max-age=3600", Override: false }]);
+    expect(headers.CatalogHeadersPolicy).toEqual([ranges, { Header: "Cache-Control", Value: "max-age=3600", Override: false }]);
     const behaviors = (
       Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig as {
         CacheBehaviors: { PathPattern: string; ResponseHeadersPolicyId: { Ref: string } }[];
