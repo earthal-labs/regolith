@@ -7,6 +7,7 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- regolith-ui v0.42.0: Organization > Status groups the catalog check's findings, one row per kind of problem.
 - regolith-ui v0.41.0: Sign out beside Edit profile on Account, and Organization > Status usage styled again.
 - Organization > Deployment: Delete site looks like Account's Delete account: a "Delete site" heading over a red-edged
   card, what it does at the left and the button at the right.
