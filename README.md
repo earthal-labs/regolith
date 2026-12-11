@@ -5,9 +5,11 @@ static files built from [regolith-ui](https://github.com/earthal-labs/regolith-u
 
 ## Status
 
-Milestone 1 of 4 ([plan](https://claude.ai/artifact/AdM8P9CCKfH9CDA9Su8m6Z)). A test stack runs in AWS (December 2026); merges to `main` deploy a staging stack and then it
-from GitHub Actions once the one-time setup in [docs/ci.md](docs/ci.md) is done. The one-click "Launch stack" link isn't published yet. Data is added with Portolan CLI or, in the browser, with the Add Data wizard (new, not yet deployed). The rest of milestone 2, private
-catalogs (milestone 3) and customer-ready releases (milestone 4) come next.
+Early access. A stack built from `main` runs in AWS, with a staging stack in front of it: every merge to `main` deploys
+staging, smoke-tests it, then deploys the live stack ([docs/ci.md](docs/ci.md)). Data comes in with Portolan CLI or the
+Add Data wizard in the browser, sign-in is Cognito by default (any OpenID Connect provider works), and members, groups
+and sharing live in the stack. Still to come: private catalogs served through signed cookies, and the public one-click
+"Launch stack" link with versioned releases.
 
 ## Deploy
 
