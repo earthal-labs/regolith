@@ -188,12 +188,22 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual([p["roles"] for p in doc["providers"]], [["producer", "licensor"], ["host"]])
         self.assertIn({"rel": "via", "href": "https://olympiawa.gov", "type": "text/html", "title": "City of Olympia"}, doc["links"])
         self.assertEqual(doc["assets"]["parks"]["title"], "City parks (GeoParquet)")
+        self.assertTrue(doc["assets"]["parks"]["description"].startswith("City parks as GeoParquet"))
         self.assertEqual((doc["created"], doc["updated"]), ("2026-12-09T00:00:00Z", "2026-12-09T00:00:00Z"))
 
         later = catalog.apply_details(path, Details(license="CC-BY-4.0", publisher={"name": "Someone else"}), now="2026-12-10T00:00:00Z", new=False)
         self.assertEqual(later["created"], "2026-12-09T00:00:00Z", "adding to a dataset keeps when it was first published")
         self.assertEqual(later["updated"], "2026-12-10T00:00:00Z")
         self.assertEqual(later["contacts"][0]["name"], "Ada", "the first publisher stays the byline")
+
+    def test_the_readme_says_where_the_data_comes_from(self):
+        readme = self.dir / "README.md"
+        readme.write_text("# City parks\n\nEvery park.\n", encoding="utf-8")
+        self.assertFalse(catalog.note_source(self.dir, Details(license="CC-BY-4.0")), "no source named, nothing made up")
+        d = Details(license="CC-BY-4.0", provider="City of Olympia", provider_url="https://olympiawa.gov")
+        self.assertTrue(catalog.note_source(self.dir, d))
+        self.assertTrue(readme.read_text(encoding="utf-8").endswith("## Source\n\nProduced by [City of Olympia](https://olympiawa.gov).\n"))
+        self.assertFalse(catalog.note_source(self.dir, d), "written once")
 
 
 class FakeStore:

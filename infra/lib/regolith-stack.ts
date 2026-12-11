@@ -275,7 +275,10 @@ export class RegolithStack extends Stack {
       new cloudfront.ResponseHeadersPolicy(this, id, {
         responseHeadersPolicyName: cfName(name),
         comment,
-        ...(customHeaders ? { customHeadersBehavior: { customHeaders } } : {}),
+        // CloudFront answers a ranged GET from its cache with 206 but without Accept-Ranges, so catalog checkers
+        // (and some GIS clients) decide the host can't do range reads. Every catalog file can; say so when the
+        // origin's own header didn't make it through.
+        customHeadersBehavior: { customHeaders: [{ header: "Accept-Ranges", value: "bytes", override: false }, ...(customHeaders ?? [])] },
         corsBehavior: {
           accessControlAllowCredentials: false,
           accessControlAllowOrigins: ["*"],

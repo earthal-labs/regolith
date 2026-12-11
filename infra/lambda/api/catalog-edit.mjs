@@ -67,7 +67,12 @@ export function createCatalogEditor(aws, { prefix, now = () => new Date() }) {
       const doc = found.doc;
       const assets = doc.assets && typeof doc.assets === "object" ? doc.assets : {};
       const paths = [`/${found.key}`];
-      const asset = { title, type: "application/json", roles: isDefault ? ["style", "default"] : ["style"] };
+      const asset = {
+        title,
+        description: `Map style for ${doc.title || id}: the colours and symbols it is drawn with.`,
+        type: "application/json",
+        roles: isDefault ? ["style", "default"] : ["style"],
+      };
       // Always a file: a MapLibre style (vector layers as drawn), with the symbology in its metadata. A raster's look is
       // the symbology alone, so its style file has no layers.
       const key = `${dir}/styles/${slug}.json`;

@@ -113,6 +113,12 @@ const catalog = await get(catalogUrl, {}, { tries: expectCatalog ? 12 : 1 });
 if (catalog.ok) {
   const body = await catalog.json().catch(() => ({}));
   check(body.type === "Catalog", `${catalogUrl} is a STAC catalog`);
+  // Catalog checkers and GIS clients only read a file in pieces when the host says it can.
+  const ranged = await fetch(catalogUrl, { cache: "no-store", headers: { Range: "bytes=0-0", "Accept-Encoding": "identity" } });
+  check(
+    ranged.status === 206 && ranged.headers.get("accept-ranges") === "bytes",
+    `${catalogUrl} answers a ranged GET with 206 and Accept-Ranges: bytes (got ${ranged.status}, ${ranged.headers.get("accept-ranges") ?? "no header"})`,
+  );
 } else {
   check(!expectCatalog, `${catalogUrl} answers 200 (got ${catalog.status})`);
 }

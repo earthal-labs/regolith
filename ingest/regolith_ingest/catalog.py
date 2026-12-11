@@ -69,6 +69,15 @@ MEDIA_NAMES = {
     "image/png": "Thumbnail",
 }
 
+MEDIA_DESCRIPTIONS = {
+    "GeoParquet": "{title} as GeoParquet: every feature and attribute, for analysis and download.",
+    "Cloud-optimized GeoTIFF": "{title} as a cloud-optimized GeoTIFF, readable in pieces over the web.",
+    "PMTiles": "{title} as PMTiles vector tiles, for drawing on web maps.",
+    "GeoJSON": "{title} as GeoJSON.",
+    "GeoPackage": "{title} as a GeoPackage.",
+    "Thumbnail": "Preview image of {title}.",
+}
+
 
 def apply_details(path: Path, details: Details, *, now: str, new: bool, keep_title: bool = False, host: dict[str, Any] | None = None) -> dict[str, Any]:
     """Write what the person typed into collection.json: title, description, tags, licence, source, publisher, dates.
@@ -107,12 +116,15 @@ def apply_details(path: Path, details: Details, *, now: str, new: bool, keep_tit
             entry = {k: v for k, v in host.items() if v and k != "official"}
             others = [p for p in doc.get("providers", []) if "host" not in (p.get("roles") or [])]
             doc["providers"] = [*others, {**entry, "roles": ["host"]}]
-    # Name each file by what it is, so the item page and STAC browsers don't show bare file names.
+    # Name and describe each file by what it is, so the item page and STAC browsers don't show bare file names, and
+    # Portolan's check finds a title and a description on every asset.
     title = doc.get("title") or ""
     for asset in (doc.get("assets") or {}).values():
         kind = MEDIA_NAMES.get(str(asset.get("type", "")).lower())
         if kind and not asset.get("title"):
             asset["title"] = f"{title} ({kind})" if title and kind != "Thumbnail" else kind
+        if kind and not asset.get("description"):
+            asset["description"] = MEDIA_DESCRIPTIONS[kind].format(title=title or "this dataset")
     if details.publisher.get("name"):
         contact: dict[str, Any] = {"name": details.publisher["name"], "roles": ["publisher"]}
         if details.publisher.get("email"):
@@ -130,6 +142,22 @@ def apply_details(path: Path, details: Details, *, now: str, new: bool, keep_tit
     doc["updated"] = now
     write_json(path, doc)
     return doc
+
+
+def note_source(collection_dir: Path, details: Details) -> bool:
+    """Say where the data comes from in the generated README.md, which Portolan only fills from its own metadata.yaml.
+
+    Returns whether it added a Source section. Nothing is added when the person named no source.
+    """
+    readme = collection_dir / "README.md"
+    if not details.provider or not readme.exists():
+        return False
+    text = readme.read_text(encoding="utf-8")
+    if "\n## Source" in text:
+        return False
+    source = f"[{details.provider}]({details.provider_url})" if details.provider_url else details.provider
+    readme.write_text(text.rstrip("\n") + f"\n\n## Source\n\nProduced by {source}.\n", encoding="utf-8")
+    return True
 
 
 def summarize(collection_dir: Path) -> dict[str, Any]:
