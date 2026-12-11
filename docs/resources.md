@@ -49,10 +49,12 @@ CloudFront serves the map, the portal and the catalog over HTTPS from the privat
 | Origin access control | `AWS::CloudFront::OriginAccessControl` | Lets CloudFront sign its reads from the private bucket, so the bucket never needs to be public. | Free. | Deleted. |
 | Catalog JSON cache policy | `AWS::CloudFront::CachePolicy` | Caches catalog JSON for a minute, so a new push shows up quickly. | Free. | Deleted. |
 | Catalog data cache policy | `AWS::CloudFront::CachePolicy` | Caches data files (PMTiles, COG, GeoParquet) for a day, so repeat views are fast and cheap. | Free. | Deleted. |
-| Catalog response headers | `AWS::CloudFront::ResponseHeadersPolicy` | CORS for range reads from any site or desktop GIS, and a sandbox so a file in the catalog can never run script. | Free. | Deleted. |
+| Catalog response headers | `AWS::CloudFront::ResponseHeadersPolicy` | CORS for range reads from any site or desktop GIS, a sandbox so a file in the catalog can never run script, and a one-hour browser cache for data files and thumbnails. | Free. | Deleted. |
 | Catalog JSON response headers | `AWS::CloudFront::ResponseHeadersPolicy` | The catalog headers plus Cache-Control: no-cache, so a browser reload always shows the latest catalog and item details. | Free. | Deleted. |
 | Website security headers | `AWS::CloudFront::ResponseHeadersPolicy` | The website's Content-Security-Policy, HSTS and framing rules. | Free. | Deleted. |
-| Website upload | `Custom::CDKBucketDeployment` | Copies the website's files and config.json into viewer/ on each deploy, then clears CloudFront's cache. | Runs only during deploys or deletes: effectively free. | Deleted. |
+| Website upload | `Custom::CDKBucketDeployment` | Copies the website's pages and config.json into viewer/ on each deploy, then clears CloudFront's cache. Browsers check pages on every visit. | Runs only during deploys or deletes: effectively free. | Deleted. |
+| Website scripts upload | `Custom::CDKBucketDeployment` | Copies the website's scripts and styles (assets/, named by content hash) before the pages, marked for browsers to keep a year. | Runs only during deploys or deletes: effectively free. | Deleted. |
+| AWS CLI layer (scripts upload) | `AWS::Lambda::LayerVersion` | The AWS CLI the website scripts upload copies files with. | Free. | Deleted. |
 | Website upload function | `AWS::Lambda::Function` | Runs the website upload during deploys. May write only viewer/ and clear only this stack's distribution. | Runs only during deploys or deletes: effectively free. | Deleted. |
 | Website upload role | `AWS::IAM::Role` | Permissions of the website upload function: write viewer/ in the catalog bucket and clear this distribution's cache. | Free. | Deleted. |
 | Website upload permissions | `AWS::IAM::Policy` | The website upload role's permissions, with explicit denies outside viewer/ and this distribution. | Free. | Deleted. |
@@ -105,11 +107,11 @@ Members, groups, sharing, saved maps and Add Data, behind CloudFront at /api/.
 | API permissions | `AWS::IAM::Policy` | The API role's permissions, each limited to this stack's own resources. | Free. | Deleted. |
 | API logs | `AWS::Logs::LogGroup` | API errors and requests. | Billed per GB of log data written and stored; kept 30 days. Usually cents a month. | Deleted. |
 | HTTP API | `AWS::ApiGatewayV2::Api` | Hands /api/ requests from CloudFront to the API function. | Nothing while idle; billed per million requests. | Deleted. |
-| HTTP API stage | `AWS::ApiGatewayV2::Stage` | The HTTP API's single, automatically deployed stage. | Free. | Deleted. |
+| HTTP API stage | `AWS::ApiGatewayV2::Stage` | The HTTP API's single, automatically deployed stage. Its rate limit (ApiRequestsPerSecond) caps what a flood of requests can cost. | Free. | Deleted. |
 | HTTP API route | `AWS::ApiGatewayV2::Route` | Sends every /api/ path to the API function. | Free. | Deleted. |
 | HTTP API integration | `AWS::ApiGatewayV2::Integration` | Connects the route to the API function. | Free. | Deleted. |
 | HTTP API invoke permission | `AWS::Lambda::Permission` | Lets this HTTP API, and only it, call the API function. | Free. | Deleted. |
-| API cache policy | `AWS::CloudFront::CachePolicy` | Passes the sign-in header to the API and caches nothing. | Free. | Deleted. |
+| API cache policy | `AWS::CloudFront::CachePolicy` | Passes the sign-in header to the API. Keeps nothing for signed-in people; shares signed-out reads for a minute. | Free. | Deleted. |
 
 ## Add Data jobs (`ingest`)
 

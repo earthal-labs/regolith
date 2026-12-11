@@ -484,6 +484,11 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   };
 
   return async function handler(event) {
+    const res = await respond(event);
+    return sharedForVisitors(event, res);
+  };
+
+  async function respond(event) {
     const method = event.requestContext?.http?.method ?? event.httpMethod;
     const path = (event.rawPath ?? event.path ?? "").replace(/\/+$/, "");
     const mapsPath = path === "/api/maps" || path.startsWith("/api/maps/");
@@ -520,7 +525,25 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
       console.error(e);
       return json(500, { error: "Something went wrong on our side." });
     }
-  };
+  }
+}
+
+/** How long CloudFront may answer signed-out reads itself (docs/traffic.md). */
+export const VISITOR_CACHE_SECONDS = 60;
+const VISITOR_CACHEABLE = new Set([200, 401, 404]);
+
+/**
+ * A signed-out GET (the home page's featured datasets, public web maps, "sign in first") gets the same answer for
+ * everyone, so CloudFront may keep it for a minute: a busy home page, or someone reloading it in a loop, then costs one
+ * function call per edge location per minute instead of one per view. Browsers still ask each time (max-age=0), and
+ * anything sent with a token stays no-store, since the cache key holds the Authorization header and nothing else of
+ * the caller's.
+ */
+export function sharedForVisitors(event, res) {
+  const method = event.requestContext?.http?.method ?? event.httpMethod;
+  if ((method !== "GET" && method !== "HEAD") || bearer(event.headers) || event.headers?.authorization || event.headers?.Authorization) return res;
+  if (!VISITOR_CACHEABLE.has(res.statusCode) || res.headers?.["cache-control"] !== "no-store" || res.headers?.["set-cookie"] || res.cookies?.length) return res;
+  return { ...res, headers: { ...res.headers, "cache-control": `public, max-age=0, s-maxage=${VISITOR_CACHE_SECONDS}` } };
 }
 
 let cached;

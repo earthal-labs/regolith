@@ -32,6 +32,10 @@ export interface AddDataProps {
   ingestImage: string;
   /** Makes a CloudFormation custom resource that empties a bucket when the stack is deleted. */
   emptyOnDelete: (scope: Construct, bucket: s3.IBucket) => void;
+  /** The site's own domain (DomainName parameter), when it has one: sign-in returns there and uploads come from there. */
+  customDomain: { condition: CfnCondition; name: string };
+  /** Requests per second the API takes before answering 429 (ApiRequestsPerSecond parameter). */
+  apiRequestsPerSecond: number;
 }
 
 /**
@@ -50,10 +54,18 @@ export class AddData extends Construct {
     super(scope, id);
     const stack = Stack.of(this);
     const { catalogBucket, distribution } = props;
-    const origin = `https://${distribution.distributionDomainName}`;
+    const cloudfrontOrigin = `https://${distribution.distributionDomainName}`;
+    const domainOrigin = `https://${props.customDomain.name}`;
+    const hasDomain = props.customDomain.condition.logicalId;
+    // The address people use: the site's own domain when it has one.
+    const origin = Fn.conditionIf(hasDomain, domainOrigin, cloudfrontOrigin).toString();
+    // Both addresses keep working with a custom domain, so both may sign in and upload.
+    const eitherOrigin = (list: (o: string) => string[]) =>
+      Fn.conditionIf(hasDomain, [...list(domainOrigin), ...list(cloudfrontOrigin)], list(cloudfrontOrigin));
     // Every page with the site bar can start a sign-in, and the provider sends people back to that page (without query
     // or hash). Cognito refuses a return address it doesn't list, with a bare error page.
-    const signInPages = ["/", "/index.html", "/portal.html", "/add.html", "/receipt.html"].map((page) => `${origin}${page}`);
+    const pagesOf = (o: string) => ["/", "/index.html", "/portal.html", "/add.html", "/receipt.html"].map((page) => `${o}${page}`);
+    const signInPages = pagesOf(cloudfrontOrigin);
 
     // ---- Parameters -------------------------------------------------------------------------------------------
     const signIn = new CfnParameter(stack, "SignIn", {
@@ -80,7 +92,7 @@ export class AddData extends Construct {
       type: "String",
       default: "",
       description:
-        "OIDC only. The client id of a public client (authorization code with PKCE) whose redirect URLs are <viewer>/, /index.html, /portal.html, /add.html and /receipt.html.",
+        "OIDC only. The client id of a public client (authorization code with PKCE) whose redirect URLs are <viewer>/, /index.html, /portal.html, /add.html and /receipt.html (on your own domain too, if you set one).",
     });
     const oidcScopes = new CfnParameter(stack, "OidcScopes", {
       type: "String",
@@ -128,6 +140,9 @@ export class AddData extends Construct {
       idTokenValidity: Duration.hours(1),
       refreshTokenValidity: Duration.days(1),
     });
+    const cfnClient = client.node.defaultChild as cognito.CfnUserPoolClient;
+    cfnClient.addPropertyOverride("CallbackURLs", eitherOrigin(pagesOf));
+    cfnClient.addPropertyOverride("LogoutURLs", eitherOrigin(pagesOf));
     // The sign-in page in Regolith's colours with its mark above the form (signInBranding in sign-in-branding.ts).
     const branding = new cognito.CfnManagedLoginBranding(this, "SignInBranding", {
       userPoolId: pool.userPoolId,
@@ -179,8 +194,14 @@ export class AddData extends Construct {
         { id: "expire-jobs", prefix: "jobs/", expiration: Duration.days(30) },
       ],
       // The browser uploads straight to S3 with a presigned URL from the API.
-      cors: [{ allowedMethods: [s3.HttpMethods.PUT], allowedOrigins: [origin], allowedHeaders: ["content-type"], exposedHeaders: ["ETag"], maxAge: 3600 }],
+      cors: [
+        { allowedMethods: [s3.HttpMethods.PUT], allowedOrigins: [cloudfrontOrigin], allowedHeaders: ["content-type"], exposedHeaders: ["ETag"], maxAge: 3600 },
+      ],
     });
+    (work.node.defaultChild as s3.CfnBucket).addPropertyOverride(
+      "CorsConfiguration.CorsRules.0.AllowedOrigins",
+      eitherOrigin((o) => [o]),
+    );
     props.emptyOnDelete(this, work);
 
     // ---- Network for the task: public subnets only (no NAT gateway, so no hourly cost) ---------------------------
@@ -340,15 +361,24 @@ export class AddData extends Construct {
       createDefaultStage: true,
     });
     api.addRoutes({ path: `/${API_PREFIX}/{proxy+}`, methods: [apigw.HttpMethod.ANY], integration: new integrations.HttpLambdaIntegration("Lambda", fn) });
+    // A ceiling on what the API (and so the function, the table and the bill) takes, whoever is asking: past it, API
+    // Gateway answers 429 itself at no charge. Steady requests per second, with the same number as the burst allowance.
+    // Signed-out reads are mostly answered by CloudFront (sharedForVisitors in lambda/api/index.mjs), so this is
+    // for traffic that gets past the cache: tokens, POSTs, cache-busting query strings.
+    (api.defaultStage!.node.defaultChild as apigw.CfnStage).addPropertyOverride("DefaultRouteSettings", {
+      ThrottlingRateLimit: props.apiRequestsPerSecond,
+      ThrottlingBurstLimit: props.apiRequestsPerSecond,
+    });
 
     // CloudFront forwards the Authorization header only when it is part of the cache key, and a cache key needs a
-    // TTL above zero. The API answers `Cache-Control: no-store`, so nothing is actually cached.
+    // TTL above zero. The API answers `Cache-Control: no-store` to anyone with a token, so nothing of theirs is kept;
+    // signed-out reads say `s-maxage=60` and are shared by every visitor for a minute (docs/traffic.md).
     const apiCache = new cloudfront.CachePolicy(this, "ApiCachePolicy", {
       cachePolicyName: Fn.join("-", [Aws.STACK_NAME, Aws.REGION, "api"]),
-      comment: "Regolith API: Authorization in the key, nothing kept",
+      comment: "Regolith API: Authorization in the key; signed-out reads kept 60 s",
       defaultTtl: Duration.seconds(0),
       minTtl: Duration.seconds(0),
-      maxTtl: Duration.seconds(1),
+      maxTtl: Duration.seconds(60),
       headerBehavior: cloudfront.CacheHeaderBehavior.allowList("Authorization"),
       queryStringBehavior: cloudfront.CacheQueryStringBehavior.all(),
     });

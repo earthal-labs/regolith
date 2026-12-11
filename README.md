@@ -22,14 +22,17 @@ pnpm stack:deploy --parameters AdminEmail=you@example.com
 Then publish a catalog with the `PublishCommand` the stack prints (`portolan push s3://<bucket>/catalog`). The full walkthrough, parameters, outputs, a test
 checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 
-| Parameter         | Default          | Meaning                                                                              |
-| ----------------- | ---------------- | ------------------------------------------------------------------------------------ |
-| `SiteTitle`       | blank            | Header title; blank uses the catalog's title                                         |
-| `CatalogOnDelete` | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted; `Delete` empties it too |
-| `PriceClass`      | `PriceClass_100` | CloudFront edge locations (100 = North America and Europe, the cheapest)             |
-| `WriterPrincipal` | blank            | Account ID or role ARN that may publish to `catalog/` and invalidate the cache       |
-| `SignIn`          | `Cognito`        | Add Data sign-in: `Cognito` (in the stack), `OIDC` (any provider) or `None`          |
-| `AdminEmail`      | **required**     | The first admin (Cognito emails them a temporary password)                           |
+| Parameter              | Default          | Meaning                                                                                          |
+| ---------------------- | ---------------- | ------------------------------------------------------------------------------------------------ |
+| `SiteTitle`            | blank            | Header title; blank uses the catalog's title                                                     |
+| `CatalogOnDelete`      | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted; `Delete` empties it too             |
+| `PriceClass`           | `PriceClass_100` | CloudFront edge locations (100 = North America and Europe, the cheapest)                         |
+| `WriterPrincipal`      | blank            | Account ID or role ARN that may publish to `catalog/` and invalidate the cache                   |
+| `SignIn`               | `Cognito`        | Add Data sign-in: `Cognito` (in the stack), `OIDC` (any provider) or `None`                      |
+| `AdminEmail`           | **required**     | The first admin (Cognito emails them a temporary password)                                       |
+| `DomainName`           | blank            | Your own address, e.g. `maps.example.org`, with `CertificateArn` ([docs](docs/custom-domain.md)) |
+| `CertificateArn`       | blank            | An issued ACM certificate in us-east-1 covering `DomainName`                                     |
+| `ApiRequestsPerSecond` | `50`             | Most requests per second the API takes from everyone together; past it, a free 429               |
 
 ## What's in it
 
@@ -46,6 +49,9 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
   [docs/add-data.md](docs/add-data.md).
 - **Locked-down pages**: the viewer sends a Content-Security-Policy that only runs its own scripts, and files opened straight from `catalog/` run no
   script at all.
+- **Cheap under load**: browsers keep scripts, data files and drawn thumbnails; CloudFront answers repeat requests, signed-out
+  API reads included; the API has a rate ceiling. What a flood costs and the paid protections you can add are in
+  [docs/traffic.md](docs/traffic.md).
 - **Clean deletes**: deleting the stack removes everything it made, log groups included, except the catalog bucket (unless `CatalogOnDelete=Delete`).
 - **Nothing unexplained**: every resource the stack makes is listed with its purpose, cost and delete behaviour in
   [docs/resources.md](docs/resources.md), tagged `regolith:component`, and named after the stack. After an install, administrators see the live list at
@@ -61,6 +67,8 @@ checklist and clean-up are in [docs/deploy.md](docs/deploy.md).
 | `samples/daily-temperature/`  | A small dated Portolan catalog for tests and trying the time map ([docs](docs/sample-catalog.md)) |
 | `docs/publishing.md`          | Writer role and cache lifetimes                                                                   |
 | `docs/deploy.md`              | Manual deploy and test steps                                                                      |
+| `docs/custom-domain.md`       | Serving the site at your own domain                                                               |
+| `docs/traffic.md`             | Caching, rate limits, what a flood costs, and optional DDoS protection                            |
 | `docs/resources.md`           | Every resource the stack creates: purpose, cost, tags, names (generated, `pnpm docs:resources`)   |
 
 ## Develop

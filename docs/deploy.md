@@ -91,19 +91,22 @@ need Docker.
 | `SignIn`                                   | `Cognito`        | Who may use Add Data. `Cognito` makes a user pool in the stack, `OIDC` uses your own provider, `None` turns Add Data off. See [add-data.md](add-data.md).                  |
 | `AdminEmail`                               | **required**     | The first admin. With Cognito it is emailed a temporary password; with your own provider, this verified email is an admin.                                                 |
 | `OidcIssuer`, `OidcClientId`, `OidcScopes` | blank            | OIDC only: your provider's issuer URL and a public client (code + PKCE) with redirect URLs `<ViewerUrl>/`, `/index.html`, `/portal.html`, `/add.html` and `/receipt.html`. |
+| `DomainName`, `CertificateArn`             | blank            | Optional: your own address and its us-east-1 ACM certificate. See [custom-domain.md](custom-domain.md).                                                                    |
+| `ApiRequestsPerSecond`                     | `50`             | The API's rate ceiling for everyone together; past it, a free 429. See [traffic.md](traffic.md).                                                                           |
 
 When it finishes it prints the outputs:
 
-| Output              | What it is                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| `ViewerUrl`         | The map. Open it: a new stack shows "Your stack is running. It doesn't have a catalog yet." |
-| `PortalUrl`         | The dataset portal (gallery and item pages).                                                |
-| `AddDataUrl`        | The Add Data wizard (unless `SignIn=None`).                                                 |
-| `CatalogUrl`        | The root `catalog.json`, for QGIS, STAC Browser or code.                                    |
-| `CatalogBucketName` | The private bucket.                                                                         |
-| `PublishCommand`    | The exact `portolan push` command for this stack.                                           |
-| `DistributionId`    | For cache invalidations.                                                                    |
-| `WriterRoleArn`     | Only with `WriterPrincipal`: the role a publisher assumes.                                  |
+| Output               | What it is                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------- |
+| `ViewerUrl`          | The map. Open it: a new stack shows "Your stack is running. It doesn't have a catalog yet." |
+| `PortalUrl`          | The dataset portal (gallery and item pages).                                                |
+| `DistributionDomain` | Where your own domain's CNAME (or alias) record points.                                     |
+| `AddDataUrl`         | The Add Data wizard (unless `SignIn=None`).                                                 |
+| `CatalogUrl`         | The root `catalog.json`, for QGIS, STAC Browser or code.                                    |
+| `CatalogBucketName`  | The private bucket.                                                                         |
+| `PublishCommand`     | The exact `portolan push` command for this stack.                                           |
+| `DistributionId`     | For cache invalidations.                                                                    |
+| `WriterRoleArn`      | Only with `WriterPrincipal`: the role a publisher assumes.                                  |
 
 You can see them again later with:
 

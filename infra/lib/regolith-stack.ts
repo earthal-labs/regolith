@@ -5,6 +5,7 @@ import {
   CfnOutput,
   CfnParameter,
   CfnResource,
+  CfnRule,
   CustomResource,
   Duration,
   Fn,
@@ -105,21 +106,66 @@ export class RegolithStack extends Stack {
         "Optional. An AWS account ID or IAM role ARN that may assume a writer role to publish to catalog/ and invalidate the cache, e.g. a scheduled pipeline. Leave blank for none.",
     });
 
+    // ---- Your own domain (optional; docs/custom-domain.md) ---------------------------------------------------
+    const domainName = new CfnParameter(this, "DomainName", {
+      type: "String",
+      default: "",
+      allowedPattern: "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+)?$",
+      constraintDescription: "a lower-case domain name such as maps.example.org, or blank",
+      description:
+        "Optional. Your own address for the site, e.g. maps.example.org. Needs CertificateArn. After the deploy, point a CNAME (or alias) record at the DistributionDomain output. Leave blank to use the CloudFront address.",
+    });
+    const certificateArn = new CfnParameter(this, "CertificateArn", {
+      type: "String",
+      default: "",
+      allowedPattern: "^(arn:aws[a-z-]*:acm:us-east-1:\\d{12}:certificate/[0-9a-f-]+)?$",
+      constraintDescription: "an ACM certificate ARN in us-east-1 (CloudFront only uses certificates from there), or blank",
+      description:
+        "With DomainName: an issued ACM certificate in us-east-1 that covers it. CloudFront only uses certificates from us-east-1, wherever this stack is.",
+    });
+    const hasDomain = new CfnCondition(this, "HasDomain", { expression: Fn.conditionNot(Fn.conditionEquals(domainName.valueAsString, "")) });
+    new CfnRule(this, "DomainNeedsCertificate", {
+      ruleCondition: Fn.conditionNot(Fn.conditionEquals(domainName.valueAsString, "")),
+      assertions: [
+        {
+          assert: Fn.conditionNot(Fn.conditionEquals(certificateArn.valueAsString, "")),
+          assertDescription: "DomainName needs CertificateArn: an ACM certificate in us-east-1 that covers it.",
+        },
+      ],
+    });
+    new CfnRule(this, "CertificateNeedsDomain", {
+      ruleCondition: Fn.conditionNot(Fn.conditionEquals(certificateArn.valueAsString, "")),
+      assertions: [
+        { assert: Fn.conditionNot(Fn.conditionEquals(domainName.valueAsString, "")), assertDescription: "CertificateArn is only used with DomainName." },
+      ],
+    });
+    const apiRequestsPerSecond = new CfnParameter(this, "ApiRequestsPerSecond", {
+      type: "Number",
+      default: 50,
+      minValue: 1,
+      maxValue: 5000,
+      description:
+        "Most requests per second the portal API takes from everyone together before it answers 429 (busy). Caps what a flood of requests can cost. Signed-out page loads are mostly answered from CloudFront's cache and don't count.",
+    });
     this.templateOptions.metadata = {
       "AWS::CloudFormation::Interface": {
         ParameterGroups: [
           { Label: { default: "Your catalog" }, Parameters: [siteTitle.logicalId] },
+          { Label: { default: "Your own domain (optional)" }, Parameters: [domainName.logicalId, certificateArn.logicalId] },
           { Label: { default: "Publishing" }, Parameters: [writerPrincipal.logicalId] },
           {
             Label: { default: "Add Data sign-in" },
             Parameters: ["SignIn", "AdminEmail", "OidcIssuer", "OidcClientId", "OidcScopes"],
           },
-          { Label: { default: "Advanced" }, Parameters: [priceClass.logicalId, catalogOnDelete.logicalId] },
+          { Label: { default: "Advanced" }, Parameters: [priceClass.logicalId, "ApiRequestsPerSecond", catalogOnDelete.logicalId] },
         ],
         ParameterLabels: {
           [siteTitle.logicalId]: { default: "Site title" },
           [catalogOnDelete.logicalId]: { default: "Catalog data when the stack is deleted" },
           [priceClass.logicalId]: { default: "CloudFront price class" },
+          [domainName.logicalId]: { default: "Domain name" },
+          [certificateArn.logicalId]: { default: "Certificate ARN (us-east-1)" },
+          ApiRequestsPerSecond: { default: "API requests per second (limit)" },
           [writerPrincipal.logicalId]: { default: "Who may publish (account ID or role ARN)" },
           SignIn: { default: "Sign-in for Add Data" },
           AdminEmail: { default: "First admin's email (Cognito)" },
@@ -237,7 +283,13 @@ export class RegolithStack extends Stack {
           contentSecurityPolicy: { contentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", override: true },
         },
       });
-    const catalogHeaders = catalogHeadersPolicy("CatalogHeadersPolicy", "catalog-headers", "Regolith catalog: CORS for range reads");
+    // Data files (PMTiles, COG, GeoParquet, thumbnails) carry no Cache-Control from S3, so browsers guessed a lifetime
+    // from Last-Modified and revalidated thumbnails and tiles unpredictably. An hour, unless the file was uploaded with
+    // its own Cache-Control (override false keeps that): a reload reuses them, and a file replaced in place reaches
+    // browsers within the hour (CloudFront's copy is invalidated by the publisher).
+    const catalogHeaders = catalogHeadersPolicy("CatalogHeadersPolicy", "catalog-headers", "Regolith catalog: CORS for range reads, browsers keep 1 h", [
+      { header: "Cache-Control", value: "max-age=3600", override: false },
+    ]);
     const catalogJsonHeaders = catalogHeadersPolicy("CatalogJsonHeadersPolicy", "catalog-json-headers", "Regolith catalog JSON: CORS, browsers revalidate", [
       { header: "Cache-Control", value: "no-cache", override: true },
     ]);
@@ -310,7 +362,23 @@ export class RegolithStack extends Stack {
         [`/${RESTRICTED_PREFIX}/*`]: restrictedBehavior(catalogDataCache),
       },
     });
-    (distribution.node.defaultChild as cloudfront.CfnDistribution).addPropertyOverride("DistributionConfig.PriceClass", priceClass.valueAsString);
+    const cfnDistribution = distribution.node.defaultChild as cloudfront.CfnDistribution;
+    cfnDistribution.addPropertyOverride("DistributionConfig.PriceClass", priceClass.valueAsString);
+    // Your own domain: CloudFront answers for it with your certificate (SNI, TLS 1.2 or later); the CloudFront address
+    // keeps working too. Without one, the distribution keeps CloudFront's own certificate.
+    cfnDistribution.addPropertyOverride("DistributionConfig.Aliases", Fn.conditionIf(hasDomain.logicalId, [domainName.valueAsString], Aws.NO_VALUE));
+    cfnDistribution.addPropertyOverride(
+      "DistributionConfig.ViewerCertificate",
+      Fn.conditionIf(
+        hasDomain.logicalId,
+        { AcmCertificateArn: certificateArn.valueAsString, SslSupportMethod: "sni-only", MinimumProtocolVersion: "TLSv1.2_2021" },
+        Aws.NO_VALUE,
+      ),
+    );
+    // cfn-lint checks CertificateArn's blank default against the certificate ARN pattern, though the If above only uses
+    // it with a domain (and the DomainNeedsCertificate rule makes sure there is one then).
+    cfnDistribution.addMetadata("cfn-lint", { config: { ignore_checks: ["W1030"] } });
+    const siteUrl = Fn.conditionIf(hasDomain.logicalId, `https://${domainName.valueAsString}`, `https://${distribution.distributionDomainName}`).toString();
     const distributionArn = Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":distribution/", distribution.distributionId]);
 
     // ---- Add Data: sign-in, API, ingest task ------------------------------------------------------------------
@@ -322,6 +390,8 @@ export class RegolithStack extends Stack {
       siteTitle: siteTitle.valueAsString,
       ingestImage: props.ingestImage ?? "build",
       emptyOnDelete: (scope, target) => void bucketEmptier(scope, "Emptier", target, "work-emptier"),
+      customDomain: { condition: hasDomain, name: domainName.valueAsString },
+      apiRequestsPerSecond: apiRequestsPerSecond.valueAsNumber,
     });
 
     // ---- Viewer ---------------------------------------------------------------------------------------------
@@ -335,22 +405,43 @@ export class RegolithStack extends Stack {
       auth: addData.viewerAuth,
       api: API_PREFIX,
     };
+    // Two uploads with two cache lifetimes. Vite names every script and stylesheet in assets/ by a hash of its content,
+    // so browsers keep those for a year without asking again. The pages and config.json name the current assets, so
+    // browsers check them on every visit (a 304 from CloudFront when unchanged) and a deploy shows at once. The assets go up first, so
+    // a page never names a file that isn't there yet.
+    const uploadLogs = new logs.LogGroup(this, "ViewerDeploymentLogs", {
+      logGroupName: logGroupName("website-upload"),
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const viewerAssets = new s3deploy.BucketDeployment(this, "ViewerAssets", {
+      sources: [s3deploy.Source.asset(props.viewerDir)],
+      destinationBucket: bucket,
+      destinationKeyPrefix: `${VIEWER_PREFIX}/`,
+      exclude: ["*"],
+      include: ["assets/*"],
+      prune: true,
+      retainOnDelete: false,
+      cacheControl: [s3deploy.CacheControl.fromString("public, max-age=31536000, immutable")],
+      memoryLimit: 512,
+      logGroup: uploadLogs,
+    });
     const viewerDeployment = new s3deploy.BucketDeployment(this, "Viewer", {
       sources: [s3deploy.Source.asset(props.viewerDir), s3deploy.Source.jsonData("config.json", viewerConfig)],
       destinationBucket: bucket,
       destinationKeyPrefix: `${VIEWER_PREFIX}/`,
+      exclude: ["assets/*"],
       prune: true,
       retainOnDelete: false,
-      cacheControl: [s3deploy.CacheControl.fromString("public, max-age=300")],
+      // max-age=0: browsers check each visit. s-maxage: CloudFront keeps its copy an hour (each deploy clears it), so
+      // those checks don't reach S3.
+      cacheControl: [s3deploy.CacheControl.fromString("public, max-age=0, s-maxage=3600")],
       distribution,
       distributionPaths: ["/*"],
       memoryLimit: 512,
-      logGroup: new logs.LogGroup(this, "ViewerDeploymentLogs", {
-        logGroupName: logGroupName("website-upload"),
-        retention: logs.RetentionDays.ONE_MONTH,
-        removalPolicy: RemovalPolicy.DESTROY,
-      }),
+      logGroup: uploadLogs,
     });
+    viewerDeployment.node.addDependency(viewerAssets);
 
     // CDK gives its upload function write access to the whole bucket and invalidation rights on every
     // distribution in the account. It only needs viewer/ and this distribution, so deny the rest: the catalog is
@@ -405,7 +496,7 @@ export class RegolithStack extends Stack {
     labelResources(this, props.version);
 
     // ---- Outputs --------------------------------------------------------------------------------------------
-    const base = `https://${distribution.distributionDomainName}`;
+    const base = siteUrl;
     new CfnOutput(this, "ViewerUrl", { value: `${base}/`, description: "The map viewer" });
     new CfnOutput(this, "PortalUrl", { value: `${base}/portal.html`, description: "The dataset portal" });
     new CfnOutput(this, "AddDataUrl", { value: `${base}/add.html`, description: "Add data to the catalog (sign in as an admin)", condition: addData.signInOn });
@@ -421,6 +512,10 @@ export class RegolithStack extends Stack {
       description: "Run in your local Portolan catalog to publish it here",
     });
     new CfnOutput(this, "DistributionId", { value: distribution.distributionId, description: "For cache invalidations" });
+    new CfnOutput(this, "DistributionDomain", {
+      value: distribution.distributionDomainName,
+      description: "Point your domain's CNAME (or alias) record here when you use DomainName",
+    });
     new CfnOutput(this, "WriterRoleArn", {
       value: writerRole.roleArn,
       description: "Role the WriterPrincipal assumes to publish the catalog",
