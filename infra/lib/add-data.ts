@@ -16,6 +16,7 @@ import * as s3 from "aws-cdk-lib/aws-s3";
 import { readFileSync } from "node:fs";
 import { Construct } from "constructs";
 import { logGroupName } from "./names.ts";
+import { logsToOwnGroupOnly } from "./function-logs.ts";
 import { signInBranding } from "./sign-in-branding.ts";
 
 /** Where the API lives on the viewer's own origin. */
@@ -362,6 +363,7 @@ export class AddData extends Construct {
         conditions: { ArnEquals: { "ecs:cluster": cluster.clusterArn } },
       }),
     );
+    logsToOwnGroupOnly(fn.role, apiLogs);
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["iam:PassRole"], resources: [task.taskRole.roleArn, task.obtainExecutionRole().roleArn] }));
 
     const api = new apigw.HttpApi(this, "HttpApi", {
@@ -522,6 +524,7 @@ export class AddData extends Construct {
       description: "Regolith Delete site: deletes the catalog when asked, then the stack.",
       environment: { STACK_ID: Aws.STACK_ID, CATALOG_BUCKET: catalogBucket.bucketName, SERVICE_ROLE_ARN: removerRole.roleArn },
     });
+    logsToOwnGroupOnly(remover.role, removerLogs);
     remover.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DeleteStack", "cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
     remover.addToRolePolicy(new iam.PolicyStatement({ actions: ["iam:PassRole"], resources: [removerRole.roleArn] }));
     remover.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:GetBucketTagging", "s3:PutBucketTagging"], resources: [catalogBucket.bucketArn] }));
