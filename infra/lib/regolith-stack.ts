@@ -18,6 +18,8 @@ import {
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
+import * as pricingplanmanager from "aws-cdk-lib/aws-pricingplanmanager";
+import * as wafv2 from "aws-cdk-lib/aws-wafv2";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
@@ -150,6 +152,27 @@ export class RegolithStack extends Stack {
         "Optional. The web ACL attached to this site's distribution, e.g. by a CloudFront pricing plan chosen in the console. Set it so stack updates keep it attached. Leave blank for none.",
     });
     const hasWebAcl = new CfnCondition(this, "HasWebAcl", { expression: Fn.conditionNot(Fn.conditionEquals(webAclArn.valueAsString, "")) });
+    // CloudFront's free flat-rate plan (docs/traffic.md): a firewall with per-IP rate limits, DDoS protection and no
+    // overage charges, and an upgrade to a paid plan is one change in the console. Web ACLs for CloudFront can only be
+    // made in us-east-1, so stacks elsewhere follow the console steps instead.
+    const cloudFrontPlan = new CfnParameter(this, "CloudFrontPlan", {
+      type: "String",
+      default: "Free",
+      allowedValues: ["Free", "None"],
+      description:
+        "Free puts the site on CloudFront's free flat-rate plan with a firewall (per-IP rate limits, known-bad IPs blocked) and no overage charges; upgrade it in the CloudFront console. Only in us-east-1. Choose None if the install fails because the account can't use flat-rate plans (new AWS accounts on AWS's own free plan), or for pay-as-you-go.",
+    });
+    const requestsPerIp = new CfnParameter(this, "RequestsPerIpPer5Min", {
+      type: "Number",
+      default: 20000,
+      minValue: 100,
+      maxValue: 2000000000,
+      description:
+        "With the free plan: the most requests one IP address may make in 5 minutes before the firewall blocks it for a while. Map views make many tile requests, and an office may share one address, so keep it generous.",
+    });
+    const useFreePlan = new CfnCondition(this, "UseFreePlan", {
+      expression: Fn.conditionAnd(Fn.conditionEquals(cloudFrontPlan.valueAsString, "Free"), Fn.conditionEquals(Aws.REGION, "us-east-1")),
+    });
     const apiRequestsPerSecond = new CfnParameter(this, "ApiRequestsPerSecond", {
       type: "Number",
       default: 50,
@@ -163,6 +186,7 @@ export class RegolithStack extends Stack {
         ParameterGroups: [
           { Label: { default: "Your catalog" }, Parameters: [siteTitle.logicalId] },
           { Label: { default: "Your own domain (optional)" }, Parameters: [domainName.logicalId, certificateArn.logicalId] },
+          { Label: { default: "Protection" }, Parameters: [cloudFrontPlan.logicalId, requestsPerIp.logicalId] },
           { Label: { default: "Publishing" }, Parameters: [writerPrincipal.logicalId] },
           {
             Label: { default: "Add Data sign-in" },
@@ -178,6 +202,8 @@ export class RegolithStack extends Stack {
           [certificateArn.logicalId]: { default: "Certificate ARN (us-east-1)" },
           ApiRequestsPerSecond: { default: "API requests per second (limit)" },
           [webAclArn.logicalId]: { default: "Web ACL ARN (from a CloudFront pricing plan)" },
+          [cloudFrontPlan.logicalId]: { default: "CloudFront plan" },
+          [requestsPerIp.logicalId]: { default: "Requests per IP per 5 minutes (firewall)" },
           [writerPrincipal.logicalId]: { default: "Who may publish (account ID or role ARN)" },
           SignIn: { default: "Sign-in for Add Data" },
           AdminEmail: { default: "First admin's email (Cognito)" },
@@ -387,12 +413,72 @@ export class RegolithStack extends Stack {
         Aws.NO_VALUE,
       ),
     );
-    cfnDistribution.addPropertyOverride("DistributionConfig.WebACLId", Fn.conditionIf(hasWebAcl.logicalId, webAclArn.valueAsString, Aws.NO_VALUE));
+    const distributionArn = Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":distribution/", distribution.distributionId]);
+    // ---- Firewall and the free CloudFront plan (CloudFrontPlan=Free in us-east-1) -----------------------------
+    const metrics = (name: string) => ({ cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: name });
+    const webAcl = new wafv2.CfnWebACL(this, "WebAcl", {
+      name: cfName("firewall"),
+      description: "Regolith: per-IP rate limits and known-bad IPs, for the CloudFront flat-rate plan",
+      scope: "CLOUDFRONT",
+      defaultAction: { allow: {} },
+      visibilityConfig: metrics("regolith-firewall"),
+      rules: [
+        {
+          // AWS's list of addresses known for bots, scanning and attacks.
+          name: "known-bad-ips",
+          priority: 0,
+          overrideAction: { none: {} },
+          statement: { managedRuleGroupStatement: { vendorName: "AWS", name: "AWSManagedRulesAmazonIpReputationList" } },
+          visibilityConfig: metrics("regolith-known-bad-ips"),
+        },
+        {
+          // The API runs code on every request: a tighter limit there.
+          name: "api-requests-per-ip",
+          priority: 1,
+          action: { block: {} },
+          statement: {
+            rateBasedStatement: {
+              limit: 2000,
+              evaluationWindowSec: 300,
+              aggregateKeyType: "IP",
+              scopeDownStatement: {
+                byteMatchStatement: {
+                  fieldToMatch: { uriPath: {} },
+                  positionalConstraint: "STARTS_WITH",
+                  searchString: "/api/",
+                  textTransformations: [{ priority: 0, type: "NONE" }],
+                },
+              },
+            },
+          },
+          visibilityConfig: metrics("regolith-api-requests-per-ip"),
+        },
+        {
+          name: "requests-per-ip",
+          priority: 2,
+          action: { block: {} },
+          statement: { rateBasedStatement: { limit: requestsPerIp.valueAsNumber, evaluationWindowSec: 300, aggregateKeyType: "IP" } },
+          visibilityConfig: metrics("regolith-requests-per-ip"),
+        },
+      ],
+    });
+    webAcl.cfnOptions.condition = useFreePlan;
+    const plan = new pricingplanmanager.CfnSubscription(this, "CloudFrontPlanSubscription", {
+      planFamily: "CloudFront",
+      planTier: "FREE",
+      resourceArns: [distributionArn, webAcl.attrArn],
+    });
+    plan.cfnOptions.condition = useFreePlan;
+    // The plan needs the web ACL attached to the distribution. A web ACL made outside the stack (WebAclArn) is kept
+    // attached too, so a later update never tries to detach a plan's firewall.
+    cfnDistribution.addPropertyOverride(
+      "DistributionConfig.WebACLId",
+      Fn.conditionIf(useFreePlan.logicalId, webAcl.attrArn, Fn.conditionIf(hasWebAcl.logicalId, webAclArn.valueAsString, Aws.NO_VALUE)),
+    );
     // cfn-lint checks CertificateArn's blank default against the certificate ARN pattern, though the If above only uses
     // it with a domain (and the DomainNeedsCertificate rule makes sure there is one then).
     cfnDistribution.addMetadata("cfn-lint", { config: { ignore_checks: ["W1030"] } });
     const siteUrl = Fn.conditionIf(hasDomain.logicalId, `https://${domainName.valueAsString}`, `https://${distribution.distributionDomainName}`).toString();
-    const distributionArn = Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":distribution/", distribution.distributionId]);
 
     // ---- Add Data: sign-in, API, ingest task ------------------------------------------------------------------
     const addData = new AddData(this, "AddData", {

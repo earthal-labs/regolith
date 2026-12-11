@@ -14,6 +14,11 @@
 export const COMPONENTS = /** @type {const} */ ([
   { id: "catalog", title: "Catalog storage", summary: "Your published data and its catalog, in one private S3 bucket." },
   { id: "website", title: "Website and CDN", summary: "CloudFront serves the map, the portal and the catalog over HTTPS from the private bucket." },
+  {
+    id: "protection",
+    title: "Firewall and CloudFront plan",
+    summary: "CloudFront's free flat-rate plan: per-IP rate limits, DDoS protection, no overage charges (us-east-1 stacks).",
+  },
   { id: "restricted", title: "Restricted data", summary: "Keys that let CloudFront serve a restricted dataset only to people it is shared with." },
   { id: "sign-in", title: "Sign-in", summary: "The Cognito user pool people sign in with (only when SignIn is Cognito)." },
   { id: "api", title: "Portal API", summary: "Members, groups, sharing, saved maps and Add Data, behind CloudFront at /api/." },
@@ -182,6 +187,28 @@ export const RESOURCES = [
     title: "Website upload logs",
     purpose: "What the website upload did on each deploy.",
     cost: LOGS,
+  },
+  // ---- Firewall and CloudFront plan
+  {
+    prefix: "WebAcl",
+    type: "AWS::WAFv2::WebACL",
+    component: "protection",
+    title: "Firewall (web ACL)",
+    purpose:
+      "Blocks addresses on AWS's known-bad list and any IP over its request limits (RequestsPerIpPer5Min overall, 2,000 per 5 minutes to the API). Required by the CloudFront plan.",
+    cost: "Included in the CloudFront flat-rate plan: no WAF charges.",
+    when: "CloudFrontPlan is Free and the stack is in us-east-1",
+  },
+  {
+    prefix: "CloudFrontPlanSubscription",
+    type: "AWS::PricingPlanManager::Subscription",
+    component: "protection",
+    title: "CloudFront free plan",
+    purpose:
+      "Puts the distribution on CloudFront's free flat-rate plan: a fixed allowance of requests and data with no overage charges. Upgrade to a paid plan in the CloudFront console.",
+    cost: "Free. A paid plan you choose later is billed monthly instead of per request.",
+    onDelete: "Cancelled with the stack (a paid plan at the end of its billing period).",
+    when: "CloudFrontPlan is Free and the stack is in us-east-1",
   },
   // ---- Restricted data
   {
