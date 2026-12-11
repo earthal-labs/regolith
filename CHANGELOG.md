@@ -7,6 +7,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- regolith-ui v0.40.0 (viewer and API): Account is a plain settings page (Profile, Sign-in, Delete account cards), Home
+  has its full-height band back with a richer Recently updated panel, and Organization > Status shows why a failed first
+  check failed (v0.39.0).
+
 - regolith-ui v0.38.0 (viewer and API): Home on wide screens shows the three most recently updated items as full cards,
   cards in a row match in size, item pages end with their side cards, a new Account layout, and the only administrator's
   role is fixed in Members.
