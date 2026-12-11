@@ -102,6 +102,7 @@ describe("RegolithStack", () => {
     expect(distribution.DefaultCacheBehavior.ResponseHeadersPolicyId.Ref).toMatch(/^ViewerHeadersPolicy/);
     // A file opened straight from catalog/ shares the viewer's origin, so it gets no script at all.
     expect(policies.CatalogHeadersPolicy).toMatch(/default-src 'none'.*sandbox/);
+    expect(policies.CatalogJsonHeadersPolicy).toMatch(/default-src 'none'.*sandbox/);
   });
 
   it("denies CDK's viewer upload function the catalog and every other distribution", () => {
@@ -192,7 +193,7 @@ describe("RegolithStack", () => {
       ...ofType("AWS::CloudFront::PublicKey").map(([, r]) => (r.Properties!.PublicKeyConfig as { Name: unknown }).Name),
       ...ofType("AWS::CloudFront::KeyGroup").map(([, r]) => (r.Properties!.KeyGroupConfig as { Name: unknown }).Name),
     ];
-    expect(names).toHaveLength(8);
+    expect(names).toHaveLength(9);
     for (const name of names) {
       expect(JSON.stringify(name)).toContain('"AWS::StackName"');
       expect(JSON.stringify(name)).toContain('"AWS::Region"');
@@ -232,6 +233,28 @@ describe("RegolithStack", () => {
     // Portolan rewrites items.parquet in place on every push, so it must not get the data files' day-long cache.
     expect(behaviors[1]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
     expect(behaviors[2]!.CachePolicyId.Ref).toMatch(/^CatalogCachePolicy/);
+  });
+
+  it("tells browsers to revalidate catalog JSON, so a reload shows an item edit at once, but not the data files", () => {
+    const headers = Object.fromEntries(
+      ofType("AWS::CloudFront::ResponseHeadersPolicy").map(([id, r]) => [
+        id.replace(/[0-9A-F]{8}$/, ""),
+        (r.Properties!.ResponseHeadersPolicyConfig as { CustomHeadersConfig?: { Items: { Header: string; Value: string; Override: boolean }[] } })
+          .CustomHeadersConfig?.Items,
+      ]),
+    );
+    expect(headers.CatalogJsonHeadersPolicy).toEqual([{ Header: "Cache-Control", Value: "no-cache", Override: true }]);
+    expect(headers.CatalogHeadersPolicy).toBeUndefined();
+    const behaviors = (
+      Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig as {
+        CacheBehaviors: { PathPattern: string; ResponseHeadersPolicyId: { Ref: string } }[];
+      }
+    ).CacheBehaviors;
+    const policyFor = Object.fromEntries(behaviors.map((b) => [b.PathPattern, b.ResponseHeadersPolicyId?.Ref ?? ""]));
+    for (const path of ["/catalog/*.json", "/catalog/*items.parquet", "/restricted/*.json", "/restricted/*items.parquet"]) {
+      expect(policyFor[path]).toMatch(/^CatalogJsonHeadersPolicy/);
+    }
+    for (const path of ["/catalog/*", "/restricted/*"]) expect(policyFor[path]).toMatch(/^CatalogHeadersPolicy/);
   });
 
   it("creates the writer role only when WriterPrincipal is set, scoped to catalog/ and this distribution", () => {

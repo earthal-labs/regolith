@@ -95,6 +95,12 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- Saved item details no longer look reverted after a reload. Catalog JSON (and the items.parquet mirrors) now carry
+  `Cache-Control: no-cache`, through a response headers policy of their own, so browsers recheck them with CloudFront
+  instead of reusing a copy for hours; data files keep their longer caching. The viewer is on regolith-ui v0.32.0, which also
+  revalidates the catalog itself.
+- Phones no longer turn email addresses and numbers on the portal pages into links (`format-detection`).
+
 - Editing or sharing a dataset whose id holds a slash (a collection in a sub-folder, such as the weather layers) answered
   "doesn't exist": the item routes now take the whole id, whether the slash arrives encoded or not.
 - The home page's title, tagline and featured datasets showed only to signed-in people: signed out, the API refused
@@ -107,6 +113,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- Viewer on regolith-ui v0.32.0: Organization > Site is one short form with one Save; the user menu shows the person's
+  name with the same avatar as everywhere else, and Sign out lives on the Account page; Account has Sign out and Delete account
+  under Edit profile; Members puts the role filter first; on phones, Sort by moves into Filters and item pages' bands run the
+  full width; My content uses the Datasets cards; Home leads with the catalog's maps when nothing is featured.
 - Viewer on regolith-ui v0.31.0: phones get a one-row site bar and a Home band sized to its words; Home drops its number
   tiles; item pages gain a Terms tab; one Invite members button with a one/many switch; Organization > Site holds the
   Home page, with a preview that matches the real page; a cleaner Account page.

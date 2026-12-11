@@ -50,6 +50,7 @@ CloudFront serves the map, the portal and the catalog over HTTPS from the privat
 | Catalog JSON cache policy | `AWS::CloudFront::CachePolicy` | Caches catalog JSON for a minute, so a new push shows up quickly. | Free. | Deleted. |
 | Catalog data cache policy | `AWS::CloudFront::CachePolicy` | Caches data files (PMTiles, COG, GeoParquet) for a day, so repeat views are fast and cheap. | Free. | Deleted. |
 | Catalog response headers | `AWS::CloudFront::ResponseHeadersPolicy` | CORS for range reads from any site or desktop GIS, and a sandbox so a file in the catalog can never run script. | Free. | Deleted. |
+| Catalog JSON response headers | `AWS::CloudFront::ResponseHeadersPolicy` | The catalog headers plus Cache-Control: no-cache, so a browser reload always shows the latest catalog and item details. | Free. | Deleted. |
 | Website security headers | `AWS::CloudFront::ResponseHeadersPolicy` | The website's Content-Security-Policy, HSTS and framing rules. | Free. | Deleted. |
 | Website upload | `Custom::CDKBucketDeployment` | Copies the website's files and config.json into viewer/ on each deploy, then clears CloudFront's cache. | Runs only during deploys or deletes: effectively free. | Deleted. |
 | Website upload function | `AWS::Lambda::Function` | Runs the website upload during deploys. May write only viewer/ and clear only this stack's distribution. | Runs only during deploys or deletes: effectively free. | Deleted. |
