@@ -34,6 +34,10 @@ administrator or still own items or groups; otherwise it removes them and their 
 the API also deletes their user in the pool (`cognito-idp:AdminDeleteUser`, on this stack's pool only). Each sign-in
 records the member's last sign-in time from the token's `auth_time`.
 
+When an administrator removes a member, the same happens to their Cognito user (an invitation nobody took up is
+deleted by its email). With another provider, the provider's accounts are left alone. What a removed person leaves
+behind is in [privacy.md](privacy.md#removing-someone).
+
 ## How restricted data stays hidden
 
 - **The public catalog never mentions it.** `catalog/catalog.json`, `versions.json` and Portolan's side files list

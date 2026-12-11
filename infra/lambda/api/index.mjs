@@ -22,6 +22,7 @@ import {
   CATALOG_USAGE,
   createPortal,
   matchPortalRoute,
+  MEMBER_REMOVED,
   PortalHttpError,
   STYLE_SAVE,
   THUMBNAIL_SAVE,
@@ -563,6 +564,21 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
             for (const id of ids) await engine.removeUser(id).catch(() => undefined);
           });
         }
+      }
+      // An administrator removed someone: with Cognito, their sign-in goes too, so their email and password don't
+      // stay in the pool. With another provider, the provider keeps its own accounts.
+      if (value && typeof value === "object" && MEMBER_REMOVED in value) {
+        if (settings.userPoolId) {
+          try {
+            await aws.deleteFromUserPool(value[MEMBER_REMOVED]);
+          } catch (e) {
+            console.error(e);
+            return json(502, {
+              message: "They're removed from the organization, but their sign-in couldn't be deleted. Delete it from the user pool in the AWS console.",
+            });
+          }
+        }
+        return { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" };
       }
       // Delete account: the portal record is gone; with Cognito the sign-in goes too, so the person can't sign back in.
       if (method === "DELETE" && subPath === "/me" && settings.userPoolId) {

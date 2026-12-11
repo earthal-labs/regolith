@@ -14,6 +14,9 @@ export default defineConfig({
   build: {
     // MapLibre alone is most of the bundle; splitting it further gains little for a map-first app.
     chunkSizeWarningLimit: 2000,
+    // The licences of every package bundled into the viewer, served beside it at /third-party-licenses.md. Their
+    // MIT, BSD and ISC terms ask for the notices to travel with copies, and minifying strips them from the code.
+    license: { fileName: "third-party-licenses.md" },
     rollupOptions: {
       input: {
         index: resolve(import.meta.dirname, "index.html"),

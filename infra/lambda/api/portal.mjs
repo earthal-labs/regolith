@@ -81,7 +81,7 @@ const ROUTES = [
   ["POST", "/users", (e, _p, _q, b) => e.inviteUser(b)],
   ["POST", "/users/bulk", (e, _p, _q, b) => inviteMany(e, b?.invitations)],
   ["PATCH", `/users/${seg}`, (e, [id], _q, b) => e.updateUser(id, b)],
-  ["DELETE", `/users/${seg}`, (e, [id]) => e.removeUser(id)],
+  ["DELETE", `/users/${seg}`, (e, [id]) => removeMember(e, id)],
   ["PATCH", "/me", (e, _p, _q, b) => e.updateMe(b && typeof b === "object" ? { name: b.name, imageUrl: b.imageUrl } : {})],
   ["DELETE", "/me", (e) => e.deleteAccount()],
   ["GET", "/groups", (e, _p, q) => e.listGroups({ query: q.get("query") || undefined, member: q.get("member") === "true" })],
@@ -172,6 +172,21 @@ function itemDetailsEdit(engine, id, body) {
   const details = itemDetailsFields(body && typeof body === "object" ? body : {});
   if (!Object.keys(details).length) throw new PortalHttpError(400, "Nothing to change.");
   return { [CATALOG_EDIT]: { id, details } };
+}
+
+/** Marks an answer that asks index.mjs to delete a removed member's sign-in from the stack's Cognito pool. */
+export const MEMBER_REMOVED = Symbol("member removed");
+
+/**
+ * Removes a member (the library's rules), and names their sign-in so index.mjs can delete it too: a removed person's
+ * email and password shouldn't stay in the user pool. An invitation nobody took up yet has no sign-in id of its own,
+ * so it is named by its email, which Cognito takes in place of the username.
+ */
+async function removeMember(engine, id) {
+  const user = (await engine.listUsers()).find((u) => u.id === id);
+  await engine.removeUser(id);
+  const signIn = user?.status === "invited" ? user.email : user?.id;
+  return signIn ? { [MEMBER_REMOVED]: signIn } : undefined;
 }
 
 /** Marks a portal answer that asks index.mjs to write the catalog. */

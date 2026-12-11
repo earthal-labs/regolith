@@ -105,7 +105,14 @@ export class AddData extends Construct {
       default: "openid profile email",
       description: "OIDC only. Scopes to ask for, separated by spaces.",
     });
-    this.parameters = [signIn, adminEmail, oidcIssuer, oidcClientId, oidcScopes].map((p) => p.logicalId);
+    const signInMfa = new CfnParameter(stack, "SignInMfa", {
+      type: "String",
+      default: "Off",
+      allowedValues: ["Off", "Required"],
+      description:
+        "Cognito only. Required: everyone signs in with a code from an authenticator app as well as their password, and sets the app up at their next sign-in. With your own provider, set this in the provider.",
+    });
+    this.parameters = [signIn, adminEmail, signInMfa, oidcIssuer, oidcClientId, oidcScopes].map((p) => p.logicalId);
 
     const useCognito = new CfnCondition(stack, "UseCognito", { expression: Fn.conditionEquals(signIn.valueAsString, "Cognito") });
     const useOidc = new CfnCondition(stack, "UseOidc", { expression: Fn.conditionEquals(signIn.valueAsString, "OIDC") });
@@ -126,6 +133,13 @@ export class AddData extends Construct {
       removalPolicy: RemovalPolicy.DESTROY,
       deletionProtection: false,
     });
+    // Two-step sign-in, when the SignInMfa setting asks for it: one-time codes from an authenticator app (TOTP). The
+    // hosted sign-in page walks each person through adding the app at their next sign-in. Text and email codes would
+    // need the stack to send messages of its own, so they stay off. Changing the setting is an in-place update.
+    const mfaOn = new CfnCondition(stack, "MfaRequired", { expression: Fn.conditionEquals(signInMfa.valueAsString, "Required") });
+    const cfnPool = pool.node.defaultChild as cognito.CfnUserPool;
+    cfnPool.mfaConfiguration = Fn.conditionIf(mfaOn.logicalId, "ON", "OFF").toString();
+    cfnPool.enabledMfas = Fn.conditionIf(mfaOn.logicalId, ["SOFTWARE_TOKEN_MFA"], Aws.NO_VALUE) as unknown as string[];
     // The hosted sign-in page's address must be unique in the region; the stack's id makes it so.
     const domain = pool.addDomain("Domain", {
       cognitoDomain: { domainPrefix: Fn.join("-", ["regolith", Fn.select(2, Fn.split("/", Aws.STACK_ID))]) },

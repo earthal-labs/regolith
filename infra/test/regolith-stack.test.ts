@@ -48,6 +48,7 @@ describe("RegolithStack", () => {
     Parameters: Record<string, { Default?: string; AllowedValues?: string[] }>;
     Resources: Record<string, Resource>;
     Outputs: Record<string, unknown>;
+    Conditions: Record<string, unknown>;
   };
   beforeAll(() => {
     template = synth();
@@ -110,6 +111,12 @@ describe("RegolithStack", () => {
     expect(directives["script-src"]).toEqual(["'self'", "'wasm-unsafe-eval'"]);
     expect(directives["object-src"]).toEqual(["'none'"]);
     expect(directives["frame-ancestors"]).toEqual(["'self'"]);
+    // Browser features the viewer never uses are switched off; location and full screen stay for the map's buttons.
+    const viewerPolicy = ofType("AWS::CloudFront::ResponseHeadersPolicy").find(([id]) => id.startsWith("ViewerHeadersPolicy"))![1].Properties!
+      .ResponseHeadersPolicyConfig as { CustomHeadersConfig: { Items: { Header: string; Value: string }[] } };
+    const permissions = viewerPolicy.CustomHeadersConfig.Items.find((h) => h.Header === "Permissions-Policy")?.Value ?? "";
+    expect(permissions).toContain("camera=()");
+    expect(permissions).toContain("geolocation=(self)");
     const distribution = ofType("AWS::CloudFront::Distribution")[0]![1].Properties!.DistributionConfig as {
       DefaultCacheBehavior: { ResponseHeadersPolicyId: { Ref: string } };
     };
@@ -421,6 +428,7 @@ describe("RegolithStack", () => {
       "OidcScopes",
       "PriceClass",
       "SignIn",
+      "SignInMfa",
       "SiteTitle",
       "WebAclArn",
       "WriterPrincipal",
@@ -450,6 +458,15 @@ describe("RegolithStack", () => {
     });
 
     const resources = (type: string) => ofType(type).map(([, r]) => r);
+
+    it("can require two-step sign-in with an authenticator app, off by default", () => {
+      expect(json.Parameters.SignInMfa).toMatchObject({ Default: "Off", AllowedValues: ["Off", "Required"] });
+      expect(json.Conditions.MfaRequired).toEqual({ "Fn::Equals": [{ Ref: "SignInMfa" }, "Required"] });
+      const [pool] = resources("AWS::Cognito::UserPool") as { Properties: Record<string, unknown> }[];
+      expect(pool!.Properties.MfaConfiguration).toEqual({ "Fn::If": ["MfaRequired", "ON", "OFF"] });
+      // Authenticator apps only: text and email codes would need the stack to send messages of its own.
+      expect(pool!.Properties.EnabledMfas).toEqual({ "Fn::If": ["MfaRequired", ["SOFTWARE_TOKEN_MFA"], { Ref: "AWS::NoValue" }] });
+    });
 
     it("signs people in with Cognito by default, or any OIDC provider, or not at all", () => {
       expect(json.Parameters.SignIn).toMatchObject({ Default: "Cognito", AllowedValues: ["Cognito", "OIDC", "None"] });
