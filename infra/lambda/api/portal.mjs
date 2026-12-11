@@ -113,7 +113,7 @@ const ROUTES = [
   ["POST", "/roles", (e, _p, _q, b) => e.saveRole({ ...b, id: undefined })],
   ["PUT", `/roles/${seg}`, (e, [id], _q, b) => e.saveRole({ ...b, id })],
   ["DELETE", `/roles/${seg}`, (e, [id]) => e.deleteRole(id)],
-  ["GET", "/activity", (e) => e.listActivity()],
+  ["GET", "/activity", (e, _p, q) => e.listActivity(sinceOf(q.get("since")))],
   // A dataset's files: the engine says who may, index.mjs does the work (a worker job, or the catalog editor).
   ["DELETE", `/items/${itemSeg}`, (e, [id]) => catalogJob(e, id, "delete")],
   ["POST", `/items/${itemSeg}/restore`, (e, [id], _q, b) => catalogJob(e, id, "restore", { version: versionOf(b?.version) })],
@@ -210,6 +210,11 @@ function thumbnailSave(engine, id, body) {
 export const CATALOG_HEALTH = Symbol("catalog health");
 /** Marks an answer carrying the portal's own counts, to which index.mjs adds the catalog's. */
 export const CATALOG_USAGE = Symbol("catalog usage");
+
+/** The activity log from a time (?since=, an ISO time), or all of it kept when none or an unreadable one is given. */
+function sinceOf(value) {
+  return typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value)) ? { since: value } : {};
+}
 
 const VERSION_RE = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 function versionOf(value) {

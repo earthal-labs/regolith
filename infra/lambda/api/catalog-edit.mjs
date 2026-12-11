@@ -4,7 +4,7 @@
 // with the library's applyItemDetails, keeps its link title in the parent catalog in step, and clears CloudFront's copy.
 // The catalog bucket is versioned, so every earlier version of the file can be restored.
 import { posix } from "node:path";
-import { applyItemDetails } from "@earthal-labs/regolith-ui/core";
+import { applyItemDetails, CATALOG_MAP_ID, webMapFromViewer } from "@earthal-labs/regolith-ui/core";
 
 /** File endings for the picture types a thumbnail may be. */
 const THUMBNAIL_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
@@ -45,6 +45,48 @@ export function createCatalogEditor(aws, { prefix, now = () => new Date() }) {
       }
     }
     return null;
+  }
+
+  /**
+   * The root catalog's own maps, as a list to change: "regolith:webmaps", or the map made from an older
+   * "regolith:viewer" turned into one entry (id catalog-map), so editing or deleting it writes the list from then on.
+   * The viewer settings themselves stay as they are.
+   */
+  async function catalogMaps() {
+    const doc = await aws.getCatalogJson(root);
+    if (!doc || typeof doc !== "object") return null;
+    if (Array.isArray(doc["regolith:webmaps"])) return { doc, maps: doc["regolith:webmaps"] };
+    const legacy = webMapFromViewer({
+      id: String(doc.id ?? ""),
+      title: typeof doc.title === "string" ? doc.title : "",
+      url: "",
+      catalogs: [],
+      collections: [],
+      raw: doc,
+    });
+    return { doc, maps: legacy ? [{ ...legacy, id: CATALOG_MAP_ID }] : [] };
+  }
+
+  /** A map the catalog publishes, by id: the root catalog, its list of maps and the entry's place in it, or null. */
+  async function findMap(id) {
+    const found = await catalogMaps();
+    if (!found) return null;
+    const index = found.maps.findIndex((m) => m && typeof m === "object" && m.id === id);
+    return index < 0 ? null : { ...found, index };
+  }
+
+  /** The title, summary, description and tags of a catalog map, as item details give them. */
+  function mapDetails(entry, details) {
+    const next = { ...entry };
+    if (typeof details.title === "string" && details.title.trim()) next.title = details.title.trim();
+    for (const field of ["summary", "description"]) {
+      if (!(field in details)) continue;
+      const value = details[field];
+      if (typeof value === "string" && value.trim()) next[field] = value.trim();
+      else delete next[field];
+    }
+    if (Array.isArray(details.keywords)) next.tags = details.keywords.filter((k) => typeof k === "string" && k.trim()).map((k) => k.trim());
+    return next;
   }
 
   return {
@@ -123,10 +165,34 @@ export function createCatalogEditor(aws, { prefix, now = () => new Date() }) {
       return { asset: "thumbnail", href: `./thumbnails/${name}` };
     },
 
-    /** Writes the cleaned details into the dataset's collection. Throws CatalogEditError 404 when there is no such dataset. */
+    /**
+     * Takes a map the catalog publishes out of its list. Its layers stay. Returns the map's title, or null when no
+     * catalog map has this id. (A map from "regolith:viewer" stays gone: the list it is written to is now empty of it.)
+     */
+    async deleteMap(id) {
+      const map = await findMap(id);
+      if (!map) return null;
+      const title = typeof map.maps[map.index]?.title === "string" ? map.maps[map.index].title : id;
+      await aws.putCatalogJson(root, { ...map.doc, "regolith:webmaps": map.maps.filter((_, i) => i !== map.index) });
+      await aws.invalidate([`/${root}`]);
+      return title;
+    },
+
+    /**
+     * Writes the cleaned details into the dataset's collection, or into the entry of a map the catalog publishes.
+     * Throws CatalogEditError 404 when there is neither.
+     */
     async update(id, details) {
       const found = await find(id);
-      if (!found) throw new CatalogEditError(404, "That dataset isn't in the catalog.");
+      if (!found) {
+        const map = await findMap(id);
+        if (!map) throw new CatalogEditError(404, "That item isn't in the catalog.");
+        const maps = [...map.maps];
+        maps[map.index] = { ...mapDetails(maps[map.index], details), updated: now().toISOString() };
+        await aws.putCatalogJson(root, { ...map.doc, "regolith:webmaps": maps });
+        await aws.invalidate([`/${root}`]);
+        return maps[map.index];
+      }
       const next = applyItemDetails(found.doc, details, now().toISOString());
       await aws.putCatalogJson(found.key, next);
       const paths = [`/${found.key}`];

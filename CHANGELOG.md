@@ -7,6 +7,11 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- A map the catalog publishes (in the root catalog's `regolith:webmaps`, or the one made from an older
+  `regolith:viewer`) can be edited (`PATCH /api/portal/items/:id/details`: title, summary, description, tags) and
+  deleted (`DELETE /api/portal/items/:id`, at once, no worker job; its layers stay) by its owner or an administrator.
+  Both write the root catalog's map list. A later publish that writes the root catalog itself replaces the list.
+- `GET /api/portal/activity?since=<ISO time>`: the activity log from a time.
 - Every resource carries a `regolith:deployment` tag: the stack's unique id (the last part of its ARN), the same
   through updates, so one account can tell several Regolith sites apart. Organization > Deployment shows it with the
   Regolith version the site runs (the receipt's new `deployment` field; the API gets `REGOLITH_VERSION`).
@@ -25,6 +30,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- regolith-ui v0.46.0: long lists page, Activity opens on the last 30 days, a short last page of cards keeps a full
+  page's size, catalog maps count in My content, accepted findings are hidden until Check now, copy buttons show
+  success without adding text, and layer dragging is smoother.
 - regolith-ui v0.45.0: cards in a grid all the same size, owners named by their member name, My content's sharing as
   one icon, and the Data tab reads tables joined to boundaries.
 - regolith-ui v0.43.0: one More actions menu on item pages, owner and thumbnail editing, web map pages filled in like

@@ -383,6 +383,41 @@ describe("Add Data API", () => {
     expect((await call(handler, "PATCH", "/api/portal/items/parks/details", admin, { title: " " })).status).toBe(400);
   });
 
+  it("edits and deletes a map the catalog publishes, writing the root catalog's list of maps", async () => {
+    const { handler, catalog, invalidated, tasks } = setup();
+    // An older catalog: its map comes from regolith:viewer, as id catalog-map.
+    catalog["catalog/catalog.json"]!.title = "Parks catalog";
+    catalog["catalog/catalog.json"]!["regolith:viewer"] = { visible: ["parks"] };
+    await call(handler, "GET", "/api/portal/me", admin);
+    const edit = await call(handler, "PATCH", "/api/portal/items/catalog-map/details", admin, {
+      title: "Park map",
+      summary: "Every park.",
+      keywords: ["parks"],
+    });
+    expect(edit.status).toBe(204);
+    const maps = catalog["catalog/catalog.json"]!["regolith:webmaps"] as Record<string, unknown>[];
+    expect(maps).toHaveLength(1);
+    expect(maps[0]).toMatchObject({ id: "catalog-map", title: "Park map", summary: "Every park.", tags: ["parks"], layers: [{ collection: "parks" }] });
+    // The viewer settings stay; only the list of maps is new.
+    expect(catalog["catalog/catalog.json"]!["regolith:viewer"]).toEqual({ visible: ["parks"] });
+    expect(invalidated.at(-1)).toEqual(["/catalog/catalog.json"]);
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+    expect((await call(handler, "PATCH", "/api/portal/items/catalog-map/details", viewer, { title: "x" })).status).toBe(403);
+    expect((await call(handler, "DELETE", "/api/portal/items/catalog-map", viewer)).status).toBe(403);
+    // Delete takes it out of the list at once (no worker job) and leaves its layers alone.
+    expect((await call(handler, "DELETE", "/api/portal/items/catalog-map", admin)).status).toBe(204);
+    expect(catalog["catalog/catalog.json"]!["regolith:webmaps"]).toEqual([]);
+    expect(catalog["catalog/parks/collection.json"]).toBeTruthy();
+    expect(tasks).toEqual([]);
+    expect((await call(handler, "DELETE", "/api/portal/items/catalog-map", admin)).status).toBe(404);
+    const activity = await call(handler, "GET", "/api/portal/activity", admin);
+    expect(activity.body[0]).toMatchObject({ action: "item.delete", target: { id: "catalog-map", name: "Park map" } });
+    // The log from a time: nothing yet tomorrow.
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+    expect((await call(handler, "GET", `/api/portal/activity?since=${encodeURIComponent(tomorrow)}`, admin)).body).toEqual([]);
+  });
+
   it("keeps organization settings, custom roles and an activity log for administrators", async () => {
     const { handler } = setup();
     await call(handler, "GET", "/api/portal/me", admin);
