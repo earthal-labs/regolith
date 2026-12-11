@@ -36,7 +36,7 @@ export function DeleteSite({ stackName, catalogGoesWithStack = false, onDelete }
 
   if (done)
     return (
-      <div className="regolith-deletesite regolith-deletesite--done" role="status">
+      <div className="regolith-receipt__card regolith-deletesite regolith-deletesite--done" role="status">
         <p>Deleting the site. It goes offline in a few minutes.</p>
         <a className="rgl-button" href={done.consoleUrl} target="_blank" rel="noreferrer">
           <ExternalLink size={16} aria-hidden="true" />
@@ -46,7 +46,10 @@ export function DeleteSite({ stackName, catalogGoesWithStack = false, onDelete }
     );
 
   return (
-    <div className="regolith-deletesite">
+    <section className="regolith-receipt__card regolith-deletesite" aria-labelledby="regolith-deletesite-title">
+      <h2 id="regolith-deletesite-title" className="regolith-deletesite__title">
+        Remove from AWS
+      </h2>
       <button type="button" className="rgl-button rgl-button--danger" onClick={() => setOpen(true)}>
         <Trash2 size={16} aria-hidden="true" />
         <span className="rgl-trim">Delete site</span>
@@ -95,6 +98,6 @@ export function DeleteSite({ stackName, catalogGoesWithStack = false, onDelete }
           </p>
         ) : null}
       </Dialog>
-    </div>
+    </section>
   );
 }
