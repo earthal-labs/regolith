@@ -1,30 +1,28 @@
 # Delete site (Organization > Deployment): removes this Regolith stack from the AWS account. The API starts it, after
 # checking that an administrator asked and typed the stack's name; nothing else can invoke it.
 #
-# With delete_data, the catalog bucket (every object, every old version) goes first, so a catalog kept by
-# CatalogOnDelete=Retain doesn't outlive the site. Then CloudFormation deletes the stack as the site-remover role,
-# which the stack keeps (DeletionPolicy Retain): a role can't delete itself, so it is the one thing left behind.
+# With deleteData, the catalog bucket is tagged so the stack's catalog emptier removes it (every object, every old
+# version, then the bucket) late in the stack delete, and a catalog kept by CatalogOnDelete=Retain doesn't outlive the
+# site. CloudFormation deletes the stack as the site-remover role, which the stack keeps (DeletionPolicy Retain): a role
+# can't delete itself, so it is the one thing left behind.
 import os
 
+TAG = "regolith:delete-with-site"
 
-def empty_and_delete_bucket(s3, bucket):
-    deleted = 0
-    while True:
-        try:
-            page = s3.list_object_versions(Bucket=bucket, MaxKeys=1000)
-        except Exception as e:
-            if getattr(e, "response", {}).get("Error", {}).get("Code") == "NoSuchBucket":
-                return deleted
+
+def mark_for_deletion(s3, bucket):
+    """Tags the catalog bucket so the stack's catalog emptier removes it, data and all, once the stack is deleting.
+
+    The bucket can't go first: the website uploads clean their files out of it as the stack is deleted, and fail on a
+    bucket that is already gone. Keeps the bucket's other tags (put_bucket_tagging replaces the whole set)."""
+    try:
+        tags = s3.get_bucket_tagging(Bucket=bucket).get("TagSet", [])
+    except Exception as e:
+        if getattr(e, "response", {}).get("Error", {}).get("Code") != "NoSuchTagSet":
             raise
-        objs = [{"Key": v["Key"], "VersionId": v["VersionId"]} for v in page.get("Versions", []) + page.get("DeleteMarkers", [])]
-        if not objs:
-            break
-        res = s3.delete_objects(Bucket=bucket, Delete={"Objects": objs, "Quiet": True})
-        if res.get("Errors"):
-            raise RuntimeError("Could not delete {}".format(res["Errors"][0]))
-        deleted += len(objs)
-    s3.delete_bucket(Bucket=bucket)
-    return deleted
+        tags = []
+    tags = [t for t in tags if t["Key"] != TAG] + [{"Key": TAG, "Value": "true"}]
+    s3.put_bucket_tagging(Bucket=bucket, Tagging={"TagSet": tags})
 
 
 def handler(event, context, s3=None, cfn=None, env=None):
@@ -39,8 +37,8 @@ def handler(event, context, s3=None, cfn=None, env=None):
         print(f"Stack is already {status}; nothing to do")
         return {"started": False, "status": status}
     if event.get("deleteData") is True:
-        bucket = env["CATALOG_BUCKET"]
-        print(f"Deleted {empty_and_delete_bucket(s3, bucket)} objects and the bucket {bucket}")
+        mark_for_deletion(s3, env["CATALOG_BUCKET"])
+        print(f"Tagged {env['CATALOG_BUCKET']} to be deleted with the stack")
     cfn.delete_stack(StackName=stack_id, RoleARN=env["SERVICE_ROLE_ARN"])
     print(f"Deleting {stack_id} as {env['SERVICE_ROLE_ARN']}")
     return {"started": True}

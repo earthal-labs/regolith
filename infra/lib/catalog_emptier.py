@@ -1,6 +1,8 @@
-# Empties the catalog bucket when the stack is deleted with CatalogOnDelete=Delete.
-# Runs as a CloudFormation custom resource. It only deletes when the whole stack is being deleted:
-# switching CatalogOnDelete back to Retain also removes this resource, and that must not touch the data.
+# Empties a Regolith bucket when the whole stack is deleted. Runs as a CloudFormation custom resource, and does
+# nothing on create, update, or a delete that isn't the stack's own (an update that drops it must not touch data).
+# The catalog's copy gets OnDelete (the CatalogOnDelete parameter): with Delete it empties the bucket for
+# CloudFormation to remove; with Retain it keeps the data, unless Delete site tagged the bucket TAG=true, and then
+# it removes the bucket itself. The website uploads depend on it, so they have cleaned up by then.
 import json
 import urllib.request
 
@@ -43,6 +45,19 @@ def empty_bucket(s3, bucket):
         deleted += len(objs)
 
 
+TAG = "regolith:delete-with-site"
+
+
+def tagged(s3, bucket):
+    try:
+        tags = s3.get_bucket_tagging(Bucket=bucket).get("TagSet", [])
+    except Exception as e:
+        if getattr(e, "response", {}).get("Error", {}).get("Code") in ("NoSuchTagSet", "NoSuchBucket"):
+            return False
+        raise
+    return any(t["Key"] == TAG and t["Value"] == "true" for t in tags)
+
+
 def handler(event, context, s3=None, cfn=None):
     try:
         if event["RequestType"] == "Delete":
@@ -50,11 +65,18 @@ def handler(event, context, s3=None, cfn=None):
                 import boto3
 
                 s3, cfn = boto3.client("s3"), boto3.client("cloudformation")
-            bucket = event["ResourceProperties"]["BucketName"]
-            if stack_is_deleting(cfn, event["StackId"]):
-                print(f"Deleted {empty_bucket(s3, bucket)} objects from {bucket}")
-            else:
+            props = event["ResourceProperties"]
+            bucket, on_delete = props["BucketName"], props.get("OnDelete", "Delete")
+            if not stack_is_deleting(cfn, event["StackId"]):
                 print(f"Stack is not being deleted; leaving {bucket} alone")
+            elif on_delete == "Delete":
+                print(f"Deleted {empty_bucket(s3, bucket)} objects from {bucket}")
+            elif tagged(s3, bucket):
+                n = empty_bucket(s3, bucket)
+                s3.delete_bucket(Bucket=bucket)
+                print(f"Delete site: deleted {n} objects and the bucket {bucket}")
+            else:
+                print(f"Keeping {bucket} (CatalogOnDelete={on_delete})")
         send(event, context, "SUCCESS")
     except Exception as e:
         print(f"Failed: {e!r}")

@@ -119,13 +119,24 @@ describe("RegolithStack", () => {
     expect(text).toContain('"Ref":"Distribution');
   });
 
-  it("creates the bucket emptier only when CatalogOnDelete is Delete", () => {
+  it("always has the catalog emptier, told the CatalogOnDelete choice, and runs it after the website uploads", () => {
     const emptierResources = Object.entries(json.Resources).filter(([id]) => id.startsWith("CatalogEmptier"));
     expect(emptierResources.map(([, r]) => r.Type).sort()).toEqual(
       ["AWS::IAM::Policy", "AWS::IAM::Role", "AWS::Lambda::Function", "AWS::Logs::LogGroup", "Custom::CatalogEmptier"].sort(),
     );
-    for (const [, r] of emptierResources) expect(r.Condition).toBe("DeleteCatalogOnStackDelete");
-    template.hasCondition("DeleteCatalogOnStackDelete", { "Fn::Equals": [{ Ref: "CatalogOnDelete" }, "Delete"] });
+    for (const [, r] of emptierResources) expect(r.Condition).toBeUndefined();
+    const [emptierId, emptier] = emptierResources.find(([, r]) => r.Type === "Custom::CatalogEmptier")!;
+    expect(emptier.Properties!.OnDelete).toEqual({ Ref: "CatalogOnDelete" });
+    // Delete-time order: anything that touches the bucket while being deleted must depend on the emptier, which may
+    // remove the bucket (Delete site). The website uploads clean viewer/; the bucket policy is deleted from the bucket.
+    const dependsOn = (r: object) => ([] as string[]).concat((r as { DependsOn?: string | string[] }).DependsOn ?? []);
+    const uploads = ofType("Custom::CDKBucketDeployment");
+    expect(uploads).toHaveLength(2);
+    const reaches = (id: string, seen = new Set<string>()): boolean =>
+      dependsOn(json.Resources[id]).some((d) => d === emptierId || (!seen.has(d) && (seen.add(d), reaches(d, seen))));
+    for (const [id] of uploads) expect(reaches(id), `${id} must be deleted before the emptier runs`).toBe(true);
+    const [policyId] = ofType("AWS::S3::BucketPolicy").find(([, r]) => JSON.stringify(r.Properties!.Bucket).includes("CatalogBucket"))!;
+    expect(reaches(policyId)).toBe(true);
   });
 
   it("fits the emptier's inline code inside CloudFormation's 4 KB ZipFile limit", () => {
@@ -133,6 +144,17 @@ describe("RegolithStack", () => {
     const code = (fn.Properties!.Code as { ZipFile: string }).ZipFile;
     expect(code).toContain("def handler");
     expect(Buffer.byteLength(code)).toBeLessThan(4096);
+  });
+
+  it("gives the site remover's key group and public key actions the only resource IAM matches them on", () => {
+    const [, role] = ofType("AWS::IAM::Role").find(([id]) => id.startsWith("AddDataSiteRemoverRole"))!;
+    const statements = (role.Properties!.Policies as { PolicyDocument: { Statement: { Action: string | string[]; Resource: unknown }[] } }[]).flatMap(
+      (p) => p.PolicyDocument.Statement,
+    );
+    for (const action of ["cloudfront:DeleteKeyGroup", "cloudfront:DeletePublicKey"]) {
+      const st = statements.find((x) => ([] as string[]).concat(x.Action).includes(action));
+      expect(st?.Resource, action).toBe("*");
+    }
   });
 
   it("lets nothing but the catalog bucket and the site remover role outlive the stack", () => {

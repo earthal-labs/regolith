@@ -187,6 +187,8 @@ CloudFront takes a few minutes to disable before it can be deleted, so `destroy`
 Administrators can delete the site from **Organization > Deployment > Delete site**, without AWS credentials. They
 type the stack's name, and tick **Also delete the catalog and its data** to remove the catalog bucket too (every object
 and old version first). The box is ticked and fixed when the stack was installed with `CatalogOnDelete=Delete`.
+The bucket goes near the end of the stack delete, not before it: Delete site tags it `regolith:delete-with-site=true`,
+the website uploads clear their files out of it, and then the stack's catalog emptier removes it.
 
 CloudFormation deletes the stack as the stack's **site remover role**, which is the one thing left afterwards: a role
 can't delete itself. Delete it in the IAM console (its name starts with the stack's name and holds `SiteRemoverRole`).

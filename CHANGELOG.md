@@ -5,6 +5,15 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+
+- Delete site with "Also delete the catalog" stopped part-way (`DELETE_FAILED`): it removed the catalog bucket before the
+  stack delete, and the website uploads then failed to clear their files from it. Delete site now tags the bucket, and the
+  stack's catalog emptier (now always in the stack, and told the CatalogOnDelete choice) removes it after the uploads and the
+  bucket policy are gone.
+- Delete site couldn't remove the cookie key group and its public key: CloudFront matches those actions only on `*`, and
+  the site remover role named an ARN pattern. They now have their own statement.
+
 ### Added
 
 - Dataset history and lifecycle, on regolith-ui v0.37.0: Restore an earlier version (a `restore` job copies back the

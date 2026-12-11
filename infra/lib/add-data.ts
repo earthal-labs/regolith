@@ -380,8 +380,8 @@ export class AddData extends Construct {
     });
 
     // ---- Delete site (Organization > Deployment) -------------------------------------------------------------
-    // The API checks the administrator and the typed stack name, then starts the remover, which (optionally) deletes
-    // the catalog bucket and asks CloudFormation to delete the stack as SiteRemoverRole. That role can't delete itself,
+    // The API checks the administrator and the typed stack name, then starts the remover, which (optionally) tags
+    // the catalog bucket for deletion and asks CloudFormation to delete the stack as SiteRemoverRole. That role can't delete itself,
     // so the stack keeps it (DeletionPolicy Retain): the one thing Delete site leaves, named in the receipt and docs.
     const arn = (service: string, resource: string, region: string = Aws.REGION) =>
       Fn.join("", ["arn:", Aws.PARTITION, ":", service, ":", region, ":", Aws.ACCOUNT_ID, ":", resource]);
@@ -493,12 +493,14 @@ export class AddData extends Construct {
                 "cloudfront:GetResponseHeadersPolicy",
                 "cloudfront:DeleteOriginAccessControl",
                 "cloudfront:GetOriginAccessControl",
-                "cloudfront:DeleteKeyGroup",
-                "cloudfront:GetKeyGroup",
-                "cloudfront:DeletePublicKey",
-                "cloudfront:GetPublicKey",
               ],
               resources: [Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":*"])],
+            }),
+            // Key group and public key actions take no resource ARN, so IAM only matches them on "*" (an ARN pattern was
+            // refused on staging). The role is still CloudFormation's alone, and only for deleting this stack.
+            new iam.PolicyStatement({
+              actions: ["cloudfront:DeleteKeyGroup", "cloudfront:GetKeyGroup", "cloudfront:DeletePublicKey", "cloudfront:GetPublicKey"],
+              resources: ["*"],
             }),
           ],
         }),
@@ -522,10 +524,7 @@ export class AddData extends Construct {
     });
     remover.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DeleteStack", "cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
     remover.addToRolePolicy(new iam.PolicyStatement({ actions: ["iam:PassRole"], resources: [removerRole.roleArn] }));
-    remover.addToRolePolicy(
-      new iam.PolicyStatement({ actions: ["s3:ListBucket", "s3:ListBucketVersions", "s3:DeleteBucket"], resources: [catalogBucket.bucketArn] }),
-    );
-    remover.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:DeleteObject", "s3:DeleteObjectVersion"], resources: [catalogBucket.arnForObjects("*")] }));
+    remover.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:GetBucketTagging", "s3:PutBucketTagging"], resources: [catalogBucket.bucketArn] }));
     remover.grantInvoke(fn);
     fn.addEnvironment("SITE_REMOVER", remover.functionName);
     fn.addEnvironment("CATALOG_ON_DELETE", props.catalogOnDelete);
