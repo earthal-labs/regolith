@@ -360,6 +360,20 @@ describe("Add Data API", () => {
     expect((await call(handler, "PATCH", "/api/portal/items/parks/details", admin, { title: " " })).status).toBe(400);
   });
 
+  it("edits a dataset whose id holds a slash, whether the slash arrives encoded or not", async () => {
+    const { handler, catalog } = setup();
+    catalog["catalog/catalog.json"]!.links = [
+      ...(catalog["catalog/catalog.json"]!.links as object[]),
+      { rel: "child", href: "./weather/catalog.json", title: "Weather" },
+    ];
+    catalog["catalog/weather/catalog.json"] = { type: "Catalog", id: "weather", links: [{ rel: "child", href: "./temperature/collection.json" }] };
+    catalog["catalog/weather/temperature/collection.json"] = { type: "Collection", id: "weather/temperature", title: "Temperature", links: [] };
+    expect((await call(handler, "PATCH", "/api/portal/items/weather%2Ftemperature/details", admin, { title: "Air temperature" })).status).toBe(204);
+    expect(catalog["catalog/weather/temperature/collection.json"]!.title).toBe("Air temperature");
+    expect((await call(handler, "PATCH", "/api/portal/items/weather/temperature/details", admin, { title: "Highs" })).status).toBe(204);
+    expect(catalog["catalog/weather/temperature/collection.json"]!.title).toBe("Highs");
+  });
+
   it("lets people change their own name and picture, https only", async () => {
     const { handler } = setup();
     const res = await call(handler, "PATCH", "/api/portal/me", admin, { name: "Ada L.", imageUrl: "https://example.org/a.png", role: "viewer" });
