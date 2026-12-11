@@ -34,6 +34,7 @@ can say who owns them. Email addresses are only shown to signed-in members who m
 | Sign-in tokens                                                           | Session storage                                  | Sign-in; gone when the tab closes       |
 | The site's name, icon and home page title, and recently drawn thumbnails | Local storage                                    | So pages draw quickly on the next visit |
 | Saved map views, if the site turns Bookmarks on                          | Local storage                                    | The visitor's own bookmarks             |
+| The organization's banner, and which banner the visitor closed           | Local storage                                    | So a closed banner stays closed         |
 | The Cognito sign-in page's session                                       | A cookie on the sign-in page's own address (AWS) | Staying signed in across pages          |
 
 The viewer sets no advertising or tracking cookies. Everything above is needed for the site to work, which is why the
