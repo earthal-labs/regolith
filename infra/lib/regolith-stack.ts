@@ -56,6 +56,11 @@ export interface RegolithStackProps extends StackProps {
   /** Release shown in the viewer and the template description, e.g. "v0.1.0" or "dev". */
   version: string;
   /**
+   * What a build that isn't a release says it runs, on Organization > Deployment and in the viewer's config, e.g.
+   * "main-5e66c21" for a deploy of main. Resource tags keep `version`, so a new commit doesn't retag every resource.
+   */
+  build?: string;
+  /**
    * The ingest task's container image: "build" builds ingest/Dockerfile when deploying (needs Docker), anything
    * else is an image URI (releases use ECR Public). Default "build".
    */
@@ -407,7 +412,7 @@ export class RegolithStack extends Stack {
       customDomain: { condition: hasDomain, name: domainName.valueAsString },
       apiRequestsPerSecond: apiRequestsPerSecond.valueAsNumber,
       catalogOnDelete: catalogOnDelete.valueAsString,
-      version: props.version,
+      version: props.build ?? props.version,
     });
 
     // ---- Viewer ---------------------------------------------------------------------------------------------
@@ -416,7 +421,7 @@ export class RegolithStack extends Stack {
       catalogUrl: `${CATALOG_PREFIX}/catalog.json`,
       catalogBucket: bucket.bucketName,
       catalogPrefix: CATALOG_PREFIX,
-      version: props.version,
+      version: props.build ?? props.version,
       // Blank issuer = no web sign-in (SignIn=None): the viewer hides Add Data.
       auth: addData.viewerAuth,
       api: API_PREFIX,

@@ -23,6 +23,8 @@ new RegolithStack(app, "Regolith", {
   stackName,
   viewerDir: fileURLToPath(new URL("../../viewer/dist", import.meta.url)),
   version: release ?? "dev",
+  // A deploy of main (CI's `-c build=main-<commit>`) says which commit it runs; a release is its own tag.
+  build: release ? undefined : (app.node.tryGetContext("build") as string | undefined),
   ingestImage,
   description: `Regolith ${release ?? "dev"}: a Portolan catalog on S3 and CloudFront with a map viewer (Earthal Labs)`,
   synthesizer: release
