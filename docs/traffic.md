@@ -48,11 +48,13 @@ To cap the first as well, use one of the options below.
 
 These cost money or need the AWS console, so the stack doesn't make them for you.
 
-1. **A CloudFront flat-rate plan** (recommended). Plans have a fixed monthly price with no overage charges, and include AWS
-   WAF, DDoS protection and per-IP rate limiting. Blocked requests don't count toward the allowance. The free plan's request
-   allowance is small for a map site, because each map view makes many tile and range requests; the next plan up has ten
-   times as many. Check AWS's current pricing page for prices and allowances. AWS Free Tier accounts can't use them. To
-   switch:
+1. **A CloudFront flat-rate plan.** Plans have a fixed monthly price with no overage charges, and include AWS WAF, DDoS
+   protection and per-IP rate limiting. Blocked requests don't count toward the allowance. AWS Free Tier accounts can't use
+   them. The lower tiers don't fit this stack as it is: a Regolith distribution has eight cache behaviours and its own cache,
+   origin request and response header policies (catalog lifetimes, CORS, the Content-Security-Policy). Custom policies are
+   only on the Business tier and above, and the free tier allows five behaviours, so CloudFront refuses the free plan for it
+   ("not eligible for this subscription tier"; seen on a test stack). Check AWS's current plan comparison before choosing.
+   To switch:
    1. In the CloudFront console, open the distribution (the `DistributionId` output) and choose a pricing plan. The console
       creates a web ACL and attaches it; it can't be detached while the plan is on.
    2. Copy the web ACL's ARN (AWS WAF console, global (CloudFront) web ACLs, or the distribution's _Security_ tab).
