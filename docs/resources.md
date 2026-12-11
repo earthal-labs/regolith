@@ -12,8 +12,10 @@ computer with AWS credentials, `pnpm stack:receipt` prints it too.
 ## Names, tags and logs
 
 - **Tags.** Every resource that takes tags carries `regolith:stack` (the stack's name), `regolith:component` (one of
-  the parts below) and `regolith:version`. Activate `regolith:component` as a cost allocation tag in AWS Billing to
-  see what each part costs. CloudFormation adds its own `aws:cloudformation:*` tags as well.
+  the parts below), `regolith:version` and `regolith:deployment` (the stack's unique id, the last part of its ARN,
+  shown on Organization > Deployment): an account with several Regolith sites can tell them apart by it. Activate
+  `regolith:component` or `regolith:deployment` as a cost allocation tag in AWS Billing to see what each part or site
+  costs. CloudFormation adds its own `aws:cloudformation:*` tags as well.
 - **Names.** Log groups are `/regolith/<stack>/<part>`; the ingest task family is `<stack>-ingest`; the HTTP API is
   `<stack>-api`; CloudFront policies are `<stack>-<region>-<part>`; the VPC's Name is `<stack> Add Data jobs`.
   Buckets, the user pool and the portal table keep the names CloudFormation generated (they start with the

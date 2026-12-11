@@ -97,6 +97,7 @@ const ROUTES = [
   ["POST", `/groups/${seg}/leave`, (e, [id]) => e.leaveGroup(id)],
   ["GET", `/groups/${seg}/items`, (e, [id]) => e.groupItems(id)],
   ["GET", "/items/mine", (e) => e.myItems()],
+  ["GET", "/items/owners", (e) => e.listItemOwners()],
   ["GET", `/items/${itemSeg}/sharing`, async (e, [id]) => found(await e.getSharing(id), "That dataset doesn't exist or isn't shared with you.")],
   ["PUT", `/items/${itemSeg}/sharing`, (e, [id], _q, b) => setSharing(e, id, b)],
   ["PATCH", `/items/${itemSeg}/details`, (e, [id], _q, b) => itemDetailsEdit(e, id, b)],

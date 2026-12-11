@@ -224,3 +224,21 @@
     padding: 0.75rem 1rem;
   }
 }
+
+/* The deployment id is long: it takes two columns, in monospace, and may break rather than run out of its cell. */
+.regolith-receipt__fact--wide {
+  grid-column: span 2;
+}
+.regolith-receipt__facts dd.regolith-receipt__id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.95rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .regolith-receipt__facts > .regolith-receipt__fact--wide {
+    border-left: 0;
+    border-top: 1px solid var(--rgl-border, #d5dbe3);
+    border-bottom: 1px solid var(--rgl-border, #d5dbe3);
+  }
+}

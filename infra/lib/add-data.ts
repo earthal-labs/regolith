@@ -40,6 +40,8 @@ export interface AddDataProps {
   apiRequestsPerSecond: number;
   /** The CatalogOnDelete parameter ("Retain" or "Delete"): Delete site can't keep a catalog the stack was told to delete. */
   catalogOnDelete: string;
+  /** The Regolith release this stack runs, shown on Organization > Deployment. */
+  version: string;
 }
 
 /**
@@ -322,6 +324,7 @@ export class AddData extends Construct {
         SECURITY_GROUP: taskSecurityGroup.securityGroupId,
         // The install receipt (GET /api/receipt) reads this stack's resource list.
         STACK_ID: Aws.STACK_ID,
+        REGOLITH_VERSION: props.version,
         // Item details edits (PATCH /api/portal/items/:id/details) rewrite a dataset's collection.json.
         CATALOG_BUCKET: catalogBucket.bucketName,
         CATALOG_PREFIX: props.catalogPrefix,
