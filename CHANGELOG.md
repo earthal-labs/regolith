@@ -107,6 +107,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- Viewer on regolith-ui v0.31.0: phones get a one-row site bar and a Home band sized to its words; Home drops its number
+  tiles; item pages gain a Terms tab; one Invite members button with a one/many switch; Organization > Site holds the
+  Home page, with a preview that matches the real page; a cleaner Account page.
 - Viewer on regolith-ui v0.30.0: owners and admins get an Edit button on dataset and saved web map pages (title,
   summary, Markdown description, terms of use, acknowledgements, tags, licence).
 - Viewer on regolith-ui v0.29.0 (includes v0.25.0 round 6 polish): Datasets keeps only Add data and its cards fill large
