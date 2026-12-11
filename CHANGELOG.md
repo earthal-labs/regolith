@@ -5,8 +5,18 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- Item pages: administrators can hand a dataset or web map to another member (Change owner, `GET`/`PUT
+/api/portal/items/:id/owner`; reading the owner works signed out for items the visitor may see), and a dataset's owner
+  or an administrator can upload a new thumbnail from Edit details (`PUT /api/portal/items/:id/thumbnail`: PNG, JPEG,
+  WebP or GIF up to 1 MB, checked against its first bytes, saved as `thumbnails/<time>.<ext>` beside the collection and
+  listed as its only thumbnail asset). The API may write only into a dataset's `thumbnails/` folder for this.
+
 ### Changed
 
+- regolith-ui v0.43.0: one More actions menu on item pages, owner and thumbnail editing, web map pages filled in like
+  dataset pages, an animated thumbnail that keeps its place, and "Browse catalog" on Home.
 - regolith-ui v0.42.1: plain titles on Status for the remaining kinds of catalog check findings.
 - regolith-ui v0.42.0: Organization > Status groups the catalog check's findings, one row per kind of problem.
 - regolith-ui v0.41.0: Sign out beside Edit profile on Account, and Organization > Status usage styled again.

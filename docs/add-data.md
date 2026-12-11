@@ -83,6 +83,12 @@ clears CloudFront's copies. The catalog bucket is versioned, so an earlier versi
 - **Save a style** (`POST /api/portal/items/:id/styles`, from the map's symbology panel) is done by the API itself: it
   writes `styles/<name>.json` beside the collection (a MapLibre style with the symbology in its metadata) and lists it
   as an asset with roles `style` (and `default` for the one maps open with, which also becomes `regolith:symbology`).
+- **New thumbnail** (Edit details > Thumbnail, `PUT /api/portal/items/:id/thumbnail`) is done by the API itself: a PNG,
+  JPEG, WebP or GIF of at most 1 MB, checked against its first bytes, goes to `thumbnails/<time>.<ext>` beside the
+  collection and becomes its only `thumbnail` asset (an animated one stops showing). Older pictures stay, unlisted. A
+  later local `portolan push` of the collection overwrites it.
+- **Change owner** (`PUT /api/portal/items/:id/owner {userId}`, administrators) hands a dataset or web map to an active
+  member; its sharing stays as it was. `GET /api/portal/items/:id/owner` names the owner to anyone who may see the item.
 - **Organization > Status** shows counts and the catalog's size (from the root `versions.json`) and a catalog check: a
   `check` job downloads the catalog's JSON and Markdown, runs `portolan check --metadata --no-data --live` against the
   site's address, and writes the findings to `health/latest.json` in the work bucket.

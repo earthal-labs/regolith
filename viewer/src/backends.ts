@@ -40,7 +40,7 @@ export function useBackends(config: ViewerConfig): Backends {
 }
 
 /** The optional portal routes this stack's API serves (regolith-ui docs/portal-api.md). */
-const FEATURES: PortalFeature[] = ["settings", "roles", "activity", "delete", "history", "styles", "health", "usage"];
+const FEATURES: PortalFeature[] = ["settings", "roles", "activity", "delete", "history", "styles", "health", "usage", "owner", "thumbnail"];
 
 /**
  * The portal API, with Delete and Restore waiting for their job: the API starts a task that changes the dataset's

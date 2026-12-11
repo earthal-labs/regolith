@@ -15,7 +15,17 @@
 import { randomUUID } from "node:crypto";
 import { AuthError, createVerifier } from "./oidc.mjs";
 import { createMaps, MapsError } from "./maps.mjs";
-import { CATALOG_EDIT, CATALOG_HEALTH, CATALOG_JOB, CATALOG_USAGE, createPortal, matchPortalRoute, PortalHttpError, STYLE_SAVE } from "./portal.mjs";
+import {
+  CATALOG_EDIT,
+  CATALOG_HEALTH,
+  CATALOG_JOB,
+  CATALOG_USAGE,
+  createPortal,
+  matchPortalRoute,
+  PortalHttpError,
+  STYLE_SAVE,
+  THUMBNAIL_SAVE,
+} from "./portal.mjs";
 import { CatalogEditError, createCatalogEditor } from "./catalog-edit.mjs";
 import { buildReceipt } from "./receipt.mjs";
 import { lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
@@ -146,6 +156,14 @@ export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaC
     },
     async putCatalogJson(key, doc) {
       const res = await call("PUT", catalogHost, keyPath(key), "s3", JSON.stringify(doc, null, 2), { "content-type": "application/json" });
+      if (!res.ok) throw new Error(`S3 PUT catalog ${key}: ${res.status} ${await res.text()}`);
+    },
+    /** A dataset's picture (catalog bucket, <dataset>/thumbnails/ only): a new name each time, so it can be cached for good. */
+    async putCatalogFile(key, bytes, contentType) {
+      const res = await call("PUT", catalogHost, keyPath(key), "s3", bytes, {
+        "content-type": contentType,
+        "cache-control": "public, max-age=31536000, immutable",
+      });
       if (!res.ok) throw new Error(`S3 PUT catalog ${key}: ${res.status} ${await res.text()}`);
     },
     /** Clears CloudFront's copies of these paths, so the edit shows at once. */
@@ -453,9 +471,16 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         const { value } = await portal.view(null, (engine) => engine.getFeatured());
         return json(200, value);
       }
+      // An item's owner shows on its page for everyone who may see the item, signed in or not.
+      if (method === "GET" && /^\/items\/.+\/owner$/.test(subPath) && !bearer(event.headers)) {
+        const { value } = await portal.view(null, (engine) => route.fn(engine, route.params, new URLSearchParams(), {}));
+        return json(200, value);
+      }
       // The home page and site brand may carry a small logo and tab icon inline (up to 40,000 characters each).
       const body =
-        method === "GET" || method === "DELETE" ? {} : parseBody(event, subPath === "/featured" || subPath.endsWith("/styles") ? 256 * 1024 : undefined);
+        method === "GET" || method === "DELETE"
+          ? {}
+          : parseBody(event, subPath.endsWith("/thumbnail") ? 1536 * 1024 : subPath === "/featured" || subPath.endsWith("/styles") ? 256 * 1024 : undefined);
       const query = new URLSearchParams(event.rawQueryString ?? "");
       const { member, value } = await runAs(event, (engine) => route.fn(engine, route.params, query, body ?? {}));
       if (!member) return json(401, { message: "You're signed in, but not a member of this organization. Ask an administrator to invite you." });
@@ -475,6 +500,12 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         const saved = await catalogEditor.saveStyle(id, style);
         await record(event, "item.style", { id, kind: "item" }, style.title);
         return json(200, saved);
+      }
+      if (value && typeof value === "object" && THUMBNAIL_SAVE in value) {
+        const { id, contentType, bytes } = value[THUMBNAIL_SAVE];
+        await catalogEditor.saveThumbnail(id, { contentType, bytes });
+        await record(event, "item.edit", { id, kind: "item" }, "thumbnail");
+        return { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" };
       }
       if (value && typeof value === "object" && CATALOG_HEALTH in value) {
         return json(200, value[CATALOG_HEALTH] === "check" ? await startCheck(member) : await catalogHealth());
