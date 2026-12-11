@@ -36,7 +36,7 @@ export function DeleteSite({ stackName, catalogGoesWithStack = false, onDelete }
 
   if (done)
     return (
-      <div className="regolith-receipt__card regolith-deletesite regolith-deletesite--done" role="status">
+      <div className="regolith-receipt__card regolith-deletesite__card regolith-deletesite--done" role="status">
         <p>Deleting the site. It goes offline in a few minutes.</p>
         <a className="rgl-button" href={done.consoleUrl} target="_blank" rel="noreferrer">
           <ExternalLink size={16} aria-hidden="true" />
@@ -46,14 +46,17 @@ export function DeleteSite({ stackName, catalogGoesWithStack = false, onDelete }
     );
 
   return (
-    <section className="regolith-receipt__card regolith-deletesite" aria-labelledby="regolith-deletesite-title">
-      <h2 id="regolith-deletesite-title" className="regolith-deletesite__title">
-        Remove from AWS
+    <section className="regolith-deletesite" aria-labelledby="regolith-deletesite-title">
+      <h2 id="regolith-deletesite-title" className="regolith-receipt__heading">
+        Delete site
       </h2>
-      <button type="button" className="rgl-button rgl-button--danger" onClick={() => setOpen(true)}>
-        <Trash2 size={16} aria-hidden="true" />
-        <span className="rgl-trim">Delete site</span>
-      </button>
+      <div className="regolith-receipt__card regolith-deletesite__card">
+        <span>Remove this site and its AWS resources</span>
+        <button type="button" className="rgl-button rgl-button--danger" onClick={() => setOpen(true)}>
+          <Trash2 size={16} aria-hidden="true" />
+          <span className="rgl-trim">Delete site</span>
+        </button>
+      </div>
       <Dialog
         open={open}
         onClose={close}
