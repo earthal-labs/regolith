@@ -39,6 +39,11 @@ all three use the same template at the same version. Plan: https://claude.ai/art
   in, adding data, phones) is still yours to describe in the PR.
 - By hand, the maintainer deploys from Windows with an SSO profile, through the `pnpm stack:*` scripts and `docs/deploy.md`;
   keep both working on Windows (no `npx`, `python3` or POSIX-only paths in scripts).
+- **Customers update in place** (CloudFormation update with a newer release's template, previous parameter values kept).
+  Never replace a resource that holds data, never remove or narrow a parameter, and give every new parameter a default;
+  `infra/test/update-safety.test.ts` enforces it against `infra/test/update-baseline.json`. Accept a safe change with
+  `UPDATE_BASELINE=1 pnpm --filter infra exec vitest run test/update-safety.test.ts` and say in the PR why it is safe.
+  Only MAJOR and MINOR releases are announced to customers; patches are too noisy.
 - Prove a guard catches its bug: break the code on purpose (from a backup copy) and watch the test fail.
 
 ## Commands

@@ -18,6 +18,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   or an administrator can upload a new thumbnail from Edit details (`PUT /api/portal/items/:id/thumbnail`: PNG, JPEG,
   WebP or GIF up to 1 MB, checked against its first bytes, saved as `thumbnails/<time>.<ext>` beside the collection and
   listed as its only thumbnail asset). The API may write only into a dataset's `thumbnails/` folder for this.
+- Update guard: `pnpm check` fails if a change would make CloudFormation replace (and so delete) the catalog bucket, the
+  user pool, the portal table or the cookie signing key during a stack update, or would remove a parameter, change its
+  type, drop its default, narrow its allowed values or add one without a default. Any other change to those resources or
+  to the parameters is accepted on purpose into `infra/test/update-baseline.json` (`infra/test/update-safety.test.ts`).
 
 ### Changed
 
