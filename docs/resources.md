@@ -65,6 +65,15 @@ Also, outside CloudFormation's list:
 
 - **CloudFront cache invalidations.** Each deploy and each publish clears the cache so changes show up. The first 1,000 paths a month are free; Regolith clears whole prefixes, so it stays within that.
 
+## Firewall and CloudFront plan (`protection`)
+
+CloudFront's free flat-rate plan: per-IP rate limits, DDoS protection, no overage charges (us-east-1 stacks).
+
+| Resource | Type | Purpose | Cost | When the stack is deleted |
+| --- | --- | --- | --- | --- |
+| Firewall (web ACL) | `AWS::WAFv2::WebACL` | Blocks addresses on AWS's known-bad list and any IP over its request limits (RequestsPerIpPer5Min overall, 2,000 per 5 minutes to the API). Required by the CloudFront plan. Only with CloudFrontPlan is Free and the stack is in us-east-1. | Included in the CloudFront flat-rate plan: no WAF charges. | Deleted. |
+| CloudFront free plan | `AWS::PricingPlanManager::Subscription` | Puts the distribution on CloudFront's free flat-rate plan: a fixed allowance of requests and data with no overage charges. Upgrade to a paid plan in the CloudFront console. Only with CloudFrontPlan is Free and the stack is in us-east-1. | Free. A paid plan you choose later is billed monthly instead of per request. | Cancelled with the stack (a paid plan at the end of its billing period). |
+
 ## Restricted data (`restricted`)
 
 Keys that let CloudFront serve a restricted dataset only to people it is shared with.

@@ -223,12 +223,32 @@ describe("RegolithStack", () => {
     expect((pages.r as Resource & { DependsOn?: string[] }).DependsOn).toContain(assets.id);
   });
 
+  it("puts us-east-1 stacks on CloudFront's free plan by default, with a firewall the plan needs attached", () => {
+    expect(json.Parameters.CloudFrontPlan).toMatchObject({ Default: "Free", AllowedValues: ["Free", "None"] });
+    const [[aclId, acl]] = ofType("AWS::WAFv2::WebACL") as [[string, Resource]];
+    const [[, plan]] = ofType("AWS::PricingPlanManager::Subscription") as [[string, Resource]];
+    expect(acl.Condition).toBe("UseFreePlan");
+    expect(plan.Condition).toBe("UseFreePlan");
+    expect(plan.Properties).toMatchObject({ PlanFamily: "CloudFront", PlanTier: "FREE" });
+    expect(JSON.stringify(plan.Properties!.ResourceArns)).toContain(`"${aclId}","Arn"`);
+    expect(JSON.stringify(plan.Properties!.ResourceArns)).toContain(":distribution/");
+    const props = acl.Properties as unknown as { Scope: string; DefaultAction: unknown; Rules: { Name: string; Statement: Record<string, unknown> }[] };
+    expect(props.Scope).toBe("CLOUDFRONT");
+    expect(props.DefaultAction).toEqual({ Allow: {} });
+    expect(props.Rules.map((r) => r.Name)).toEqual(["known-bad-ips", "api-requests-per-ip", "requests-per-ip"]);
+    expect(props.Rules[2]!.Statement).toMatchObject({ RateBasedStatement: { Limit: { Ref: "RequestsPerIpPer5Min" }, AggregateKeyType: "IP" } });
+    // Only where CloudFront web ACLs can be made.
+    expect(JSON.stringify((json as unknown as { Conditions: Record<string, unknown> }).Conditions.UseFreePlan)).toContain("us-east-1");
+  });
+
   it("keeps a web ACL attached outside the stack (a CloudFront pricing plan) when WebAclArn names it", () => {
     const config = (Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig ?? {}) as Record<
       string,
       unknown
     >;
-    expect(config.WebACLId).toEqual({ "Fn::If": ["HasWebAcl", { Ref: "WebAclArn" }, { Ref: "AWS::NoValue" }] });
+    expect(config.WebACLId).toEqual({
+      "Fn::If": ["UseFreePlan", { "Fn::GetAtt": ["WebAcl", "Arn"] }, { "Fn::If": ["HasWebAcl", { Ref: "WebAclArn" }, { Ref: "AWS::NoValue" }] }],
+    });
     const pattern = new RegExp((json.Parameters.WebAclArn as unknown as { AllowedPattern: string }).AllowedPattern);
     expect(pattern.test("")).toBe(true);
     expect(pattern.test("arn:aws:wafv2:us-east-1:123456789012:global/webacl/CreatedByCloudFront-abc/0f1e2d3c-aaaa-bbbb-cccc-0123456789ab")).toBe(true);
@@ -353,11 +373,13 @@ describe("RegolithStack", () => {
       "ApiRequestsPerSecond",
       "CatalogOnDelete",
       "CertificateArn",
+      "CloudFrontPlan",
       "DomainName",
       "OidcClientId",
       "OidcIssuer",
       "OidcScopes",
       "PriceClass",
+      "RequestsPerIpPer5Min",
       "SignIn",
       "SiteTitle",
       "WebAclArn",
