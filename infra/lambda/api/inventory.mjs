@@ -377,7 +377,7 @@ export const RESOURCES = [
     type: "AWS::Lambda::Function",
     component: "housekeeping",
     title: "Delete site function",
-    purpose: "Runs only when an administrator uses Delete site: deletes the catalog if asked, then asks CloudFormation to delete the stack.",
+    purpose: "Runs only when an administrator uses Delete site: marks the catalog for deletion if asked, then asks CloudFormation to delete the stack.",
     cost: DEPLOY_ONLY,
   },
   {
@@ -385,7 +385,7 @@ export const RESOURCES = [
     type: "AWS::IAM::Role",
     component: "housekeeping",
     title: "Delete site function role",
-    purpose: "Lets the Delete site function start this stack's delete as the site remover role, and delete the catalog bucket when asked.",
+    purpose: "Lets the Delete site function start this stack's delete as the site remover role, and tag the catalog bucket for deletion when asked.",
     cost: FREE,
   },
   {
@@ -625,27 +625,25 @@ export const RESOURCES = [
     type: "Custom::CatalogEmptier",
     component: "housekeeping",
     title: "Catalog emptier",
-    purpose: "Empties the catalog bucket when the stack is deleted, so it can be removed.",
+    purpose:
+      "When the stack is deleted: empties the catalog bucket so it can be removed (CatalogOnDelete=Delete), or removes it outright when Delete site was asked to delete the data.",
     cost: DEPLOY_ONLY,
-    when: "CatalogOnDelete=Delete",
   },
   {
     prefix: "CatalogEmptierFunction",
     type: "AWS::Lambda::Function",
     component: "housekeeping",
     title: "Catalog emptier function",
-    purpose: "Deletes the catalog bucket's objects and versions when the whole stack is deleted. Never runs on an update.",
+    purpose: "Deletes the catalog bucket's objects and versions (and the bucket, for Delete site) when the whole stack is deleted. Never runs on an update.",
     cost: DEPLOY_ONLY,
-    when: "CatalogOnDelete=Delete",
   },
   {
     prefix: "CatalogEmptierFunctionServiceRole",
     type: "AWS::IAM::Role",
     component: "housekeeping",
     title: "Catalog emptier role",
-    purpose: "Lets the catalog emptier list and delete objects in the catalog bucket only.",
+    purpose: "Lets the catalog emptier list and delete objects in the catalog bucket, read its tags and delete it: that bucket only.",
     cost: FREE,
-    when: "CatalogOnDelete=Delete",
   },
   {
     prefix: "CatalogEmptierFunctionServiceRoleDefaultPolicy",
@@ -654,7 +652,6 @@ export const RESOURCES = [
     title: "Catalog emptier permissions",
     purpose: "The catalog emptier role's permissions: the catalog bucket only.",
     cost: FREE,
-    when: "CatalogOnDelete=Delete",
   },
   {
     prefix: "CatalogEmptierLogs",
@@ -663,7 +660,6 @@ export const RESOURCES = [
     title: "Catalog emptier logs",
     purpose: "The catalog emptier's runs.",
     cost: LOGS,
-    when: "CatalogOnDelete=Delete",
   },
 ];
 

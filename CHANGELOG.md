@@ -5,6 +5,13 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+
+- Delete site with "Also delete the catalog" stopped part-way (`DELETE_FAILED`): it removed the catalog bucket before the
+  stack delete, and the website uploads then failed to clear their files from it. Delete site now tags the bucket, and the
+  stack's catalog emptier (now always in the stack, and told the CatalogOnDelete choice) removes it after the uploads and the
+  bucket policy are gone.
+
 ### Added
 
 - Delete site (Organization > Deployment): an administrator types the stack's name, chooses whether the catalog and

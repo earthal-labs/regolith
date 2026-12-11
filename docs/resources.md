@@ -164,8 +164,8 @@ Helpers CloudFormation runs during deploys and deletes. They do nothing in betwe
 
 | Resource | Type | Purpose | Cost | When the stack is deleted |
 | --- | --- | --- | --- | --- |
-| Delete site function | `AWS::Lambda::Function` | Runs only when an administrator uses Delete site: deletes the catalog if asked, then asks CloudFormation to delete the stack. | Runs only during deploys or deletes: effectively free. | Deleted. |
-| Delete site function role | `AWS::IAM::Role` | Lets the Delete site function start this stack's delete as the site remover role, and delete the catalog bucket when asked. | Free. | Deleted. |
+| Delete site function | `AWS::Lambda::Function` | Runs only when an administrator uses Delete site: marks the catalog for deletion if asked, then asks CloudFormation to delete the stack. | Runs only during deploys or deletes: effectively free. | Deleted. |
+| Delete site function role | `AWS::IAM::Role` | Lets the Delete site function start this stack's delete as the site remover role, and tag the catalog bucket for deletion when asked. | Free. | Deleted. |
 | Delete site function permissions | `AWS::IAM::Policy` | This stack's DeleteStack, passing the site remover role, and the catalog bucket only. | Free. | Deleted. |
 | Site remover role | `AWS::IAM::Role` | CloudFormation deletes the stack as this role on Delete site. Its permissions cover only this stack's resources. | Free. | Kept: a role can't delete itself. After Delete site, delete it in the IAM console. |
 | Delete site logs | `AWS::Logs::LogGroup` | What Delete site did. | Billed per GB of log data written and stored; kept 30 days. Usually cents a month. | Deleted. |
@@ -174,8 +174,8 @@ Helpers CloudFormation runs during deploys and deletes. They do nothing in betwe
 | Work bucket emptier role | `AWS::IAM::Role` | Lets the emptier list and delete objects in the work bucket only. | Free. | Deleted. |
 | Work bucket emptier permissions | `AWS::IAM::Policy` | The emptier role's permissions: the work bucket only. | Free. | Deleted. |
 | Work bucket emptier logs | `AWS::Logs::LogGroup` | The emptier's runs. | Billed per GB of log data written and stored; kept 30 days. Usually cents a month. | Deleted. |
-| Catalog emptier | `Custom::CatalogEmptier` | Empties the catalog bucket when the stack is deleted, so it can be removed. Only with CatalogOnDelete=Delete. | Runs only during deploys or deletes: effectively free. | Deleted. |
-| Catalog emptier function | `AWS::Lambda::Function` | Deletes the catalog bucket's objects and versions when the whole stack is deleted. Never runs on an update. Only with CatalogOnDelete=Delete. | Runs only during deploys or deletes: effectively free. | Deleted. |
-| Catalog emptier role | `AWS::IAM::Role` | Lets the catalog emptier list and delete objects in the catalog bucket only. Only with CatalogOnDelete=Delete. | Free. | Deleted. |
-| Catalog emptier permissions | `AWS::IAM::Policy` | The catalog emptier role's permissions: the catalog bucket only. Only with CatalogOnDelete=Delete. | Free. | Deleted. |
-| Catalog emptier logs | `AWS::Logs::LogGroup` | The catalog emptier's runs. Only with CatalogOnDelete=Delete. | Billed per GB of log data written and stored; kept 30 days. Usually cents a month. | Deleted. |
+| Catalog emptier | `Custom::CatalogEmptier` | When the stack is deleted: empties the catalog bucket so it can be removed (CatalogOnDelete=Delete), or removes it outright when Delete site was asked to delete the data. | Runs only during deploys or deletes: effectively free. | Deleted. |
+| Catalog emptier function | `AWS::Lambda::Function` | Deletes the catalog bucket's objects and versions (and the bucket, for Delete site) when the whole stack is deleted. Never runs on an update. | Runs only during deploys or deletes: effectively free. | Deleted. |
+| Catalog emptier role | `AWS::IAM::Role` | Lets the catalog emptier list and delete objects in the catalog bucket, read its tags and delete it: that bucket only. | Free. | Deleted. |
+| Catalog emptier permissions | `AWS::IAM::Policy` | The catalog emptier role's permissions: the catalog bucket only. | Free. | Deleted. |
+| Catalog emptier logs | `AWS::Logs::LogGroup` | The catalog emptier's runs. | Billed per GB of log data written and stored; kept 30 days. Usually cents a month. | Deleted. |

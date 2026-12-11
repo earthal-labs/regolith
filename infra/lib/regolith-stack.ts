@@ -218,12 +218,9 @@ export class RegolithStack extends Stack {
     // A replacement (never expected) must not throw the data away.
     cfnBucket.addOverride("UpdateReplacePolicy", "Retain");
 
-    // With Delete, the bucket has to be empty before CloudFormation can remove it.
-    const deleteCatalog = new CfnCondition(this, "DeleteCatalogOnStackDelete", {
-      expression: Fn.conditionEquals(catalogOnDelete.valueAsString, "Delete"),
-    });
-    const emptier = bucketEmptier(this, "CatalogEmptier", bucket, "catalog-emptier", "Custom::CatalogEmptier");
-    applyCondition(emptier, deleteCatalog);
+    // With Delete, the bucket has to be empty before CloudFormation can remove it. With Retain the emptier keeps the
+    // data, unless Delete site tagged the bucket, and then it removes the bucket too (lib/catalog_emptier.py).
+    const emptier = bucketEmptier(this, "CatalogEmptier", bucket, "catalog-emptier", "Custom::CatalogEmptier", catalogOnDelete.valueAsString);
 
     // ---- CloudFront -----------------------------------------------------------------------------------------
     // CloudFront policy and OAC names are unique per account across all regions, and one account can hold many
@@ -456,6 +453,10 @@ export class RegolithStack extends Stack {
       logGroup: uploadLogs,
     });
     viewerDeployment.node.addDependency(viewerAssets);
+    // On stack delete, the website uploads clear viewer/ and the bucket policy goes before the catalog emptier runs:
+    // when Delete site asked for the data to go too, the emptier then removes the bucket itself.
+    viewerAssets.node.addDependency(emptier);
+    bucket.policy?.node.addDependency(emptier);
 
     // CDK gives its upload function write access to the whole bucket and invalidation rights on every
     // distribution in the account. It only needs viewer/ and this distribution, so deny the rest: the catalog is
@@ -542,7 +543,7 @@ export class RegolithStack extends Stack {
  * A function and custom resource that empty `bucket` when the whole stack is deleted (never on an update).
  * Each bucket gets its own function, so a function never holds delete rights on a bucket it doesn't empty.
  */
-function bucketEmptier(scope: Construct, id: string, bucket: s3.IBucket, logName: string, resourceType = "Custom::BucketEmptier") {
+function bucketEmptier(scope: Construct, id: string, bucket: s3.IBucket, logName: string, resourceType = "Custom::BucketEmptier", onDelete?: string) {
   const emptier = new Construct(scope, id);
   const emptierLogs = new logs.LogGroup(emptier, "Logs", {
     logGroupName: logGroupName(logName),
@@ -561,7 +562,15 @@ function bucketEmptier(scope: Construct, id: string, bucket: s3.IBucket, logName
   emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:ListBucket", "s3:ListBucketVersions"], resources: [bucket.bucketArn] }));
   emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:DeleteObject", "s3:DeleteObjectVersion"], resources: [bucket.arnForObjects("*")] }));
   emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
-  new CustomResource(emptier, "Resource", { serviceToken: emptierFn.functionArn, resourceType, properties: { BucketName: bucket.bucketName } });
+  if (onDelete !== undefined) {
+    // The catalog: Delete site's tag says to remove a kept bucket as well.
+    emptierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["s3:GetBucketTagging", "s3:DeleteBucket"], resources: [bucket.bucketArn] }));
+  }
+  new CustomResource(emptier, "Resource", {
+    serviceToken: emptierFn.functionArn,
+    resourceType,
+    properties: onDelete === undefined ? { BucketName: bucket.bucketName } : { BucketName: bucket.bucketName, OnDelete: onDelete },
+  });
   return emptier;
 }
 
