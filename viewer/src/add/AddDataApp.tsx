@@ -1,6 +1,6 @@
 // The Add Data page (add.html): sign in, then the wizard, under the same site bar as the portal and the map. Sign-in is
 // whatever OIDC provider the stack names.
-import { EmptyState, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
+import { Button, EmptyState, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
 import { LogIn, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useBackends } from "../backends";
@@ -81,9 +81,9 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
         icon={<LogIn size={32} aria-hidden="true" />}
         heading="Sign in to add data"
         action={
-          <button type="button" className="rgl-button rgl-button--primary" onClick={() => void auth?.signIn?.()}>
+          <Button variant="primary" onClick={() => void auth?.signIn?.()}>
             Sign in
-          </button>
+          </Button>
         }
       >
         {auth?.error ? (

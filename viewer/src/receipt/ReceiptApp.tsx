@@ -1,6 +1,6 @@
 // The install receipt page (receipt.html): everything this stack made in the AWS account, read live from CloudFormation
 // by the API (GET api/receipt, administrators only) and explained by Regolith's inventory (docs/resources.md).
-import { EmptyState, FormSections, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
+import { Button, ButtonLink, EmptyState, FormSections, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
 import { Download, ExternalLink, LogIn, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useBackends, type Backends } from "../backends";
@@ -140,9 +140,9 @@ export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfi
         icon={<LogIn size={32} aria-hidden="true" />}
         heading="Sign in to see the receipt"
         action={
-          <button type="button" className="rgl-button rgl-button--primary" onClick={() => void auth.signIn?.()}>
+          <Button variant="primary" onClick={() => void auth.signIn?.()}>
             Sign in
-          </button>
+          </Button>
         }
       />
     );
@@ -187,15 +187,13 @@ export function ReceiptView({ receipt, onDelete }: { receipt: Receipt; onDelete?
           </div>
           <div className="regolith-receipt__links">
             {receipt.consoleUrl ? (
-              <a className="rgl-button" href={receipt.consoleUrl} target="_blank" rel="noreferrer">
-                <ExternalLink size={16} aria-hidden="true" />
-                <span>AWS console</span>
-              </a>
+              <ButtonLink href={receipt.consoleUrl} external icon={<ExternalLink size={16} aria-hidden="true" />}>
+                AWS console
+              </ButtonLink>
             ) : null}
-            <a className="rgl-button" href={download} download={`regolith-receipt-${receipt.stack.name}.json`}>
-              <Download size={16} aria-hidden="true" />
-              <span>Download</span>
-            </a>
+            <ButtonLink href={download} download={`regolith-receipt-${receipt.stack.name}.json`} icon={<Download size={16} aria-hidden="true" />}>
+              Download
+            </ButtonLink>
           </div>
         </div>
         <dl className="regolith-receipt__facts">
