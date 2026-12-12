@@ -1,4 +1,4 @@
-import { CopyField, EmptyState, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
+import { ButtonLink, CopyField, EmptyState, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
 import { DatabaseZap, Plus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useBackends } from "./backends";
@@ -83,9 +83,9 @@ export function GettingStarted({ config, state }: { config: ViewerConfig; state:
               headingLevel={2}
               action={
                 auth ? (
-                  <a className="rgl-button rgl-button--primary" href="./add.html">
-                    <Plus size={16} aria-hidden="true" /> Add data
-                  </a>
+                  <ButtonLink variant="primary" href="./add.html" icon={<Plus size={16} aria-hidden="true" />}>
+                    Add data
+                  </ButtonLink>
                 ) : undefined
               }
             >

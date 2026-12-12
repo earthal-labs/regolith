@@ -1,8 +1,24 @@
 // The Add Data wizard: choose a source, let Portolan check it, describe it, add it.
 // Each step only asks for what Portolan can't work out from the data itself.
-import { ActionButton, Chip, FileDrop, Notice, ProgressBar, SegmentedControl, Spinner, Stepper, TextField } from "@earthal-labs/regolith-ui";
+import {
+  ActionButton,
+  Button,
+  ButtonLink,
+  Checkbox,
+  Chip,
+  FileDrop,
+  Notice,
+  ProgressBar,
+  RadioGroup,
+  SegmentedControl,
+  Select,
+  Spinner,
+  Stepper,
+  TextField,
+  VisuallyHidden,
+} from "@earthal-labs/regolith-ui";
 import { AlertTriangle, Check, CircleAlert, Cloud, Globe, Info, Link2, Server, Table2, Upload, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { waitForJob, type Api, type DatasetSummary, type Finding, type JobRequest, type JobStatus, type SourceType } from "./api";
 import { LICENCES, slugify } from "./licences";
 
@@ -245,48 +261,36 @@ export function AddDataWizard({ api, datasets, datasetHref, update }: AddDataWiz
         <div className="regolith-add__nav">
           {publish?.state === "succeeded" ? (
             <>
-              <button type="button" className="rgl-button" onClick={reset}>
-                Add more data
-              </button>
-              <a className="rgl-button rgl-button--primary" href={datasetHref(details.mode !== "new" ? details.appendTo : details.id)}>
+              <Button onClick={reset}>Add more data</Button>
+              <ButtonLink variant="primary" href={datasetHref(details.mode !== "new" ? details.appendTo : details.id)}>
                 View the dataset
-              </a>
+              </ButtonLink>
             </>
           ) : (
             <>
               {index > 0 && !(step === "review" && busy) ? (
-                <button
-                  type="button"
-                  className="rgl-button rgl-button--quiet"
-                  onClick={() => setStep(STEPS[index - 1]!.id)}
-                  disabled={busy && step !== "check"}
-                >
+                <Button variant="quiet" onClick={() => setStep(STEPS[index - 1]!.id)} disabled={busy && step !== "check"}>
                   Back
-                </button>
+                </Button>
               ) : null}
               {step === "source" ? (
-                <button
-                  type="button"
-                  className="rgl-button rgl-button--primary"
-                  disabled={!sourceReady}
-                  onClick={() => (source === "external" ? setStep("check") : void runCheck())}
-                >
+                <Button variant="primary" disabled={!sourceReady} onClick={() => (source === "external" ? setStep("check") : void runCheck())}>
                   Next
-                </button>
+                </Button>
               ) : step === "check" ? (
                 inspect?.state === "failed" ? (
-                  <button type="button" className="rgl-button rgl-button--primary" onClick={() => void runCheck()}>
+                  <Button variant="primary" onClick={() => void runCheck()}>
                     Try again
-                  </button>
+                  </Button>
                 ) : (
-                  <button type="button" className="rgl-button rgl-button--primary" disabled={!checkReady} onClick={() => setStep("details")}>
+                  <Button variant="primary" disabled={!checkReady} onClick={() => setStep("details")}>
                     Next
-                  </button>
+                  </Button>
                 )
               ) : step === "details" ? (
-                <button type="button" className="rgl-button rgl-button--primary" disabled={!detailsReady} onClick={() => setStep("review")}>
+                <Button variant="primary" disabled={!detailsReady} onClick={() => setStep("review")}>
                   Next
-                </button>
+                </Button>
               ) : (
                 <ActionButton
                   kind="primary"
@@ -322,23 +326,19 @@ function SourceStep(props: {
   setUrl: (u: string) => void;
 }) {
   const { source, setSource, files, setFiles, url, setUrl, uploadOnly } = props;
-  const name = useId();
   const chosen = SOURCES.find((s) => s.type === source)!;
   return (
     <>
-      <fieldset className="regolith-sources" hidden={uploadOnly}>
-        <legend className="regolith-sr">Source</legend>
-        {SOURCES.map((s) => (
-          <label key={s.type} className={`regolith-source${s.type === source ? " regolith-source--on" : ""}`}>
-            <input type="radio" name={name} value={s.type} checked={s.type === source} onChange={() => setSource(s.type)} />
-            <span className="regolith-source__icon">{s.icon}</span>
-            <span className="regolith-source__text">
-              <span className="regolith-source__label">{s.label}</span>
-              <span className="regolith-source__hint">{s.hint}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      {uploadOnly ? null : (
+        <RadioGroup
+          label="Source"
+          hideLabel
+          variant="cards"
+          value={source}
+          onChange={setSource}
+          options={SOURCES.map((s) => ({ value: s.type, label: s.label, description: s.hint, media: s.icon }))}
+        />
+      )}
       {source === "upload" ? (
         <FileDrop
           files={files}
@@ -408,16 +408,14 @@ function CheckStep(props: {
         <fieldset className="regolith-layers">
           <legend>Layers to add</legend>
           {status.result.layers.map((l) => (
-            <label key={l.id} className="regolith-layers__row">
-              <input
-                type="checkbox"
-                checked={layers.includes(l.id)}
-                disabled={l.skipped}
-                onChange={(e) => setLayers(e.target.checked ? [...layers, l.id] : layers.filter((x) => x !== l.id))}
-              />
-              <span>{l.name}</span>
-              {l.skipped ? <span className="regolith-muted">{l.reason || "Portolan skips this layer"}</span> : null}
-            </label>
+            <Checkbox
+              key={l.id}
+              label={l.name}
+              description={l.skipped ? l.reason || "Portolan skips this layer" : undefined}
+              checked={layers.includes(l.id)}
+              disabled={l.skipped}
+              onChange={(on) => setLayers(on ? [...layers, l.id] : layers.filter((x) => x !== l.id))}
+            />
           ))}
         </fieldset>
       ) : null}
@@ -454,9 +452,7 @@ function JobSteps({ status, waitingLabel }: { status: JobStatus | null; waitingL
             {s.state === "done" ? <Check size={16} /> : s.state === "running" ? <Spinner size="sm" /> : s.state === "failed" ? <X size={16} /> : null}
           </span>
           <span>{s.label}</span>
-          <span className="regolith-sr">
-            {s.state === "done" ? " (done)" : s.state === "running" ? " (in progress)" : s.state === "failed" ? " (failed)" : ""}
-          </span>
+          <VisuallyHidden>{s.state === "done" ? " (done)" : s.state === "running" ? " (in progress)" : s.state === "failed" ? " (failed)" : ""}</VisuallyHidden>
         </li>
       ))}
     </ol>
@@ -526,7 +522,7 @@ function Findings({ findings }: { findings: Finding[] }) {
               <Info size={16} aria-hidden="true" />
             )}
             <span>
-              <span className="regolith-sr">{f.severity}: </span>
+              <VisuallyHidden>{f.severity}: </VisuallyHidden>
               {f.message}
               {f.fix_hint ? <span className="regolith-muted"> {f.fix_hint}</span> : null}
             </span>
@@ -548,9 +544,6 @@ function DetailsStep(props: {
 }) {
   const { details: d, set, datasets, idTaken, idValid, dataset } = props;
   const [tag, setTag] = useState("");
-  const descId = useId();
-  const licenceId = useId();
-  const appendId = useId();
   const addTag = (value: string) => {
     const t = value.trim();
     if (t && !d.keywords.includes(t)) set({ keywords: [...d.keywords, t] });
@@ -570,20 +563,13 @@ function DetailsStep(props: {
         />
       ) : null}
       {d.mode === "replace" ? null : d.mode === "append" ? (
-        <div className="rgl-textfield">
-          <label htmlFor={appendId} className="rgl-textfield__label">
-            Dataset
-          </label>
-          <p className="rgl-textfield__hint">For a new time step of a raster, or more files for the same layer.</p>
-          <select id={appendId} className="regolith-select" value={d.appendTo} onChange={(e) => set({ appendTo: e.target.value })}>
-            <option value="">Choose a dataset</option>
-            {datasets.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.title}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          label="Dataset"
+          hint="For a new time step of a raster, or more files for the same layer."
+          value={d.appendTo}
+          onChange={(appendTo) => set({ appendTo })}
+          options={[{ value: "", label: "Choose a dataset" }, ...datasets.map((x) => ({ value: x.id, label: x.title }))]}
+        />
       ) : (
         <>
           <TextField label="Title" value={d.title} onChange={(title) => set({ title })} required />
@@ -595,12 +581,7 @@ function DetailsStep(props: {
             status={!d.id ? undefined : idTaken || !idValid ? "invalid" : "valid"}
             message={idTaken ? "The catalog already has a dataset with this id." : d.id && !idValid ? "Use only a-z, 0-9, - and _." : undefined}
           />
-          <div className="rgl-textfield">
-            <label htmlFor={descId} className="rgl-textfield__label">
-              Description
-            </label>
-            <textarea id={descId} className="regolith-textarea" rows={4} value={d.description} onChange={(e) => set({ description: e.target.value })} />
-          </div>
+          <TextField label="Description" multiline rows={4} value={d.description} onChange={(description) => set({ description })} />
           <div
             className="regolith-tags"
             onKeyDown={(e) => {
@@ -633,18 +614,7 @@ function DetailsStep(props: {
           </div>
         </>
       )}
-      <div className="rgl-textfield">
-        <label htmlFor={licenceId} className="rgl-textfield__label">
-          Licence
-        </label>
-        <select id={licenceId} className="regolith-select" value={d.license} onChange={(e) => set({ license: e.target.value })}>
-          {LICENCES.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.label}
-            </option>
-          ))}
-        </select>
-      </div>
+      <Select label="Licence" value={d.license} onChange={(license) => set({ license })} options={LICENCES.map((l) => ({ value: l.id, label: l.label }))} />
       {d.license === "other" ? (
         <TextField label="Link to the licence" value={d.licenseUrl} onChange={(licenseUrl) => set({ licenseUrl })} inputMode="url" required />
       ) : null}

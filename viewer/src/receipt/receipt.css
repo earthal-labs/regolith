@@ -45,11 +45,6 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
-.regolith-receipt__top .rgl-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
 .regolith-receipt__cap {
   text-transform: capitalize;
 }
@@ -195,28 +190,10 @@
 .regolith-deletesite .regolith-deletesite__card {
   border-color: color-mix(in srgb, var(--rgl-danger, #b42318) 40%, var(--rgl-border, #d5dbe3));
 }
-.regolith-deletesite__card .rgl-button {
+.regolith-deletesite__card > :last-child {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
 }
 .regolith-deletesite--done p {
-  margin: 0;
-}
-.regolith-deletesite__dialog .rgl-dialog__body {
-  display: grid;
-  gap: 1rem;
-}
-.regolith-deletesite__check {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--rgl-text);
-}
-.regolith-deletesite__check input {
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
   margin: 0;
 }
 @media (max-width: 480px) {

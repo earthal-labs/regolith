@@ -1,19 +1,6 @@
 /* Add Data page. Library tokens only, so it matches the portal. Active and chosen things get a light fill, never a
    coloured edge bar. */
 
-.regolith-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.regolith-muted {
-  color: var(--rgl-muted, #5a6573);
-}
-
 /* ---- Page ---------------------------------------------------------------------------------------------------- */
 .regolith-addmain {
   color: var(--rgl-text, #1c2430);
@@ -65,79 +52,6 @@
   gap: 0.5rem;
   padding-top: 1rem;
   border-top: 1px solid var(--rgl-border, #d5dbe3);
-}
-
-/* ---- Source tiles -------------------------------------------------------------------------------------------- */
-.regolith-sources {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.regolith-source {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  border: 1px solid var(--rgl-border, #d5dbe3);
-  border-radius: var(--rgl-radius, 4px);
-  background: var(--rgl-bg, #fff);
-  cursor: pointer;
-}
-
-.regolith-source:hover {
-  border-color: var(--rgl-accent, #1d5fb8);
-}
-
-.regolith-source--on {
-  background: var(--rgl-accent-soft, #e8f0fb);
-  border-color: var(--rgl-accent, #1d5fb8);
-}
-
-.regolith-source input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.regolith-source:has(input:focus-visible) {
-  outline: 2px solid var(--rgl-focus, #1d5fb8);
-  outline-offset: 2px;
-}
-
-.regolith-source__icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 50%;
-  background: var(--rgl-surface, #f5f7fa);
-  color: var(--rgl-accent, #1d5fb8);
-}
-
-.regolith-source--on .regolith-source__icon {
-  background: var(--rgl-bg, #fff);
-}
-
-.regolith-source__text {
-  display: grid;
-  gap: 0.125rem;
-}
-
-.regolith-source__label {
-  font-weight: 600;
-  font-size: var(--rgl-font-sm, 0.875rem);
-}
-
-.regolith-source__hint {
-  color: var(--rgl-muted, #5a6573);
-  font-size: var(--rgl-font-xs, 0.75rem);
-  line-height: 1.35;
 }
 
 /* ---- Job progress -------------------------------------------------------------------------------------------- */
@@ -291,13 +205,6 @@
   font-size: var(--rgl-font-sm, 0.875rem);
 }
 
-.regolith-layers__row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--rgl-font-sm, 0.875rem);
-}
-
 /* ---- Form ---------------------------------------------------------------------------------------------------- */
 .regolith-form {
   display: grid;
@@ -308,37 +215,6 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 1rem;
-}
-
-.regolith-select,
-.regolith-textarea {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--rgl-border, #b8c1cc);
-  border-radius: var(--rgl-radius, 4px);
-  background: var(--rgl-bg, #fff);
-  color: inherit;
-  font: inherit;
-  font-size: var(--rgl-font-sm, 0.875rem);
-}
-
-.regolith-select {
-  min-height: 2.25rem;
-}
-
-.regolith-textarea {
-  resize: vertical;
-}
-
-.regolith-select:focus-visible,
-.regolith-textarea:focus-visible {
-  outline: 2px solid var(--rgl-focus, #1d5fb8);
-  outline-offset: 1px;
-}
-
-.regolith-add__nav a {
-  text-decoration: none;
 }
 
 @media (max-width: 720px) {
