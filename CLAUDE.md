@@ -2,7 +2,7 @@
 
 Regolith puts a Portolan catalog and the regolith-ui viewer in a customer's own AWS account from one
 CloudFormation stack. It is the open-source product behind Earthal Labs' self-hosted, managed and hosted plans:
-all three use the same template at the same version. Plan: https://claude.ai/artifact/AdM8P9CCKfH9CDA9Su8m6Z
+all three use the same template at the same version. Plan: https://docs.google.com/document/d/1IAg1vUd53dt4z5tozUElI9mZ_Duk-PY-e6buyGTrAg4 (owner's Drive)
 
 ## Scope and boundaries
 
