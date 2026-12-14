@@ -64,7 +64,7 @@ Agreed with the library's thread on 2026-12-08; change them in both repos or nei
 - Prettier (`printWidth` 160) and an ESLint 9 flat config (`@eslint/js` + typescript-eslint + react-hooks).
 - Scripts `typecheck`, `lint`, `format`, `format:check`, `test`, `build`, and `check` running them in that order (plus repo extras). CI job `check` runs
   `pnpm check`.
-- README sections: title and one line, Status, Use (Deploy here), What's in it, Develop, Releasing, Licence. CHANGELOG.md in Keep a Changelog format.
+- README sections: centred logo, one line and links, a short pitch with one screenshot, Why, Status, Use (Deploy here), What's in it, Develop, Releasing, Licence. Keep it lean: detail goes in `docs/`. CHANGELOG.md in Keep a Changelog format.
 - Tags are `vX.Y.Z` on main's merge commit. The Release workflow creates them when a merged PR bumps `version` (with its
   CHANGELOG section); never tag by hand.
 
