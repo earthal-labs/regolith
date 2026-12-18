@@ -147,12 +147,15 @@ describe("RegolithStack", () => {
     expect(emptierResources.map(([, r]) => r.Type).sort()).toEqual(
       ["AWS::IAM::Policy", "AWS::IAM::Role", "AWS::Lambda::Function", "AWS::Logs::LogGroup", "Custom::CatalogEmptier"].sort(),
     );
-    for (const [, r] of emptierResources) expect(r.Condition).toBeUndefined();
+    // Only made with the stack's own bucket: your own bucket (OwnCatalogBucket) is never emptied.
+    for (const [, r] of emptierResources) expect(r.Condition).toBe("MakeCatalogBucket");
     const [emptierId, emptier] = emptierResources.find(([, r]) => r.Type === "Custom::CatalogEmptier")!;
     expect(emptier.Properties!.OnDelete).toEqual({ Ref: "CatalogOnDelete" });
     // Delete-time order: anything that touches the bucket while being deleted must depend on the emptier, which may
     // remove the bucket (Delete site). The website uploads clean viewer/; the bucket policy is deleted from the bucket.
-    const dependsOn = (r: object) => ([] as string[]).concat((r as { DependsOn?: string | string[] }).DependsOn ?? []);
+    // A wait is a DependsOn, or a Ref in the uploads' metadata (inside an If, as the emptier is conditional).
+    const metaRefs = (r: object) => [...JSON.stringify((r as { Metadata?: unknown }).Metadata ?? {}).matchAll(/"Ref":"([A-Za-z0-9]+)"/g)].map((m) => m[1]!);
+    const dependsOn = (r: object) => ([] as string[]).concat((r as { DependsOn?: string | string[] }).DependsOn ?? [], metaRefs(r));
     const uploads = ofType("Custom::CDKBucketDeployment");
     expect(uploads).toHaveLength(2);
     const reaches = (id: string, seen = new Set<string>()): boolean =>
@@ -160,6 +163,37 @@ describe("RegolithStack", () => {
     for (const [id] of uploads) expect(reaches(id), `${id} must be deleted before the emptier runs`).toBe(true);
     const [policyId] = ofType("AWS::S3::BucketPolicy").find(([, r]) => JSON.stringify(r.Properties!.Bucket).includes("CatalogBucket"))!;
     expect(reaches(policyId)).toBe(true);
+  });
+
+  it("uses your own bucket in place of the stack's everywhere, at install only", () => {
+    const BUCKET = Object.keys(json.Resources).find((id) => json.Resources[id]!.Type === "AWS::S3::Bucket" && id.startsWith("CatalogBucket"))!;
+    expect(json.Resources[BUCKET]!.Condition).toBe("MakeCatalogBucket");
+    // Every mention of the stack's bucket outside resources made only with it sits in an If on the own-bucket choice.
+    const unguarded: string[] = [];
+    const walk = (node: unknown, where: string, guarded: boolean): void => {
+      if (Array.isArray(node)) return node.forEach((n, i) => walk(n, `${where}[${i}]`, guarded));
+      if (!node || typeof node !== "object") return;
+      const o = node as Record<string, unknown>;
+      if ((o.Ref === BUCKET || (Array.isArray(o["Fn::GetAtt"]) && o["Fn::GetAtt"][0] === BUCKET)) && !guarded) unguarded.push(where);
+      for (const [k, v] of Object.entries(o)) {
+        const ifOwn = k === "Fn::If" && Array.isArray(v) && ["UseOwnCatalogBucket", "MakeCatalogBucket"].includes(v[0] as string);
+        walk(v, `${where}.${k}`, guarded || ifOwn);
+      }
+    };
+    for (const [id, r] of Object.entries(json.Resources)) if (r.Condition !== "MakeCatalogBucket") walk(r, id, false);
+    walk((json as { Outputs?: unknown }).Outputs, "Outputs", false);
+    expect(unguarded).toEqual([]);
+    // Your own bucket: set up by a check that runs at install only, with a policy of its own.
+    const setup = ofType("Custom::OwnCatalogBucket");
+    expect(setup).toHaveLength(1);
+    expect(setup[0]![1].Condition).toBe("UseOwnCatalogBucket");
+    const own = ofType("AWS::S3::BucketPolicy").find(([id]) => id.startsWith("OwnCatalogBucketPolicy"))!;
+    expect(own[1].Condition).toBe("UseOwnCatalogBucket");
+    expect(JSON.stringify(own[1].Properties)).toContain("cloudfront.amazonaws.com");
+    expect(JSON.stringify(own[1].Properties)).toContain("aws:SecureTransport");
+    // Inline code: CloudFormation's ZipFile takes at most 4096 characters.
+    const fn = ofType("AWS::Lambda::Function").find(([id]) => id.startsWith("OwnCatalogBucketSetup"))![1];
+    expect((fn.Properties!.Code as { ZipFile: string }).ZipFile.length).toBeLessThanOrEqual(4096);
   });
 
   it("fits the emptier's inline code inside CloudFormation's 4 KB ZipFile limit", () => {
@@ -194,8 +228,8 @@ describe("RegolithStack", () => {
       expect([undefined, "Delete"], `${id} would be left behind`).toContain(r.DeletionPolicy);
     }
     // Log groups are created by the stack (not left to Lambda or ECS), so they go with it: one per Lambda (catalog
-    // emptier, work-bucket emptier, viewer upload, API, Delete site) and the ingest task's.
-    expect(ofType("AWS::Logs::LogGroup")).toHaveLength(7);
+    // emptier, work-bucket emptier, viewer upload, API, Delete site, own-bucket setup) and the ingest task's.
+    expect(ofType("AWS::Logs::LogGroup")).toHaveLength(8);
     for (const [, fn] of ofType("AWS::Lambda::Function")) expect(fn.Properties!.LoggingConfig).toBeDefined();
     for (const [, task] of ofType("AWS::ECS::TaskDefinition")) {
       const defs = task.Properties!.ContainerDefinitions as { LogConfiguration: { Options: Record<string, unknown> } }[];
@@ -208,7 +242,7 @@ describe("RegolithStack", () => {
 
   it("lets each function write only to its own log group, so one still running during a delete can't make it again", () => {
     const lambdaRoles = ofType("AWS::IAM::Role").filter(([, r]) => JSON.stringify(r.Properties!.AssumeRolePolicyDocument).includes("lambda.amazonaws.com"));
-    expect(lambdaRoles).toHaveLength(6);
+    expect(lambdaRoles).toHaveLength(7);
     for (const [id, role] of lambdaRoles) {
       expect(role.Properties!.ManagedPolicyArns, `${id} has a managed policy`).toBeUndefined();
       const policies = ofType("AWS::IAM::Policy").filter(([, p]) => JSON.stringify(p.Properties!.Roles).includes(id));
@@ -438,6 +472,7 @@ describe("RegolithStack", () => {
       "OidcClientId",
       "OidcIssuer",
       "OidcScopes",
+      "OwnCatalogBucket",
       "PriceClass",
       "SignIn",
       "SignInEmailFrom",
