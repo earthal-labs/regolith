@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App, CliCredentialsStackSynthesizer } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RegolithStack } from "../lib/regolith-stack.ts";
 
 // A stand-in for viewer/dist, so the tests don't need a viewer build, and one place for synth output.
@@ -12,6 +12,8 @@ const viewerDir = join(scratch, "viewer");
 mkdirSync(viewerDir);
 writeFileSync(join(viewerDir, "index.html"), "<!doctype html><title>test</title>");
 let synths = 0;
+// Each synth bundles the API function with esbuild: several seconds on a busy CI runner, past vitest's 5 s default.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 function synth(release?: string, build?: string) {
