@@ -121,6 +121,7 @@ const ROUTES = [
   ["GET", "/health", (e) => adminOnly(e, { [CATALOG_HEALTH]: "read" })],
   ["POST", "/health", (e) => adminOnly(e, { [CATALOG_HEALTH]: "check" })],
   ["GET", "/usage", (e) => adminOnly(e, { [CATALOG_USAGE]: usageCounts(e) })],
+  ["POST", "/basemaps", (e, _p, _q, b) => basemapUpload(e, b)],
 ].map(([method, pattern, fn]) => ({ method, re: new RegExp(`^${pattern}$`), fn }));
 
 /** The most invitations one bulk request takes; the library's dialog sends batches of 50. */
@@ -219,6 +220,30 @@ function thumbnailSave(engine, id, body) {
   if (bytes.length > MAX_THUMBNAIL_BYTES) throw new PortalHttpError(413, "Use an image under 1 MB.");
   if (bytes.length < 12 || !check(bytes)) throw new PortalHttpError(400, "That file isn't the kind of image it says it is.");
   return { [THUMBNAIL_SAVE]: { id, contentType, bytes } };
+}
+
+/** Marks an answer that asks index.mjs for a presigned upload of a basemap file. */
+export const BASEMAP_UPLOAD = Symbol("basemap upload");
+/** The largest basemap file accepted: one presigned PUT carries at most 5 GB. A city or region extract fits. */
+export const MAX_BASEMAP_BYTES = 5 * 1024 ** 3;
+
+/** Administrators only: a .pmtiles file of at most 5 GB. Answers its name made safe for a key. */
+async function basemapUpload(engine, body) {
+  await adminOnly(engine, null);
+  const name = typeof body?.name === "string" ? body.name : "";
+  if (!/\.pmtiles$/i.test(name) || name.length > 200) throw new PortalHttpError(400, "Upload a .pmtiles file.");
+  const size = body?.size;
+  if (typeof size !== "number" || !Number.isFinite(size) || size <= 0) throw new PortalHttpError(400, "The file is empty.");
+  if (size > MAX_BASEMAP_BYTES) throw new PortalHttpError(413, "Use a basemap file under 5 GB, such as an extract of your area.");
+  const stem =
+    name
+      .replace(/\.pmtiles$/i, "")
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "basemap";
+  return { [BASEMAP_UPLOAD]: { stem } };
 }
 
 /** Marks an answer that asks index.mjs to read ("read") or start ("check") the catalog check. */

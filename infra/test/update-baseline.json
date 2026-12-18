@@ -110,6 +110,13 @@
               "AllowedOrigins": ["*"],
               "ExposedHeaders": ["Content-Range", "Content-Length", "Accept-Ranges", "ETag"],
               "MaxAge": 3600
+            },
+            {
+              "AllowedHeaders": ["content-type"],
+              "AllowedMethods": ["PUT"],
+              "AllowedOrigins": ["*"],
+              "ExposedHeaders": ["ETag"],
+              "MaxAge": 3600
             }
           ]
         },

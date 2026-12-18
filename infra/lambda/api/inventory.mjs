@@ -49,7 +49,7 @@ export const RESOURCES = [
     component: "catalog",
     title: "Catalog bucket",
     purpose:
-      "Holds the published catalog (catalog/), restricted datasets (restricted/) and the website's files (viewer/). Private: only CloudFront reads it. Replaced or deleted files are kept 30 days so a mistake can be undone.",
+      "Holds the published catalog (catalog/), restricted datasets (restricted/), the organization's own basemap files (basemaps/, served to everyone) and the website's files (viewer/). Private: only CloudFront reads it. Replaced or deleted files are kept 30 days so a mistake can be undone.",
     cost: "Billed per GB stored, including 30 days of old versions, and per request. This is the main cost of an idle stack.",
     onDelete: "Kept, with your data, unless CatalogOnDelete is Delete.",
   },
@@ -311,7 +311,8 @@ export const RESOURCES = [
     type: "AWS::IAM::Role",
     component: "api",
     title: "API role",
-    purpose: "The API's permissions: the portal table, jobs/, maps/ and uploads/ in the work bucket, starting the ingest task, and inviting users.",
+    purpose:
+      "The API's permissions: the portal table, jobs/, maps/ and uploads/ in the work bucket, basemaps/ in the catalog bucket, starting the ingest task, and inviting users.",
     cost: FREE,
   },
   {

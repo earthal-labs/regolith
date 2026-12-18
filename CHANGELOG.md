@@ -17,6 +17,12 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   Language picks which interface languages it offers.
 - regolith-ui v0.65.0: the admin screens (Organization, groups, content and sharing, account, Add Data) in the same four
   languages.
+- regolith-ui v0.66.0: bring your own basemap. Organization > Site > Basemaps lists the organization's basemaps (a
+  `.pmtiles` file uploaded into the catalog bucket's basemaps/, or the address of a PMTiles file, style or tile service),
+  picks the one maps open on, and can switch the public basemaps off so no map calls an outside basemap service.
+  Uploaded files are served at /basemaps/ to everyone who can open the site; a file no basemap names any more is removed
+  a day after upload. The catalog bucket now also accepts presigned PUTs from the browser (CORS), and the API may write,
+  list and delete basemaps/ only.
 
 ### Fixed
 

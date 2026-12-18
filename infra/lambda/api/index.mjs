@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { AuthError, createVerifier } from "./oidc.mjs";
 import { createMaps, MapsError } from "./maps.mjs";
 import {
+  BASEMAP_UPLOAD,
   CATALOG_EDIT,
   CATALOG_HEALTH,
   CATALOG_JOB,
@@ -29,7 +30,7 @@ import {
 } from "./portal.mjs";
 import { CatalogEditError, createCatalogEditor } from "./catalog-edit.mjs";
 import { buildReceipt } from "./receipt.mjs";
-import { lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
+import { canonicalQuery, lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
 
 const MAX_FILES = 50;
 const MAX_FILE_BYTES = 5 * 1024 ** 3; // one PUT
@@ -65,6 +66,7 @@ export function settingsFrom(env = process.env) {
     version: env.REGOLITH_VERSION,
     catalogBucket: env.CATALOG_BUCKET,
     catalogPrefix: env.CATALOG_PREFIX ?? "catalog",
+    basemapsPrefix: env.BASEMAPS_PREFIX ?? "basemaps",
     distributionId: env.DISTRIBUTION_ID,
     siteRemover: env.SITE_REMOVER,
     catalogOnDelete: env.CATALOG_ON_DELETE ?? "Retain",
@@ -86,13 +88,19 @@ export function consoleUrlOf(stackId, region) {
   return `https://${region}.console.aws.amazon.com/cloudformation/home?region=${region}#/stacks/stackinfo?stackId=${encodeURIComponent(stackId)}`;
 }
 
+/** Text from an XML element (S3's list answer): the five escapes S3 uses. */
+function decodeXml(text) {
+  return text.replace(/&(lt|gt|quot|apos|amp);/g, (_, e) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[e]);
+}
+
 /** The AWS calls, made with fetch and SigV4. Replaced by fakes in tests. */
 export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaCredentials()) {
   const s3Host = `${settings.workBucket}.s3.${settings.region}.amazonaws.com`;
   const catalogHost = `${settings.catalogBucket}.s3.${settings.region}.amazonaws.com`;
-  async function call(method, host, path, service, body = "", headers = {}, region = settings.region) {
-    const signed = signHeaders({ method, host, path, region, service, credentials: credentials(), body, headers });
-    return fetchFn(`https://${host}${path}`, { method, headers: signed, body: body || undefined });
+  async function call(method, host, path, service, body = "", headers = {}, region = settings.region, query = {}) {
+    const signed = signHeaders({ method, host, path, query, region, service, credentials: credentials(), body, headers });
+    const qs = Object.keys(query).length ? `?${canonicalQuery(query)}` : "";
+    return fetchFn(`https://${host}${path}${qs}`, { method, headers: signed, body: body || undefined });
   }
   const keyPath = (key) => "/" + key.split("/").map(encodeURIComponent).join("/");
   return {
@@ -181,6 +189,32 @@ export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaC
       const path = `/2020-05-31/distribution/${encodeURIComponent(settings.distributionId)}/invalidation`;
       const res = await call("POST", "cloudfront.amazonaws.com", path, "cloudfront", body, { "content-type": "text/xml" }, "us-east-1");
       if (!res.ok) throw new Error(`CloudFront invalidation: ${res.status} ${(await res.text()).slice(0, 300)}`);
+    },
+    /** A presigned PUT into the catalog bucket (basemaps/ only: the function may write nowhere else with it). */
+    catalogUploadUrl(key, contentType) {
+      return presign({
+        method: "PUT",
+        host: catalogHost,
+        path: keyPath(key),
+        region: settings.region,
+        credentials: credentials(),
+        expires: 3600,
+        headers: { "content-type": contentType },
+      });
+    },
+    /** Keys and their last change under a prefix of the catalog bucket (first 1,000). */
+    async listCatalog(prefix) {
+      const res = await call("GET", catalogHost, "/", "s3", "", {}, settings.region, { "list-type": "2", prefix });
+      if (!res.ok) throw new Error(`S3 list ${prefix}: ${res.status}`);
+      const xml = await res.text();
+      return [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map((m) => ({
+        key: decodeXml(/<Key>([\s\S]*?)<\/Key>/.exec(m[1])?.[1] ?? ""),
+        modified: Date.parse(/<LastModified>([^<]*)<\/LastModified>/.exec(m[1])?.[1] ?? ""),
+      }));
+    },
+    async deleteCatalogFile(key) {
+      const res = await call("DELETE", catalogHost, keyPath(key), "s3");
+      if (!res.ok && res.status !== 404) throw new Error(`S3 DELETE catalog ${key}: ${res.status}`);
     },
     uploadUrl(key, contentType) {
       return presign({
@@ -483,6 +517,17 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     return failed;
   }
 
+  /** Removes files in basemaps/ that the site's basemaps no longer name, once they are a day old. */
+  async function sweepBasemaps() {
+    const { value: featured } = await portal.view(null, (engine) => engine.getFeatured());
+    const named = new Set(
+      (featured?.map?.basemaps ?? []).flatMap((b) => (typeof b?.url === "string" && b.url.startsWith(`/${settings.basemapsPrefix}/`) ? [b.url.slice(1)] : [])),
+    );
+    const files = await aws.listCatalog(`${settings.basemapsPrefix}/`);
+    const old = now().getTime() - 24 * 3600 * 1000;
+    for (const f of files) if (!named.has(f.key) && f.modified < old) await aws.deleteCatalogFile(f.key);
+  }
+
   async function portalRoute(event, method, subPath) {
     try {
       const route = matchPortalRoute(method, subPath);
@@ -544,6 +589,14 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         return json(200, value[CATALOG_HEALTH] === "check" ? await startCheck(member) : await catalogHealth());
       }
       if (value && typeof value === "object" && CATALOG_USAGE in value) return json(200, await usage(value[CATALOG_USAGE]));
+      if (value && typeof value === "object" && BASEMAP_UPLOAD in value) {
+        const key = `${settings.basemapsPrefix}/${randomUUID().slice(0, 8)}-${value[BASEMAP_UPLOAD].stem}.pmtiles`;
+        const contentType = "application/octet-stream";
+        await sweepBasemaps().catch((e) => console.error("basemap sweep", e));
+        return json(200, { upload: aws.catalogUploadUrl(key, contentType), url: `/${key}`, headers: { "content-type": contentType } });
+      }
+      // Basemap files no saved basemap names any more go a day after they were uploaded (so one being added now stays).
+      if (method === "PUT" && subPath === "/featured") await sweepBasemaps().catch((e) => console.error("basemap sweep", e));
       // After the portal saved the invitation: with Cognito, the person also needs a sign-in. With another provider,
       // the administrator creates it there; the portal matches it by verified email on first sign-in.
       if (method === "POST" && subPath === "/users" && settings.userPoolId) {

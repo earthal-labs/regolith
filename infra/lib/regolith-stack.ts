@@ -34,6 +34,8 @@ export const CATALOG_PREFIX = "catalog";
 export const VIEWER_PREFIX = "viewer";
 // Restricted datasets, one Portolan catalog per dataset, served only with a signed cookie for it (docs/sharing.md).
 export const RESTRICTED_PREFIX = "restricted";
+/** The organization's own basemap files (Organization > Site > Basemaps), served to everyone at /basemaps/. */
+export const BASEMAPS_PREFIX = "basemaps";
 
 /** The viewer's Content-Security-Policy. Checked against the built viewer in a browser; see docs/deploy.md. */
 export const VIEWER_CSP = [
@@ -220,6 +222,9 @@ export class RegolithStack extends Stack {
           exposedHeaders: ["Content-Range", "Content-Length", "Accept-Ranges", "ETag"],
           maxAge: 3600,
         },
+        // An administrator's basemap file goes straight from the browser into basemaps/ with a presigned URL from the
+        // API. The signature is the permission; this only lets the page read S3's answer.
+        { allowedMethods: [s3.HttpMethods.PUT], allowedOrigins: ["*"], allowedHeaders: ["content-type"], exposedHeaders: ["ETag"], maxAge: 3600 },
       ],
       removalPolicy: RemovalPolicy.RETAIN, // replaced by the parameter below
     });
@@ -382,6 +387,7 @@ export class RegolithStack extends Stack {
         // which regolith-ui (0.4.2 and later) reads for time steps. Cache it like the JSON it mirrors.
         [`/${CATALOG_PREFIX}/*items.parquet`]: catalogBehavior(catalogJsonCache, catalogJsonHeaders),
         [`/${CATALOG_PREFIX}/*`]: catalogBehavior(catalogDataCache),
+        [`/${BASEMAPS_PREFIX}/*`]: catalogBehavior(catalogDataCache),
         [`/${RESTRICTED_PREFIX}/*.json`]: restrictedBehavior(catalogJsonCache, catalogJsonHeaders),
         [`/${RESTRICTED_PREFIX}/*items.parquet`]: restrictedBehavior(catalogJsonCache, catalogJsonHeaders),
         [`/${RESTRICTED_PREFIX}/*`]: restrictedBehavior(catalogDataCache),
@@ -411,6 +417,7 @@ export class RegolithStack extends Stack {
     const addData = new AddData(this, "AddData", {
       catalogBucket: bucket,
       catalogPrefix: CATALOG_PREFIX,
+      basemapsPrefix: BASEMAPS_PREFIX,
       distribution,
       distributionArn,
       siteTitle: siteTitle.valueAsString,
