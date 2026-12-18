@@ -57,7 +57,8 @@ the stack's `AdminEmail`; an unverified email matches nothing. A disabled member
   (by default until the stack is deleted). Organization > Activity downloads it as CSV.
 - **Access tokens** (Account > Access tokens): for scripts and tools that can't sign in, sent as
   `Authorization: Bearer rgl_pat_...`. A token acts as the member who made it for 1 to 365 days, until revoked, or until
-  the member leaves; it can't make or revoke tokens or delete the account. Made and revoked tokens are in the activity log.
+  the member leaves; it can't make or revoke tokens or delete the account. Like any API key it skips two-step sign-in, so give it the
+  shortest life that works. Made and revoked tokens are in the activity log.
 - **Protected datasets** (opt-in in the share dialog) move to `restricted/`, served only with a CloudFront signed cookie
   per dataset ([sharing.md](sharing.md#protected-files)). A dataset that is only listed narrowly
   ([sharing.md](sharing.md#who-finds-a-dataset)) keeps its files public to anyone with a link. Web maps are shared all
