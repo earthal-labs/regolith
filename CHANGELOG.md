@@ -12,6 +12,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   GeoParquet tables paged over byte ranges; the map asks for PMTiles instead of reading a GeoParquet file over 25 MB;
   long filter values and tags cut cleanly; item-page tables fill their card; mobile full-screen maps and the theme
   tokens from v0.58 to v0.61.
+- regolith-ui v0.64.0: the site's own text (menus, buttons, map tools, item pages, Home) in English, German, French and
+  Spanish. The language menu switches the interface and a translated catalog together, and Organization > Site >
+  Language picks which interface languages it offers. The admin screens are still English.
 
 ### Fixed
 
