@@ -38,6 +38,10 @@ When an administrator removes a member, the same happens to their Cognito user (
 deleted by its email). With another provider, the provider's accounts are left alone. What a removed person leaves
 behind is in [privacy.md](privacy.md#removing-someone).
 
+With Cognito, an invitation's temporary password lasts 7 days. Someone who didn't sign in by then is told it has expired:
+remove them and invite them again, which sends a new one. The first administrator's is sent again from the command line
+([deploy.md](deploy.md#6-add-data)).
+
 ## Who finds a dataset
 
 A dataset's sharing decides who finds it in the catalog: everyone (public), the organization's members, or some
