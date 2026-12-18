@@ -9,6 +9,7 @@ import {
   CustomResource,
   Duration,
   Fn,
+  Lazy,
   RemovalPolicy,
   Stack,
   Tags,
@@ -369,6 +370,30 @@ export class RegolithStack extends Stack {
       trustedKeyGroups: [trustedKeyGroup],
     });
 
+    // Who finds a dataset (docs/sharing.md): every catalog.json is answered by the API, which leaves out the datasets
+    // this visitor may not find. The API is made with Add Data below, so its address is filled in once it exists.
+    // The cache key holds the Authorization header: signed out, everyone shares one copy for up to a minute.
+    const apiAddress: { domain?: string } = {};
+    const catalogListingCache = new cloudfront.CachePolicy(this, "CatalogListingCachePolicy", {
+      cachePolicyName: cfName("catalog-listing"),
+      comment: "Regolith catalog documents per visitor: Authorization in the key; signed-out reads kept 60 s",
+      defaultTtl: Duration.seconds(0),
+      minTtl: Duration.seconds(0),
+      maxTtl: Duration.seconds(60),
+      headerBehavior: cloudfront.CacheHeaderBehavior.allowList("Authorization"),
+      enableAcceptEncodingGzip: true,
+      enableAcceptEncodingBrotli: true,
+    });
+    const catalogListing: cloudfront.BehaviorOptions = {
+      origin: new origins.HttpOrigin(Lazy.string({ produce: () => apiAddress.domain })),
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
+      cachePolicy: catalogListingCache,
+      originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+      responseHeadersPolicy: catalogJsonHeaders,
+      compress: true,
+    };
+
     const distribution = new cloudfront.Distribution(this, "Distribution", {
       comment: Fn.join("", ["Regolith ", Aws.STACK_NAME]),
       defaultRootObject: "index.html",
@@ -382,6 +407,7 @@ export class RegolithStack extends Stack {
       },
       // Order matters: CloudFront uses the first pattern that matches.
       additionalBehaviors: {
+        [`/${CATALOG_PREFIX}/*catalog.json`]: catalogListing,
         [`/${CATALOG_PREFIX}/*.json`]: catalogBehavior(catalogJsonCache, catalogJsonHeaders),
         // Portolan's stac-geoparquet mirror of a collection's items: an index rewritten in place on every push,
         // which regolith-ui (0.4.2 and later) reads for time steps. Cache it like the JSON it mirrors.
@@ -428,6 +454,7 @@ export class RegolithStack extends Stack {
       catalogOnDelete: catalogOnDelete.valueAsString,
       version: props.build ?? props.version,
     });
+    apiAddress.domain = addData.apiDomain;
 
     // ---- Viewer ---------------------------------------------------------------------------------------------
     const viewerConfig = {

@@ -87,6 +87,14 @@ export const RESOURCES = [
     cost: FREE,
   },
   {
+    prefix: "CatalogListingCachePolicy",
+    type: "AWS::CloudFront::CachePolicy",
+    component: "website",
+    title: "Catalog listing cache policy",
+    purpose: "Caches each catalog.json per visitor: signed-out visitors share one copy for a minute, signed-in people get their own list.",
+    cost: FREE,
+  },
+  {
     prefix: "CatalogCachePolicy",
     type: "AWS::CloudFront::CachePolicy",
     component: "website",
@@ -364,6 +372,25 @@ export const RESOURCES = [
     purpose: "Lets this HTTP API, and only it, call the API function.",
     cost: FREE,
   },
+  // Catalog documents, listed per visitor (listing.mjs): one route and one invoke permission per method.
+  ...["GET", "HEAD", "OPTIONS"].flatMap((method) => [
+    {
+      prefix: `AddDataHttpApi${method}catalogproxy`,
+      type: "AWS::ApiGatewayV2::Route",
+      component: "api",
+      title: `HTTP API route (catalog, ${method})`,
+      purpose: "Sends each catalog.json to the API function, which lists only the datasets the visitor may find.",
+      cost: FREE,
+    },
+    {
+      prefix: `AddDataHttpApi${method}catalogproxyLambdaPermission`,
+      type: "AWS::Lambda::Permission",
+      component: "api",
+      title: `HTTP API invoke permission (catalog, ${method})`,
+      purpose: "Lets this HTTP API, and only it, call the API function for catalog documents.",
+      cost: FREE,
+    },
+  ]),
   {
     prefix: "AddDataApiCachePolicy",
     type: "AWS::CloudFront::CachePolicy",

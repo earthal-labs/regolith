@@ -8,7 +8,8 @@ does to keep repeat and hostile traffic cheap, and what you can add.
 | Request                                               | Served by                                    | Reaches your account's services                                          |
 | ----------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
 | Pages, scripts, styles (`/`, `/assets/*`)             | CloudFront cache                             | S3 only on a cache miss (about once an hour per edge, or after a deploy) |
-| Catalog JSON (`/catalog/*.json`, `items.parquet`)     | CloudFront cache, 60 s                       | S3 once a minute per edge at most                                        |
+| Catalog documents (`/catalog/*catalog.json`)          | CloudFront cache, 60 s signed out            | The API function once a minute per edge; every time with a token         |
+| Other catalog JSON (`*.json`, `items.parquet`)        | CloudFront cache, 60 s                       | S3 once a minute per edge at most                                        |
 | Data files and thumbnails (`/catalog/*`)              | CloudFront cache, 1 day                      | S3 once a day per edge, per file                                         |
 | Restricted data (`/restricted/*`)                     | CloudFront, after checking the signed cookie | As above; requests without a valid cookie stop at the edge (403)         |
 | Signed-out API reads (featured datasets, public maps) | CloudFront cache, 60 s                       | The API function once a minute per edge                                  |

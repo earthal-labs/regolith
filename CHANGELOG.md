@@ -5,6 +5,13 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- Who finds a dataset: a dataset added with Add Data can be shared with the organization or some groups, and the
+  catalog then lists it only for them. Every catalog.json is now answered by the API for the visitor (signed-out copies
+  are cached for a minute). The dataset's files stay public to anyone with a link, and the share dialog says so
+  (regolith-ui v0.71.0).
+
 ### Changed
 
 - The viewer and the API move from regolith-ui v0.57.1 to v0.63.0. New for sites: a language menu when the catalog is

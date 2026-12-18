@@ -98,8 +98,8 @@ const ROUTES = [
   ["GET", `/groups/${seg}/items`, (e, [id]) => e.groupItems(id)],
   ["GET", "/items/mine", (e) => e.myItems()],
   ["GET", "/items/owners", (e) => e.listItemOwners()],
-  ["GET", `/items/${itemSeg}/sharing`, async (e, [id]) => found(await e.getSharing(id), "That dataset doesn't exist or isn't shared with you.")],
-  ["PUT", `/items/${itemSeg}/sharing`, (e, [id], _q, b) => setSharing(e, id, b)],
+  ["GET", `/items/${itemSeg}/sharing`, async (e, [id]) => withFiles(id, found(await e.getSharing(id), "That dataset doesn't exist or isn't shared with you."))],
+  ["PUT", `/items/${itemSeg}/sharing`, async (e, [id], _q, b) => withFiles(id, await setSharing(e, id, b))],
   ["PATCH", `/items/${itemSeg}/details`, (e, [id], _q, b) => itemDetailsEdit(e, id, b)],
   // Who owns an item: anyone who may see it; handing it to another member: content:edit-any (the engine's rule).
   ["GET", `/items/${itemSeg}/owner`, async (e, [id]) => found(await e.getItemOwner(id), "That item doesn't exist or isn't shared with you.")],
@@ -153,14 +153,16 @@ function found(value, message) {
   return value;
 }
 
-// TODO(docs/sharing.md): until publishing moves a dataset's files behind signed cookies, a narrower sharing level would
-// only be a label: the files would stay public. Refuse it rather than promise privacy the stack can't keep yet.
+// A dataset's sharing decides who finds it: the catalog each person is served leaves it out for the rest (listing.mjs).
+// Its files stay public until restricted datasets move behind signed cookies (docs/sharing.md), and the share dialog
+// says so. Saved web maps are served by the API, which checks sharing on every read, so any level is real for them.
 function setSharing(engine, id, body) {
-  // Saved web maps are served by the API, which checks sharing on every read, so any level is real for them.
-  if (body?.access !== "public" && !MAP_ID_RE.test(id)) {
-    throw new PortalHttpError(409, "Restricting a dataset isn't available on this stack yet: its files would stay public. Share it with everyone for now.");
-  }
-  return engine.setSharing(id, { access: MAP_ID_RE.test(id) ? body?.access : "public", groups: Array.isArray(body?.groups) ? body.groups : [] });
+  return engine.setSharing(id, { access: body?.access, groups: Array.isArray(body?.groups) ? body.groups : [] });
+}
+
+/** Tells the share dialog whether hiding the item leaves its files open (datasets) or not (web maps). */
+function withFiles(id, sharing) {
+  return sharing && typeof sharing === "object" ? { ...sharing, filesPublic: !MAP_ID_RE.test(id) } : sharing;
 }
 
 /**

@@ -1,6 +1,8 @@
 // Regolith's API, behind CloudFront at /api/*. Every route needs a signed-in member; Add Data needs a role that may
 // add content. Who is a member, and what their role allows, is the portal's own data (./portal.mjs), not the token's.
 //
+//   GET  /catalog/**catalog.json  the catalog as this visitor may see it: datasets shared more narrowly than with
+//                            everyone are left out for people they aren't shared with (./listing.mjs)
 //   GET  /api/session        who is signed in, and whether they may add data
 //   *    /api/portal/*       members, groups, sharing, featured content (regolith-ui's portal API)
 //   *    /api/maps[/{id}]    saved web maps (regolith-ui's web map API); reading needs no sign-in for public maps
@@ -29,6 +31,7 @@ import {
   THUMBNAIL_SAVE,
 } from "./portal.mjs";
 import { CatalogEditError, createCatalogEditor } from "./catalog-edit.mjs";
+import { catalogKeyOf, hiddenCandidates, listedCatalog } from "./listing.mjs";
 import { buildReceipt } from "./receipt.mjs";
 import { canonicalQuery, lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
 
@@ -528,6 +531,41 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     for (const f of files) if (!named.has(f.key) && f.modified < old) await aws.deleteCatalogFile(f.key);
   }
 
+  /**
+   * A catalog document, without the datasets this visitor may not find (./listing.mjs). Signed out, or with a token
+   * that names no member, it is the catalog everyone sees. Without sign-in (SignIn=None) nothing is shared narrowly.
+   */
+  async function catalogRoute(event, key) {
+    try {
+      const getJson = (k) => aws.getCatalogJson(k);
+      let candidates = [];
+      let canSee = () => true;
+      if (verify) {
+        const { state } = await portal.store.load();
+        candidates = hiddenCandidates(state);
+        if (candidates.length) {
+          let found = null;
+          if (bearer(event.headers)) {
+            try {
+              const out = await runAs(event, (engine) => (id) => engine.canSeeItem(id));
+              if (out.member) found = out.value;
+            } catch (e) {
+              // An expired or foreign token reads the catalog as a visitor would.
+              if (!(e instanceof AuthError)) throw e;
+            }
+          }
+          canSee = found ?? (await portal.view(null, (engine) => (id) => engine.canSeeItem(id))).value;
+        }
+      }
+      const doc = await listedCatalog({ key, getJson, canSee, candidates });
+      if (!doc) return json(404, { message: "Not found" });
+      return json(200, doc);
+    } catch (e) {
+      console.error(e);
+      return json(503, { message: "The catalog couldn't be read. Try again in a minute." });
+    }
+  }
+
   async function portalRoute(event, method, subPath) {
     try {
       const route = matchPortalRoute(method, subPath);
@@ -743,6 +781,10 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   async function respond(event) {
     const method = event.requestContext?.http?.method ?? event.httpMethod;
     const path = (event.rawPath ?? event.path ?? "").replace(/\/+$/, "");
+    const catalogKey = catalogKeyOf(path, settings.catalogPrefix ?? "catalog");
+    // A browser's preflight for a catalog read with a token: CloudFront's response headers policy adds the CORS answer.
+    if (catalogKey && method === "OPTIONS") return { statusCode: 204, headers: { "cache-control": "no-store" } };
+    if (catalogKey && (method === "GET" || method === "HEAD")) return catalogRoute(event, catalogKey);
     const mapsPath = path === "/api/maps" || path.startsWith("/api/maps/");
     // Without sign-in there is no portal, so no saved maps: an empty list keeps the viewer's map list working.
     if (!verify && mapsPath && method === "GET" && path === "/api/maps") return json(200, { maps: [] });

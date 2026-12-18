@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as apiModule from "../lambda/api/index.mjs";
 import * as oidcModule from "../lambda/api/oidc.mjs";
 import * as portalModule from "../lambda/api/portal.mjs";
+import * as listingModule from "../lambda/api/listing.mjs";
 import { fakeDynamo } from "./fake-dynamo.ts";
 
 type Handler = (event: unknown) => Promise<{ statusCode: number; body: string }>;
@@ -656,11 +657,89 @@ describe("Add Data API", () => {
     expect((await call(handler, "PATCH", "/api/portal/me", undefined, { name: "x" })).status).toBe(401);
   });
 
-  it("refuses to restrict a dataset until its files can be restricted too", async () => {
-    const { handler } = setup();
-    const res = await call(handler, "PUT", "/api/portal/items/parks/sharing", admin, { access: "org", groups: [] });
-    expect(res.status).toBe(409);
-    expect(res.body.message).toMatch(/files would stay public/);
+  it("lists a dataset only for the people it is shared with, and says its files stay public", async () => {
+    const { handler, catalog, db } = setup();
+    // A collection whose id isn't its folder's name, and one in a sub-catalog.
+    (catalog["catalog/catalog.json"]!.links as unknown[]).push(
+      { rel: "child", href: "./field-notes/collection.json", title: "Field notes" },
+      { rel: "child", href: "./weather/catalog.json", title: "Weather" },
+    );
+    catalog["catalog/field-notes/collection.json"] = { type: "Collection", id: "survey", title: "Field survey", links: [] };
+    catalog["catalog/weather/catalog.json"] = { type: "Catalog", id: "weather", links: [{ rel: "child", href: "./temperature/collection.json" }] };
+    catalog["catalog/weather/temperature/collection.json"] = { type: "Collection", id: "weather/temperature", title: "Temperature", links: [] };
+    const member = { sub: "member-sub", email: "member@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: member.email, role: "viewer" });
+    await call(handler, "GET", "/api/portal/me", member);
+    // Datasets recorded the way Add Data records them (public until shared otherwise).
+    const portal = (
+      portalModule.createPortal as unknown as (o: unknown) => {
+        run: (c: unknown, fn: (e: { addItem: (id: string, s: unknown) => unknown }) => unknown) => Promise<unknown>;
+      }
+    )({ call: db.call, table: "portal", adminEmail: ADMIN });
+    await portal.run(admin, (e) => e.addItem("survey", { access: "public" }));
+    await portal.run(admin, (e) => e.addItem("weather/temperature", { access: "public" }));
+    const children = async (path: string, who?: Record<string, unknown>) => {
+      const res = await call(handler, "GET", path, who);
+      expect(res.status, path).toBe(200);
+      return (res.body.links as { rel: string; title?: string; href: string }[]).filter((l) => l.rel === "child").map((l) => l.href);
+    };
+    // Nothing shared narrowly yet: everyone gets the whole catalog.
+    expect(await children("/catalog/catalog.json")).toEqual(["./parks/collection.json", "./field-notes/collection.json", "./weather/catalog.json"]);
+
+    // Shared with the organization: members find it, visitors and signed-in strangers don't.
+    const shared = await call(handler, "PUT", "/api/portal/items/survey/sharing", admin, { access: "org", groups: [] });
+    expect(shared.status).toBe(200);
+    expect(shared.body).toMatchObject({ access: "org", filesPublic: true });
+    expect((await call(handler, "GET", "/api/portal/items/survey/sharing", admin)).body.filesPublic).toBe(true);
+    expect(await children("/catalog/catalog.json", member)).toContain("./field-notes/collection.json");
+    expect(await children("/catalog/catalog.json", admin)).toContain("./field-notes/collection.json");
+    for (const who of [undefined, stranger]) {
+      const res = await call(handler, "GET", "/catalog/catalog.json", who);
+      expect(JSON.stringify(res.body)).not.toMatch(/field-notes|Field notes/);
+      expect(res.body.links.length).toBe(2); // only the hidden child goes
+    }
+
+    // Owner only plus a group the member isn't in: the member doesn't find it any more.
+    const group = await call(handler, "POST", "/api/portal/groups", admin, { title: "Field team", access: "private", join: "invite" });
+    await call(handler, "PUT", "/api/portal/items/survey/sharing", admin, { access: "private", groups: [group.body.id] });
+    expect(await children("/catalog/catalog.json", member)).not.toContain("./field-notes/collection.json");
+    expect(await children("/catalog/catalog.json", admin)).toContain("./field-notes/collection.json");
+
+    // A sub-catalog is filtered the same way when it is read.
+    await call(handler, "PUT", "/api/portal/items/weather%2Ftemperature/sharing", admin, { access: "org", groups: [] });
+    expect(await children("/catalog/weather/catalog.json")).toEqual([]);
+    expect(await children("/catalog/weather/catalog.json", member)).toEqual(["./temperature/collection.json"]);
+
+    // Visitors share one cached copy for a minute; anything read with a token is never kept.
+    const raw = (headers: Record<string, string>) =>
+      handler({ rawPath: "/catalog/catalog.json", rawQueryString: "", requestContext: { http: { method: "GET" } }, headers }) as unknown as Promise<{
+        headers: Record<string, string>;
+      }>;
+    expect((await raw({})).headers["cache-control"]).toBe("public, max-age=0, s-maxage=60");
+    expect((await raw({ authorization: `Bearer ${token(privateKey, { aud: CLIENT, ...member })}` })).headers["cache-control"]).toBe("no-store");
+    // An expired token reads the catalog as a visitor would, rather than failing the site.
+    const expired = await handler({
+      rawPath: "/catalog/catalog.json",
+      requestContext: { http: { method: "GET" } },
+      headers: { authorization: `Bearer ${token(privateKey, { aud: CLIENT, ...member, exp: 1 })}` },
+    });
+    expect(expired.statusCode).toBe(200);
+    expect(expired.body).not.toContain("field-notes");
+  });
+
+  it("answers only catalog documents inside the catalog's folder on the catalog route", () => {
+    const keyOf = (listingModule as unknown as { catalogKeyOf: (p: string, prefix: string) => string | null }).catalogKeyOf;
+    expect(keyOf("/catalog/catalog.json", "catalog")).toBe("catalog/catalog.json");
+    expect(keyOf("/catalog/weather/catalog.json", "catalog")).toBe("catalog/weather/catalog.json");
+    for (const p of [
+      "/catalog/parks/collection.json",
+      "/catalog/../work/catalog.json",
+      "/catalog//x/catalog.json",
+      "/viewer/catalog.json",
+      "/catalog/a/./catalog.json",
+    ]) {
+      expect(keyOf(p, "catalog"), p).toBeNull();
+    }
   });
 
   it("hands out upload URLs under a fresh upload id, and refuses unusable file names", async () => {
