@@ -14,6 +14,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- The Deploy and Sharing pages say what to do when a sign-in email never arrived or its temporary password ran out
+  (7 days): one command resends the first administrator's, and a member is removed and invited again.
 - The install screen and the docs describe sign-in as it is now: for the whole site (members, sharing and Add Data),
   not only Add Data. The Traffic page no longer says group sharing alone stops downloads (that needs "Protect its
   files too"), and the Sharing, Add Data, Deploy, Security and Privacy pages drop notes that were out of date.

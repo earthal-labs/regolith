@@ -126,6 +126,18 @@ aws cloudformation describe-stacks --stack-name Regolith --query "Stacks[0].Outp
 From the browser: open `AddDataUrl`, sign in with the `AdminEmail` account (Cognito asks you to set a password the
 first time), and follow the four steps. Details in [add-data.md](add-data.md).
 
+**No sign-in email, or its password has expired?** Cognito emails the `AdminEmail` account a temporary password when the
+stack is created (from `no-reply@verificationemail.com` unless you set `SignInEmailFrom`; check spam). It lasts 7 days.
+After that the sign-in page says the temporary password has expired, and "Forgot password" sends nothing until the
+account has signed in once. Send a fresh one, good for another 7 days:
+
+```bash
+aws cloudformation describe-stack-resources --stack-name Regolith --query "StackResources[?ResourceType=='AWS::Cognito::UserPool'].PhysicalResourceId" --output text
+aws cognito-idp admin-create-user --user-pool-id <the id above> --username <AdminEmail> --message-action RESEND --desired-delivery-mediums EMAIL
+```
+
+A member whose invitation ran out doesn't need this: remove them on Organization, Members and invite them again.
+
 Or from a folder on your computer:
 
 ```bash
