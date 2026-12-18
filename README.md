@@ -10,6 +10,7 @@
 <p align="center">
   <a href="https://earthal-labs.github.io/regolith/">Docs</a> ·
   <a href="https://earthal-labs.github.io/regolith/deploy/">Deploy guide</a> ·
+  <a href="https://earthal-labs.github.io/regolith-ui/demo/">Live demo</a> ·
   <a href="https://www.earthallabs.com/regolith">Website</a> ·
   <a href="https://github.com/earthal-labs/regolith-ui">regolith-ui</a> ·
   <a href="CHANGELOG.md">Changelog</a>

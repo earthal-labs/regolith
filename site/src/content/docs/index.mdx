@@ -13,8 +13,8 @@ hero:
     - text: Deploy it
       link: deploy/
       icon: right-arrow
-    - text: See the components
-      link: https://earthal-labs.github.io/regolith-ui/gallery/
+    - text: Try a live demo
+      link: https://earthal-labs.github.io/regolith-ui/demo/
       variant: minimal
       icon: external
 ---
@@ -24,7 +24,9 @@ import { Card, CardGrid } from "@astrojs/starlight/components";
 Regolith serves everything from files in S3: there are no servers or databases to look after, and when nobody is using
 it, it costs close to nothing. Your data is stored as a [Portolan](https://github.com/portolan-sdi/portolan-spec)
 catalog (GeoParquet, PMTiles and COG, indexed with STAC), so any STAC client or desktop GIS can read it too. It is open
-source and free to self-host.
+source and free to self-host. The [live demo](https://earthal-labs.github.io/regolith-ui/demo/) is the same site with no
+backend at all, on GitHub Pages; the [component gallery](https://earthal-labs.github.io/regolith-ui/gallery/) shows every
+piece it is built from.
 
 ![The home page of a Regolith site: a search box, recently updated datasets and the catalog.](/regolith/images/regolith-home.jpg)
 

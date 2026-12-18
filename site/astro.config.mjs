@@ -24,7 +24,10 @@ export default defineConfig({
         }),
       ],
       sidebar: [
-        { label: "Start here", items: ["deploy", "custom-domain", "ai"] },
+        {
+          label: "Start here",
+          items: ["deploy", "custom-domain", { label: "Live demo", link: "https://earthal-labs.github.io/regolith-ui/demo/" }, "ai"],
+        },
         { label: "Data", items: ["add-data", "publishing", "sample-catalog"] },
         { label: "People", items: ["sharing"] },
         { label: "Running a stack", items: ["security", "privacy", "traffic", "resources"] },
