@@ -1,4 +1,7 @@
 // The Add Data API (infra/lambda/api) and the job documents the ingest task writes (ingest/regolith_ingest/runner.py).
+import type { MessageValues } from "@earthal-labs/regolith-ui";
+import type { TextKey } from "../i18n/en";
+import { englishText } from "../i18n/text";
 
 export type SourceType = "upload" | "url" | "arcgis" | "wfs" | "carto" | "external";
 
@@ -66,10 +69,15 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** The same message as a key of the viewer's text table, when the viewer wrote it (the server's own words have none). */
+    readonly text?: { key: TextKey; values?: MessageValues },
   ) {
     super(message);
   }
 }
+
+/** An error the viewer words itself: English in `message` for logs, and the key to say it in the reader's language. */
+const ownError = (status: number, key: TextKey, values: MessageValues) => new ApiError(status, englishText(key, values), { key, values });
 
 export function httpApi(base: string, getToken: () => Promise<string | null>): Api {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -81,7 +89,7 @@ export function httpApi(base: string, getToken: () => Promise<string | null>): A
       cache: "no-store",
     });
     const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-    if (!res.ok) throw new ApiError(res.status, data.error ?? `The server answered ${res.status}`);
+    if (!res.ok) throw data.error ? new ApiError(res.status, data.error) : ownError(res.status, "common.apiAnswered", { status: String(res.status) });
     return data;
   }
 
@@ -118,8 +126,9 @@ export function httpApi(base: string, getToken: () => Promise<string | null>): A
               loaded.set(file.name, e.loaded);
               report();
             };
-            xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new ApiError(xhr.status, `${file.name} didn't upload (${xhr.status})`)));
-            xhr.onerror = () => reject(new ApiError(0, `${file.name} didn't upload. Check your connection and try again.`));
+            xhr.onload = () =>
+              xhr.status < 300 ? resolve() : reject(ownError(xhr.status, "add.upload.failed", { name: file.name, status: String(xhr.status) }));
+            xhr.onerror = () => reject(ownError(0, "add.upload.offline", { name: file.name }));
             xhr.send(file);
           });
           loaded.set(file.name, file.size);
