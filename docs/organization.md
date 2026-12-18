@@ -18,7 +18,7 @@ Administrators run the site from **Organization** in the avatar menu. Each tab i
   email, website and credit line) and _Language_. The organization's name, website and email are also the host
   provider written into every dataset published here; without them it is the catalog's title.
 - **Pages**: _Home page_ (headline, tagline, picture, search, featured groups), _Banner_ (a notice on every page, with
-  an optional showing window) and _Footer links_.
+  an optional showing window), _Footer links_ and _Error pages_ (the wording of not found, sign in and no access).
 - **Maps**: _Defaults and basemaps_: the basemap and area maps open on, units, whether the public online basemaps are
   offered, and your own basemaps (see the library's [basemaps guide](https://github.com/earthal-labs/regolith-ui/blob/main/docs/basemaps.md)).
 
