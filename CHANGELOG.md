@@ -14,7 +14,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   tokens from v0.58 to v0.61.
 - regolith-ui v0.64.0: the site's own text (menus, buttons, map tools, item pages, Home) in English, German, French and
   Spanish. The language menu switches the interface and a translated catalog together, and Organization > Site >
-  Language picks which interface languages it offers. The admin screens are still English.
+  Language picks which interface languages it offers.
+- regolith-ui v0.65.0: the admin screens (Organization, groups, content and sharing, account, Add Data) in the same four
+  languages.
 
 ### Fixed
 
