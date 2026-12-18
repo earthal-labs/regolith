@@ -2,16 +2,18 @@
 // /api/portal/*. The rules themselves are the library's (createPortalEngine, claimMembership), run here on the state
 // kept by ./portal-store.mjs. This file only maps HTTP to engine calls and proves who is calling.
 import { claimMembership, createPortalEngine, emptyPortalState, itemDetailsFields } from "@earthal-labs/regolith-ui/core";
-import { MAP_ID_RE } from "./maps.mjs";
+import { MAP_ID_RE, narrowerLayers, widenLayers } from "./maps.mjs";
 import { createPortalStore } from "./portal-store.mjs";
 
 export { emptyPortalState };
 
 /** A portal call's failure, answered as { message } with its status. */
 export class PortalHttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, extra = undefined) {
     super(message);
     this.status = status;
+    // More of the answer than its message (the layers a web map waits for).
+    this.extra = extra;
   }
 }
 
@@ -99,7 +101,7 @@ const ROUTES = [
   ["GET", "/items/mine", (e) => e.myItems()],
   ["GET", "/items/owners", (e) => e.listItemOwners()],
   ["GET", `/items/${itemSeg}/sharing`, async (e, [id]) => withFiles(id, found(await e.getSharing(id), "That dataset doesn't exist or isn't shared with you."))],
-  ["PUT", `/items/${itemSeg}/sharing`, async (e, [id], _q, b) => withFiles(id, await setSharing(e, id, b))],
+  ["PUT", `/items/${itemSeg}/sharing`, async (e, [id], _q, b, ctx) => withFiles(id, await setSharing(e, id, b, ctx))],
   ["PATCH", `/items/${itemSeg}/details`, (e, [id], _q, b) => itemDetailsEdit(e, id, b)],
   // Who owns an item: anyone who may see it; handing it to another member: content:edit-any (the engine's rule).
   ["GET", `/items/${itemSeg}/owner`, async (e, [id]) => found(await e.getItemOwner(id), "That item doesn't exist or isn't shared with you.")],
@@ -156,8 +158,20 @@ function found(value, message) {
 // A dataset's sharing decides who finds it: the catalog each person is served leaves it out for the rest (listing.mjs).
 // Its files stay public until restricted datasets move behind signed cookies (docs/sharing.md), and the share dialog
 // says so. Saved web maps are served by the API, which checks sharing on every read, so any level is real for them.
-function setSharing(engine, id, body) {
-  return engine.setSharing(id, { access: body?.access, groups: Array.isArray(body?.groups) ? body.groups : [] });
+//
+// A web map is shared all or nothing: everyone who may open it must see all its layers. Sharing it wider than a layer is
+// refused with the narrower layers listed (409), unless the request asks to share them too (shareLayers), which widens
+// each of them first, in the same change: if any can't be changed, nothing is.
+async function setSharing(engine, id, body, ctx) {
+  const next = { access: body?.access, groups: Array.isArray(body?.groups) ? body.groups : [] };
+  if (MAP_ID_RE.test(id) && ctx?.mapDoc) {
+    const narrower = narrowerLayers(engine, ctx.mapDoc, next);
+    if (narrower.length && body?.shareLayers !== true) {
+      throw new PortalHttpError(409, "Some of this map's layers aren't shared as widely. Share them too, or keep the map as it is.", { layers: narrower });
+    }
+    if (narrower.length) await widenLayers(engine, narrower, next);
+  }
+  return engine.setSharing(id, next);
 }
 
 /** Tells the share dialog whether hiding the item leaves its files open (datasets) or not (web maps). */

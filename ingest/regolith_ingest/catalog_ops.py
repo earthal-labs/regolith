@@ -1,5 +1,10 @@
-"""Jobs on the published catalog itself, started from the portal: delete a dataset, restore one of its versions, and
-check the whole catalog with `portolan check`.
+"""Jobs on the published catalog itself, started from the portal: delete a dataset, restore one of its versions,
+check the whole catalog with `portolan check`, and protect a dataset's files or open them again.
+
+Protecting moves a dataset from catalog/<path>/ to restricted/<path>/, which CloudFront serves only with a signed cookie
+for that folder (docs/sharing.md). Nothing public names it afterwards: the catalog stops linking it, the root
+versions.json drops its entry, and its links that pointed out of its folder become site paths. The work bucket's
+protected/<id>.json records where it went and what was changed, so unprotecting puts everything back.
 
 The catalog bucket is versioned, so nothing here destroys data: deleting writes delete markers, and restoring copies
 an older object version back on top. Portolan's versions.json says when each version was made; the files a version
@@ -20,6 +25,7 @@ MAX_OBJECTS = 20000
 # Catalog documents read for a check: the JSON and Markdown only, never the data.
 MAX_CHECK_DOCS = 5000
 MAX_FINDINGS = 500
+RESTRICTED_PREFIX = "restricted"
 
 
 def _when(text: str) -> datetime:
@@ -62,8 +68,16 @@ class CatalogOps:
         self.job, self.settings, self.store, self.portolan, self.status, self.work = job, settings, store, portolan, status, work
 
     @property
+    def area(self) -> str:
+        return RESTRICTED_PREFIX if self.job.area == "restricted" else self.settings.catalog_prefix
+
+    @property
     def prefix(self) -> str:
-        return f"{self.settings.catalog_prefix}/{self.job.path}/"
+        return f"{self.area}/{self.job.path}/"
+
+    @property
+    def record_key(self) -> str:
+        return f"protected/{self.job.collection}.json"
 
     def _invalidate(self, paths: list[str]) -> None:
         if self.settings.distribution_id:
@@ -113,8 +127,11 @@ class CatalogOps:
         if collection is not None:
             collection["updated"] = now
             self.store.put_json(bucket, f"{prefix}collection.json", collection)
-        self._root_versions(lambda entries: _set_current(entries, collection, job, entry, now))
-        self._invalidate([f"/{prefix}*", f"/{self.settings.catalog_prefix}/versions.json"])
+        if self.area == RESTRICTED_PREFIX:
+            self._invalidate([f"/{prefix}*"])
+        else:
+            self._root_versions(lambda entries: _set_current(entries, collection, job, entry, now))
+            self._invalidate([f"/{prefix}*", f"/{self.settings.catalog_prefix}/versions.json"])
         self.status.result["version"] = entry["version"]
 
     # -- delete -----------------------------------------------------------------------------------------------
@@ -139,7 +156,98 @@ class CatalogOps:
             self.store.delete_key(bucket, key)
         self.status.note(f"Deleted {len(keys)} file(s); the bucket keeps their earlier versions")
         self._root_versions(lambda entries: entries.pop(job.collection or job.path.split("/")[-1], None))
+        if self.area == RESTRICTED_PREFIX and job.collection:
+            self.store.delete_key(self.settings.work_bucket, self.record_key)
         self._invalidate(paths)
+
+    # -- protect and unprotect ------------------------------------------------------------------------------------
+    def protect(self) -> None:
+        s, job, bucket = self.settings, self.job, self.settings.catalog_bucket
+        src, dst = f"{s.catalog_prefix}/{job.path}/", f"{RESTRICTED_PREFIX}/{job.path}/"
+        keys = self.store.list_keys(bucket, src)
+        if f"{src}collection.json" not in keys:
+            raise JobError("That dataset isn't in the public catalog.")
+        if len(keys) > MAX_OBJECTS:
+            raise JobError("This dataset has too many files to move here.")
+        parent_key = job.parent_key or f"{s.catalog_prefix}/catalog.json"
+        # The API may have written the record already (with the job's id), so the share dialog says the files are moving.
+        record: dict[str, Any] = {**(self.store.get_json(s.work_bucket, self.record_key) or {})}
+        record.update({"id": job.collection, "path": job.path, "parentKey": parent_key, "state": "moving", "hrefs": {}})
+        self.store.put_json(s.work_bucket, self.record_key, record)
+        # The catalog stops linking it before anything moves: no page offers a dataset whose files are half gone.
+        record["parentLinks"] = self._unlink(parent_key, f"{src}collection.json")
+        for key in keys:
+            rel = key[len(src) :]
+            if key.endswith(".json"):
+                doc = self.store.get_json(bucket, key)
+                if isinstance(doc, dict):
+                    changed = _point_outside_to_site(doc, key, src)
+                    if changed:
+                        record["hrefs"][rel] = changed
+                    self.store.put_json(bucket, f"{dst}{rel}", doc)
+                    continue
+            self.store.copy_key(bucket, key, f"{dst}{rel}")
+        self.status.note(f"Copied {len(keys)} file(s) behind sign-in")
+        removed: dict[str, Any] = {}
+        self._root_versions(lambda entries: removed.update({"entry": entries.pop(job.collection, None)}))
+        record["rootVersion"] = removed.get("entry")
+        for key in keys:
+            self.store.delete_key(bucket, key)
+        record["state"] = "protected"
+        self.store.put_json(s.work_bucket, self.record_key, record)
+        self.status.note("Removed the public copy; the bucket keeps its earlier versions")
+        self._invalidate([f"/{src}*", f"/{parent_key}", f"/{s.catalog_prefix}/versions.json"])
+
+    def unprotect(self) -> None:
+        s, job, bucket = self.settings, self.job, self.settings.catalog_bucket
+        record = self.store.get_json(s.work_bucket, self.record_key)
+        if not record or record.get("path") != job.path:
+            raise JobError("That dataset's files aren't protected.")
+        src, dst = f"{RESTRICTED_PREFIX}/{job.path}/", f"{s.catalog_prefix}/{job.path}/"
+        keys = self.store.list_keys(bucket, src)
+        if f"{src}collection.json" not in keys:
+            raise JobError("That dataset's protected files are missing.")
+        record["state"] = "moving"
+        self.store.put_json(s.work_bucket, self.record_key, record)
+        hrefs = record.get("hrefs") or {}
+        for key in keys:
+            rel = key[len(src) :]
+            if key.endswith(".json"):
+                doc = self.store.get_json(bucket, key)
+                if isinstance(doc, dict):
+                    _put_back(doc, hrefs.get(rel) or [])
+                    self.store.put_json(bucket, f"{dst}{rel}", doc)
+                    continue
+            self.store.copy_key(bucket, key, f"{dst}{rel}")
+        parent_key = str(record.get("parentKey") or f"{s.catalog_prefix}/catalog.json")
+        parent = self.store.get_json(bucket, parent_key)
+        if parent is not None:
+            links = parent.setdefault("links", [])
+            for link in record.get("parentLinks") or []:
+                if link not in links:
+                    links.append(link)
+            self.store.put_json(bucket, parent_key, parent)
+        entry = record.get("rootVersion")
+        if isinstance(entry, dict):
+            self._root_versions(lambda entries: entries.setdefault(job.collection, entry))
+        for key in keys:
+            self.store.delete_key(bucket, key)
+        self.store.delete_key(s.work_bucket, self.record_key)
+        self.status.note(f"Moved {len(keys)} file(s) back to the public catalog")
+        self._invalidate([f"/{dst}*", f"/{parent_key}", f"/{s.catalog_prefix}/versions.json"])
+
+    def _unlink(self, parent_key: str, target: str) -> list[dict[str, Any]]:
+        """Removes the parent's child links to `target`, and returns them."""
+        bucket = self.settings.catalog_bucket
+        parent = self.store.get_json(bucket, parent_key)
+        if parent is None:
+            return []
+        links = parent.get("links") or []
+        gone = [link for link in links if link.get("rel") == "child" and _resolve(parent_key, str(link.get("href", ""))) == target]
+        if gone:
+            parent["links"] = [link for link in links if link not in gone]
+            self.store.put_json(bucket, parent_key, parent)
+        return gone
 
     def _root_versions(self, change) -> None:
         key = f"{self.settings.catalog_prefix}/versions.json"
@@ -218,3 +326,30 @@ def _set_current(entries: dict[str, Any], collection: dict[str, Any] | None, job
     if cid in entries and isinstance(entries[cid], dict):
         entries[cid]["current_version"] = entry["version"]
         entries[cid]["updated"] = now
+
+
+def _point_outside_to_site(doc: dict[str, Any], key: str, folder: str) -> list[list[Any]]:
+    """Links and assets that leave the dataset's folder become site paths (/catalog/...), which still work once the
+    folder has moved. Returns what changed as [where, index or name, the old href], to put back later."""
+    changed: list[list[Any]] = []
+    for i, link in enumerate(doc.get("links") or []):
+        if isinstance(link, dict):
+            target = _resolve(key, str(link.get("href", "")))
+            if target and not target.startswith(folder):
+                changed.append(["links", i, link["href"]])
+                link["href"] = f"/{target}"
+    for name, asset in (doc.get("assets") or {}).items():
+        if isinstance(asset, dict):
+            target = _resolve(key, str(asset.get("href", "")))
+            if target and not target.startswith(folder):
+                changed.append(["assets", name, asset["href"]])
+                asset["href"] = f"/{target}"
+    return changed
+
+
+def _put_back(doc: dict[str, Any], changed: list[list[Any]]) -> None:
+    for where, at, href in changed:
+        try:
+            doc[where][at]["href"] = href
+        except (KeyError, IndexError, TypeError):
+            continue

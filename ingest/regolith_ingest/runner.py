@@ -30,6 +30,8 @@ STEPS = {
     "delete": ["delete"],
     "restore": ["restore"],
     "check": ["read", "check"],
+    "protect": ["protect"],
+    "unprotect": ["unprotect"],
 }
 STEP_LABELS = {
     "fetch": "Get the data",
@@ -40,6 +42,8 @@ STEP_LABELS = {
     "delete": "Delete the dataset",
     "restore": "Restore the version",
     "read": "Read the catalog",
+    "protect": "Move the files behind sign-in",
+    "unprotect": "Move the files back to the public catalog",
 }
 
 
@@ -50,6 +54,7 @@ class Store(Protocol):
     def list_keys(self, bucket: str, prefix: str) -> list[str]: ...
     def list_versions(self, bucket: str, prefix: str) -> list[dict[str, Any]]: ...
     def copy_version(self, bucket: str, key: str, version_id: str) -> None: ...
+    def copy_key(self, bucket: str, source: str, target: str) -> None: ...
     def delete_key(self, bucket: str, key: str) -> None: ...
     def invalidate(self, distribution_id: str, paths: list[str]) -> None: ...
     def upload(self, bucket: str, key: str, path: Path, content_type: str) -> None: ...

@@ -13,6 +13,7 @@ const createHandler = apiModule.createHandler as unknown as (options: Record<str
 const createVerifier = oidcModule.createVerifier as unknown as (options: { issuer: string; clientId: string; fetchFn: unknown }) => Verify;
 const claimHas = oidcModule.claimHas as unknown as (claims: Record<string, unknown>, path: string, value: string) => boolean;
 
+const COOKIE_KEY = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs1", format: "pem" }).toString();
 const ISSUER = "https://id.example.org/realms/regolith";
 
 // What CloudFormation's query API answers (XML), trimmed to the fields the receipt reads.
@@ -129,6 +130,11 @@ describe("Add Data API", () => {
       putCatalogJson: async (key: string, doc: Record<string, unknown>) => void (catalog[key] = doc),
       invalidate: async (paths: string[]) => void invalidated.push(paths),
       runTask: async (id: string) => void tasks.push(id),
+      listWork: async (prefix: string) =>
+        Object.keys(written)
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => ({ key })),
+      getParameter: async () => COOKIE_KEY,
       inviteToUserPool: async (email: string) => void invited.push(email),
       deleteFromUserPool: async (sub: string) => void deleted.push(sub),
       cloudformation: async (params: Record<string, string>) => {
@@ -727,6 +733,128 @@ describe("Add Data API", () => {
     expect(expired.body).not.toContain("field-notes");
   });
 
+  it("protects a dataset's files on request: moves them, lists them for its people with cookies, and opens them again", async () => {
+    const { handler, catalog, db, written, tasks } = setup({
+      cookieKeyParameter: "/regolith/test/cookie-signing-key",
+      cookieKeyPairId: "K123",
+      protectedCacheMs: 0,
+    });
+    (catalog["catalog/catalog.json"]!.links as unknown[]).push({ rel: "child", href: "./field-notes/collection.json", title: "Field survey" });
+    catalog["catalog/field-notes/collection.json"] = { type: "Collection", id: "survey", title: "Field survey", links: [] };
+    const member = { sub: "member-sub", email: "member@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: member.email, role: "viewer" });
+    await call(handler, "GET", "/api/portal/me", member);
+    const portal = (
+      portalModule.createPortal as unknown as (o: unknown) => {
+        run: (c: unknown, fn: (e: { addItem: (id: string, s: unknown) => unknown }) => unknown) => Promise<unknown>;
+      }
+    )({ call: db.call, table: "portal", adminEmail: ADMIN });
+    await portal.run(admin, (e) => e.addItem("survey", { access: "public" }));
+    const raw = (method: string, rawPath: string, who?: Record<string, unknown>) =>
+      handler({
+        rawPath,
+        rawQueryString: "",
+        requestContext: { http: { method } },
+        headers: who ? { authorization: `Bearer ${token(privateKey, { aud: CLIENT, ...who })}` } : {},
+      }) as unknown as Promise<{ statusCode: number; body: string; cookies?: string[] }>;
+
+    // Public: nothing to protect. Shared with the organization and protected: a protect job starts.
+    expect((await call(handler, "GET", "/api/portal/items/survey/sharing", admin)).body).toMatchObject({ protectFiles: false, filesPublic: true });
+    const res = await call(handler, "PUT", "/api/portal/items/survey/sharing", admin, { access: "org", groups: [], protectFiles: true });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ access: "org", protectFiles: true, filesMoving: true, filesPublic: false });
+    const job = written[`jobs/${tasks.at(-1)}/job.json`] as { kind: string; target: Record<string, unknown> };
+    expect(job).toMatchObject({ kind: "protect", target: { collection: "survey", path: "field-notes", parentKey: "catalog/catalog.json" } });
+    // While it moves, the dialog says so and won't start another move.
+    expect((await call(handler, "GET", "/api/portal/items/survey/sharing", admin)).body).toMatchObject({ filesMoving: true });
+    expect((await call(handler, "PUT", "/api/portal/items/survey/sharing", admin, { access: "org", groups: [], protectFiles: false })).status).toBe(409);
+
+    // The worker has moved it (catalog_ops.py): gone from catalog/, recorded in protected/.
+    catalog["catalog/catalog.json"]!.links = (catalog["catalog/catalog.json"]!.links as { href: string }[]).filter((l) => !l.href.includes("field-notes"));
+    catalog["restricted/field-notes/collection.json"] = catalog["catalog/field-notes/collection.json"]!;
+    delete catalog["catalog/field-notes/collection.json"];
+    written["protected/survey.json"] = {
+      ...(written["protected/survey.json"] as object),
+      state: "protected",
+      parentLinks: [{ rel: "child", href: "./field-notes/collection.json", title: "Field survey" }],
+    };
+    expect((await call(handler, "GET", "/api/portal/items/survey/sharing", admin)).body).toMatchObject({ protectFiles: true, filesPublic: false });
+    expect((await call(handler, "GET", "/api/portal/items/survey/sharing", admin)).body.filesMoving).toBeUndefined();
+
+    // Members get the dataset back in their catalog, pointing into restricted/, and the cookies for that folder only.
+    for (const who of [admin, member]) {
+      const page = await raw("GET", "/catalog/catalog.json", who);
+      expect(JSON.parse(page.body).links).toContainEqual({ rel: "child", href: "../restricted/field-notes/collection.json", title: "Field survey" });
+      expect(page.cookies?.length).toBe(3);
+      for (const c of page.cookies ?? []) expect(c).toMatch(/; Path=\/restricted\/field-notes\/; Secure; HttpOnly; SameSite=Strict; Max-Age=900$/);
+      expect(page.cookies?.join()).toContain("CloudFront-Key-Pair-Id=K123");
+    }
+    // Visitors and strangers get neither.
+    for (const who of [undefined, stranger]) {
+      const page = await raw("GET", "/catalog/catalog.json", who);
+      expect(page.body).not.toMatch(/field-notes|Field survey|restricted/);
+      expect(page.cookies).toBeUndefined();
+    }
+    // The viewer renews the cookies, and clears them on sign-out.
+    const renewed = await raw("GET", "/api/access", member);
+    expect(JSON.parse(renewed.body)).toEqual({ datasets: 1, expiresIn: 900 });
+    expect(renewed.cookies?.length).toBe(3);
+    expect((await raw("GET", "/api/access", stranger)).statusCode).toBe(401);
+    const cleared = await raw("DELETE", "/api/access");
+    expect(cleared.cookies?.every((c) => c.includes("Path=/restricted/field-notes/") && c.endsWith("Max-Age=0"))).toBe(true);
+
+    // Its details still edit, in restricted/.
+    expect((await call(handler, "PATCH", "/api/portal/items/survey/details", admin, { title: "Field survey 2" })).status).toBe(204);
+    expect(catalog["restricted/field-notes/collection.json"]!.title).toBe("Field survey 2");
+    // Add Data won't publish a public copy over it.
+    const publish = await call(handler, "POST", "/api/jobs", admin, {
+      kind: "publish",
+      source: { type: "url", url: "https://example.org/a.geojson" },
+      target: { collection: "survey", replace: true },
+    });
+    expect(publish.status).toBe(409);
+
+    // Public again: the files move back.
+    const opened = await call(handler, "PUT", "/api/portal/items/survey/sharing", admin, { access: "public", groups: [] });
+    expect(opened.body).toMatchObject({ access: "public", protectFiles: false, filesMoving: true });
+    expect(written[`jobs/${tasks.at(-1)}/job.json`]).toMatchObject({
+      kind: "unprotect",
+      target: { collection: "survey", path: "field-notes", area: "restricted" },
+    });
+  });
+
+  it("shares a web map all or nothing: lists narrower layers, and widens them only when asked", async () => {
+    const { handler, db } = setup();
+    const portal = (
+      portalModule.createPortal as unknown as (o: unknown) => {
+        run: (c: unknown, fn: (e: { addItem: (id: string, s: unknown) => unknown }) => unknown) => Promise<unknown>;
+      }
+    )({ call: db.call, table: "portal", adminEmail: ADMIN });
+    await portal.run(admin, (e) => e.addItem("survey", { access: "private" }));
+    const saved = await call(handler, "POST", "/api/maps", admin, {
+      map: {
+        title: "Wells map",
+        layers: [
+          { collection: "survey", title: "Field survey" },
+          { collection: "parks", title: "Parks" },
+        ],
+      },
+    });
+    expect(saved.status).toBe(200);
+    const id = saved.body.id as string;
+    const refused = await call(handler, "PUT", `/api/portal/items/${id}/sharing`, admin, { access: "org", groups: [] });
+    expect(refused.status).toBe(409);
+    expect(refused.body.layers).toEqual([{ id: "survey", title: "Field survey", access: "private" }]);
+    // Nothing changed: neither the map nor the layer.
+    expect((await call(handler, "GET", `/api/portal/items/${id}/sharing`, admin)).body.access).toBe("private");
+    expect((await call(handler, "GET", "/api/portal/items/survey/sharing", admin)).body.access).toBe("private");
+    const both = await call(handler, "PUT", `/api/portal/items/${id}/sharing`, admin, { access: "org", groups: [], shareLayers: true });
+    expect(both.status).toBe(200);
+    expect((await call(handler, "GET", "/api/portal/items/survey/sharing", admin)).body.access).toBe("org");
+    // Already as wide: no question asked.
+    expect((await call(handler, "PUT", `/api/portal/items/${id}/sharing`, admin, { access: "private", groups: [] })).status).toBe(200);
+  });
+
   it("answers only catalog documents inside the catalog's folder on the catalog route", () => {
     const keyOf = (listingModule as unknown as { catalogKeyOf: (p: string, prefix: string) => string | null }).catalogKeyOf;
     expect(keyOf("/catalog/catalog.json", "catalog")).toBe("catalog/catalog.json");
@@ -866,7 +994,9 @@ describe("Add Data API", () => {
       });
       await portal.run(admin, (e) => e.addItem("secret-sites"));
       const { body: m } = await call(handler, "POST", "/api/maps", admin, doc("Mixed", [{ collection: "parks" }, { collection: "secret-sites" }]));
-      await call(handler, "PUT", `/api/portal/items/${m.id}/sharing`, admin, { access: "public", groups: [] });
+      // Shared all or nothing, then one layer made narrower again afterwards: readers still never see it.
+      expect((await call(handler, "PUT", `/api/portal/items/${m.id}/sharing`, admin, { access: "public", groups: [], shareLayers: true })).status).toBe(200);
+      await call(handler, "PUT", "/api/portal/items/secret-sites/sharing", admin, { access: "private", groups: [] });
       expect((await call(handler, "GET", `/api/maps/${m.id}`, admin)).body.map.layers).toHaveLength(2);
       const seen = await call(handler, "GET", `/api/maps/${m.id}`);
       expect(seen.body.map.layers).toEqual([{ collection: "parks" }]);

@@ -54,20 +54,37 @@ administrators). The bucket keeps Portolan's catalog as it was published.
 - Only datasets added with Add Data have a sharing record. One pushed with the Portolan CLI is public and can't be shared
   more narrowly yet.
 
-## How restricted data will stay hidden (not built yet)
+## Protected files
 
-- **The public catalog never mentions it.** `catalog/catalog.json`, `versions.json` and Portolan's side files list
-  public datasets only. A restricted dataset is published to `restricted/<item>/` instead.
-- **Each person gets their own catalog.** Signed in, the viewer asks `GET /api/catalog`, which answers the public
-  catalog plus child links to the restricted datasets that person can see, nothing else.
-- **Files need a cookie for that dataset.** The same call sets CloudFront signed cookies, one set per visible
-  restricted dataset with `Path=/restricted/<item>/`, valid for 15 minutes and refreshed while the viewer is open. A file
-  of another restricted dataset gets 403 from CloudFront. Cookies are `Secure`, `HttpOnly`, `SameSite=Strict`.
-- **Changing sharing moves the data.** Public to restricted moves the collection from `catalog/` to `restricted/<item>/`
-  (and takes it out of the public root); the reverse moves it back. A Fargate job does the move, like a publish, and
-  invalidates the cache.
-- **A leak test** publishes a public and a restricted dataset and asserts that nothing reachable without a cookie
-  (catalog JSON, versions, items.parquet, the viewer's config) contains the restricted id or title.
+For data that must stay private, the share dialog offers **Protect its files too** on any level but public. Public
+stays the default; protection is opt-in, per dataset.
+
+- **The files move.** A worker job moves the dataset from `catalog/<path>/` to `restricted/<path>/`, which CloudFront
+  serves only with a signed cookie for that folder. The public catalog stops linking it, the root `versions.json` drops
+  its entry, and its links that pointed out of its folder become site paths (`/catalog/catalog.json`). The work
+  bucket's `protected/<id>.json` records what changed, so making the dataset public again (or unticking the box) moves
+  everything back. The bucket keeps earlier object versions, as it does for every change.
+- **Each person gets their own catalog.** A member's catalog documents link the protected datasets they may see, where
+  they used to be, and come with CloudFront signed cookies: one set per dataset, `Path=/restricted/<path>/`, valid for
+  15 minutes (`Secure`, `HttpOnly`, `SameSite=Strict`). The viewer renews them every 10 minutes (`GET /api/access`)
+  and clears them on sign-out (`DELETE /api/access`). A file of a dataset someone may not see gets 403 at the edge.
+- **Losing access takes effect within 15 minutes**, when the cookies run out. Links to the files from outside this
+  site (desktop tools, notebooks) stop working while they're protected.
+- **Edits keep working**: details, styles, thumbnail, history and delete find the dataset in `restricted/`.
+- **Adding a new version is refused** while its files are protected (a publish would put a public copy back): unprotect,
+  publish, protect again. A Portolan CLI push of the same collection would also publish it publicly; don't push
+  protected datasets with the CLI.
+- **The leak test** (`ingest/tests`) protects a dataset and asserts no key left outside `restricted/` names its id or
+  title; the API tests check that visitors and non-members get neither the link nor cookies.
+
+## Web maps: shared all or nothing
+
+Everyone who can open a web map must be able to see all of its layers. Sharing a map wider than one of its layers (the
+organization while a layer is owner-only, public while a layer is shared with the organization, a group the layer
+isn't shared with) is refused with the narrower layers listed (409, `layers`). The share dialog lists them and offers
+"Share the layers too", which widens each layer in the same change (if any can't be changed by that person, nothing
+changes); Cancel leaves the map as it was. If a layer is narrowed later, readers who can't see it still get the map
+without it.
 
 ## Cost when idle
 

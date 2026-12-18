@@ -16,7 +16,7 @@
 // Plain Node.js, AWS calls signed by ./sigv4.mjs; the portal rules come from regolith-ui/core, bundled at synth.
 import { randomUUID } from "node:crypto";
 import { AuthError, createVerifier } from "./oidc.mjs";
-import { createMaps, MapsError } from "./maps.mjs";
+import { createMaps, MAP_ID_RE, MapsError } from "./maps.mjs";
 import {
   BASEMAP_UPLOAD,
   CATALOG_EDIT,
@@ -32,6 +32,8 @@ import {
 } from "./portal.mjs";
 import { CatalogEditError, createCatalogEditor } from "./catalog-edit.mjs";
 import { catalogKeyOf, hiddenCandidates, listedCatalog } from "./listing.mjs";
+import { createProtection, protectedKey, withProtected } from "./protect.mjs";
+import { COOKIE_LIFETIME_S, RESTRICTED_PREFIX } from "./cookies.mjs";
 import { buildReceipt } from "./receipt.mjs";
 import { canonicalQuery, lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
 
@@ -73,6 +75,9 @@ export function settingsFrom(env = process.env) {
     distributionId: env.DISTRIBUTION_ID,
     siteRemover: env.SITE_REMOVER,
     catalogOnDelete: env.CATALOG_ON_DELETE ?? "Retain",
+    // Protected datasets: the SSM parameter holding the cookie signing key, and the CloudFront public key's id.
+    cookieKeyParameter: env.COOKIE_KEY_PARAMETER,
+    cookieKeyPairId: env.COOKIE_KEY_PAIR_ID,
   };
 }
 
@@ -214,6 +219,22 @@ export function awsClient(settings, fetchFn = fetch, credentials = () => lambdaC
         key: decodeXml(/<Key>([\s\S]*?)<\/Key>/.exec(m[1])?.[1] ?? ""),
         modified: Date.parse(/<LastModified>([^<]*)<\/LastModified>/.exec(m[1])?.[1] ?? ""),
       }));
+    },
+    /** Keys under a prefix of the work bucket (first 1,000). */
+    async listWork(prefix) {
+      const res = await call("GET", s3Host, "/", "s3", "", {}, settings.region, { "list-type": "2", prefix });
+      if (!res.ok) throw new Error(`S3 list ${prefix}: ${res.status}`);
+      const xml = await res.text();
+      return [...xml.matchAll(/<Key>([\s\S]*?)<\/Key>/g)].map((m) => ({ key: decodeXml(m[1]) }));
+    },
+    /** A SecureString parameter's value (the cookie signing key). */
+    async getParameter(name) {
+      const res = await call("POST", `ssm.${settings.region}.amazonaws.com`, "/", "ssm", JSON.stringify({ Name: name, WithDecryption: true }), {
+        "content-type": "application/x-amz-json-1.1",
+        "x-amz-target": "AmazonSSM.GetParameter",
+      });
+      if (!res.ok) throw new Error(`SSM GetParameter: ${res.status}`);
+      return (await res.json()).Parameter.Value;
     },
     async deleteCatalogFile(key) {
       const res = await call("DELETE", catalogHost, keyPath(key), "s3");
@@ -384,13 +405,20 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   async function datasetJob(event, member, { id, kind, version }) {
     const where = await catalogEditor.locate(id);
     if (!where) throw new CatalogEditError(404, "That dataset isn't in the catalog.");
-    const prefix = `${settings.catalogPrefix ?? "catalog"}/`;
+    const restricted = where.key.startsWith(`${RESTRICTED_PREFIX}/`);
+    const prefix = restricted ? `${RESTRICTED_PREFIX}/` : `${settings.catalogPrefix ?? "catalog"}/`;
     const dir = where.key.slice(prefix.length, -"/collection.json".length);
     const job = {
       id: randomUUID(),
       kind,
       source: { type: "catalog" },
-      target: { collection: String(where.doc.id ?? ""), path: dir, parentKey: where.parentKey, ...(version ? { version } : {}) },
+      target: {
+        collection: String(where.doc.id ?? ""),
+        path: dir,
+        parentKey: where.parentKey,
+        ...(restricted ? { area: "restricted" } : {}),
+        ...(version ? { version } : {}),
+      },
       requestedBy: member.id,
       requested: now().toISOString(),
     };
@@ -448,7 +476,12 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   }
 
   const maps = createMaps({ portal, aws, now });
-  const catalogEditor = createCatalogEditor(aws, { prefix: settings.catalogPrefix ?? "catalog", now });
+  const protection = createProtection(aws, settings);
+  const catalogEditor = createCatalogEditor(aws, {
+    prefix: settings.catalogPrefix ?? "catalog",
+    now,
+    protectedKeys: async () => (verify ? [...(await protection.records()).values()].filter((r) => r.state === "protected").map(protectedKey) : []),
+  });
 
   /** Saved web maps. Reading works signed out (public maps only); a token that is there must be valid. */
   async function mapsRoute(event, method, subPath) {
@@ -540,6 +573,7 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
       const getJson = (k) => aws.getCatalogJson(k);
       let candidates = [];
       let canSee = () => true;
+      let member = false;
       if (verify) {
         const { state } = await portal.store.load();
         candidates = hiddenCandidates(state);
@@ -555,15 +589,89 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
             }
           }
           canSee = found ?? (await portal.view(null, (engine) => (id) => engine.canSeeItem(id))).value;
+          member = !!found;
         }
       }
-      const doc = await listedCatalog({ key, getJson, canSee, candidates });
+      let doc = await listedCatalog({ key, getJson, canSee, candidates });
       if (!doc) return json(404, { message: "Not found" });
-      return json(200, doc);
+      if (!member) return json(200, doc);
+      // A member also gets the protected datasets they may see, linked where they used to be, and the cookies that
+      // open their files. Without the cookies the links still show, and the files answer 403.
+      const visible = await protection.visible(canSee);
+      doc = withProtected(doc, key, visible);
+      const cookies = await protection.cookies(visible).catch((e) => (console.error("cookies", e), []));
+      return { ...json(200, doc), ...(cookies.length ? { cookies } : {}) };
     } catch (e) {
       console.error(e);
       return json(503, { message: "The catalog couldn't be read. Try again in a minute." });
     }
+  }
+
+  /**
+   * Cookies for the protected datasets the caller may see (GET, which the viewer repeats before they run out), or
+   * cookies that clear them all (DELETE, on sign-out; no sign-in needed).
+   */
+  async function access(event, method) {
+    if (method === "DELETE") return { statusCode: 204, headers: { "cache-control": "no-store" }, body: "", cookies: await protection.clearCookies() };
+    const { member, value: canSee } = await runAs(event, (engine) => (id) => engine.canSeeItem(id));
+    if (!member) throw new HttpError(401, "You're signed in, but not a member of this organization. Ask an administrator to invite you.");
+    const visible = await protection.visible(canSee);
+    const cookies = await protection.cookies(visible);
+    return { ...json(200, { datasets: visible.length, expiresIn: visible.length ? COOKIE_LIFETIME_S : 0 }), ...(cookies.length ? { cookies } : {}) };
+  }
+
+  /**
+   * What the share dialog needs to know about a dataset's files: whether they're protected, and whether a move is under
+   * way. A move whose job failed is shown as it was before, so the person can try again.
+   */
+  async function filesState(id) {
+    const rec = await protection.record(id);
+    if (!rec) return { filesPublic: true, protectFiles: false };
+    if (rec.state === "moving" && rec.job) {
+      const status = await aws.getJson(`jobs/${rec.job}/status.json`);
+      if (status?.state === "failed") {
+        const was = rec.from === "protected";
+        return { filesPublic: !was, protectFiles: was, filesFailed: true };
+      }
+    }
+    return { filesPublic: false, protectFiles: true, ...(rec.state === "moving" ? { filesMoving: true } : {}) };
+  }
+
+  /**
+   * After the portal saved a dataset's sharing: start moving its files when protection changes. Protected files need
+   * the dataset to be shared narrowly; making it public opens them again.
+   */
+  /** Whether this change of sharing would move the files: true to protect, false to open, null for no move. */
+  function moveWanted(body, before) {
+    const keep = body?.protectFiles === undefined && body?.access !== "public";
+    const want = body?.protectFiles === true && body?.access !== "public";
+    return keep || want === before.protectFiles ? null : want;
+  }
+
+  async function protectAfterSharing(event, member, id, body, saved, before) {
+    const want = body?.protectFiles === true && saved.access !== "public";
+    if (before.filesMoving) return before;
+    const keep = body?.protectFiles === undefined && saved.access !== "public";
+    if (keep || want === before.protectFiles) return before;
+    const where = await catalogEditor.locate(id);
+    if (!where) throw new CatalogEditError(404, "That dataset isn't in the catalog.");
+    const kind = want ? "protect" : "unprotect";
+    const restricted = where.key.startsWith(`${RESTRICTED_PREFIX}/`);
+    const prefix = restricted ? `${RESTRICTED_PREFIX}/` : `${settings.catalogPrefix ?? "catalog"}/`;
+    const path = where.key.slice(prefix.length, -"/collection.json".length);
+    const job = {
+      id: randomUUID(),
+      kind,
+      source: { type: "catalog" },
+      target: { collection: id, path, parentKey: where.parentKey, ...(restricted ? { area: "restricted" } : {}) },
+      requestedBy: member.id,
+      requested: now().toISOString(),
+    };
+    await protection.startMove(id, { path, job: job.id, from: want ? "public" : "protected", ...(where.parentKey ? { parentKey: where.parentKey } : {}) });
+    await startJob(job);
+    const name = typeof where.doc.title === "string" ? where.doc.title : id;
+    await record(event, "item.share", { id, name, kind: "item" }, want ? "files protected" : "files opened");
+    return { filesPublic: false, protectFiles: want, filesMoving: true };
   }
 
   async function portalRoute(event, method, subPath) {
@@ -586,8 +694,25 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
           ? {}
           : parseBody(event, subPath.endsWith("/thumbnail") ? 1536 * 1024 : subPath === "/featured" || subPath.endsWith("/styles") ? 256 * 1024 : undefined);
       const query = new URLSearchParams(event.rawQueryString ?? "");
-      const { member, value } = await runAs(event, (engine) => route.fn(engine, route.params, query, body ?? {}));
+      // Changing a dataset's sharing while its files move would leave the two out of step: refused before anything saves.
+      const sharedDataset = method === "PUT" && /^\/items\/(.+)\/sharing$/.exec(subPath)?.[1];
+      const filesBefore = sharedDataset && !MAP_ID_RE.test(decodeURIComponent(sharedDataset)) ? await filesState(decodeURIComponent(sharedDataset)) : null;
+      if (filesBefore?.filesMoving && moveWanted(body, filesBefore) !== null) {
+        return json(409, { message: "Its files are still moving. Try again in a minute." });
+      }
+      // Sharing a web map checks its layers, so the map comes along.
+      const mapId = method === "PUT" && /^\/items\/(.+)\/sharing$/.exec(subPath)?.[1];
+      const ctx = mapId && MAP_ID_RE.test(decodeURIComponent(mapId)) ? { mapDoc: await aws.getJson(`maps/${decodeURIComponent(mapId)}.json`) } : {};
+      const { member, value } = await runAs(event, (engine) => route.fn(engine, route.params, query, body ?? {}, ctx));
       if (!member) return json(401, { message: "You're signed in, but not a member of this organization. Ask an administrator to invite you." });
+      // A dataset's sharing also says what its files do, and may start moving them (protect.mjs).
+      const sharingOf = /^\/items\/(.+)\/sharing$/.exec(subPath);
+      if (sharingOf && value && typeof value === "object" && value.filesPublic === true) {
+        const id = decodeURIComponent(sharingOf[1]);
+        const files =
+          method === "PUT" ? await protectAfterSharing(event, member, id, body, value, filesBefore ?? (await filesState(id))) : await filesState(id);
+        return json(200, { ...value, ...files });
+      }
       // Item details: the engine said yes; now write the dataset's collection.json.
       if (value && typeof value === "object" && CATALOG_EDIT in value) {
         const { id, details } = value[CATALOG_EDIT];
@@ -686,7 +811,7 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         e instanceof PortalHttpError || e instanceof CatalogEditError || e instanceof HttpError || e instanceof AuthError || e?.name === "PortalError"
           ? e.status
           : 0;
-      if (status) return json(status, { message: e.message });
+      if (status) return json(status, { message: e.message, ...(e instanceof PortalHttpError && e.extra ? e.extra : {}) });
       if (typeof e?.status === "number" && e.status >= 400) return json(e.status, { message: e.message });
       console.error(e);
       return json(500, { message: "Something went wrong on our side." });
@@ -736,6 +861,10 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
       if (!SOURCES.includes(body.source?.type)) throw new HttpError(400, "Unknown source type");
       // Adding to or replacing a dataset changes it: only its owner or an administrator may, as with its details.
       const target = body.target && typeof body.target === "object" ? body.target : {};
+      // A protected dataset's files live behind sign-in; a publish would put a public copy back. Open them first.
+      if (body.kind === "publish" && typeof target.collection === "string" && (await protection.record(target.collection))) {
+        throw new HttpError(409, 'This dataset\'s files are protected. Turn off "Protect its files too" in Share to add a new version, then turn it on again.');
+      }
       if (body.kind === "publish" && (target.append || target.replace)) {
         const dataset = typeof target.collection === "string" ? target.collection : "";
         const { value: mayEdit } = await runAs(event, async (engine) => !!dataset && engine.canEditItemDetails(dataset));
@@ -793,6 +922,7 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     if (path.startsWith("/api/portal/")) return portalRoute(event, method, path.slice("/api/portal".length));
     try {
       if (method === "GET" && path === "/api/session") return json(200, await routes["GET /api/session"](event));
+      if (path === "/api/access" && (method === "GET" || method === "DELETE")) return await access(event, method);
       const jobMatch = /^\/api\/jobs\/([^/]+)$/.exec(path);
       if (method === "GET" && path === "/api/receipt") {
         // Names every bucket, role and key in the account's stack: administrators only.
