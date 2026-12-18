@@ -38,8 +38,9 @@ Your published data and its catalog, in one private S3 bucket.
 
 | Resource | Type | Purpose | Cost | When the stack is deleted |
 | --- | --- | --- | --- | --- |
-| Catalog bucket | `AWS::S3::Bucket` | Holds the published catalog (catalog/), restricted datasets (restricted/), the organization's own basemap files (basemaps/, served to everyone) and the website's files (viewer/). Private: only CloudFront reads it. Replaced or deleted files are kept 30 days so a mistake can be undone. | Billed per GB stored, including 30 days of old versions, and per request. This is the main cost of an idle stack. | Kept, with your data, unless CatalogOnDelete is Delete. |
-| Catalog bucket policy | `AWS::S3::BucketPolicy` | Refuses plain HTTP, and lets this stack's CloudFront distribution (and nothing else) read the bucket. | Free. | Deleted. |
+| Catalog bucket | `AWS::S3::Bucket` | Holds the published catalog (catalog/), restricted datasets (restricted/), the organization's own basemap files (basemaps/, served to everyone) and the website's files (viewer/). Private: only CloudFront reads it. Replaced or deleted files are kept 30 days so a mistake can be undone. Only with OwnCatalogBucket blank. | Billed per GB stored, including 30 days of old versions, and per request. This is the main cost of an idle stack. | Kept, with your data, unless CatalogOnDelete is Delete. |
+| Catalog bucket policy | `AWS::S3::BucketPolicy` | Refuses plain HTTP, and lets this stack's CloudFront distribution (and nothing else) read the bucket. Only with OwnCatalogBucket blank. | Free. | Deleted. |
+| Own bucket policy | `AWS::S3::BucketPolicy` | Only with OwnCatalogBucket: HTTPS only, and CloudFront (this distribution) may read the files. Replaces any policy the bucket had. Only with OwnCatalogBucket set. | Free. | Deleted. |
 
 ## Website and CDN (`website`)
 
@@ -190,3 +191,8 @@ Helpers CloudFormation runs during deploys and deletes. They do nothing in betwe
 | Catalog emptier role | `AWS::IAM::Role` | Lets the catalog emptier list and delete objects in the catalog bucket, read its tags and delete it: that bucket only. | Free. | Deleted. |
 | Catalog emptier permissions | `AWS::IAM::Policy` | The catalog emptier role's permissions: the catalog bucket only. | Free. | Deleted. |
 | Catalog emptier logs | `AWS::Logs::LogGroup` | The catalog emptier's runs. | Billed per GB of log data written and stored; kept 30 days. Usually cents a month. | Deleted. |
+| Own bucket setup | `Custom::OwnCatalogBucket` | Only with OwnCatalogBucket, at install: checks your bucket is empty and in this region, then turns on versioning, encryption, no public access and CORS. Leaves the bucket alone on delete. Only with OwnCatalogBucket set. | Runs only during deploys or deletes: effectively free. | Deleted. |
+| Own bucket setup function | `AWS::Lambda::Function` | Runs the own bucket setup once, at install. Only with OwnCatalogBucket set. | Runs only during deploys or deletes: effectively free. | Deleted. |
+| Own bucket setup role | `AWS::IAM::Role` | Lets the setup read and configure your bucket (no object access) and read this stack's status: that bucket only. Only with OwnCatalogBucket set. | Free. | Deleted. |
+| Own bucket setup permissions | `AWS::IAM::Policy` | The own bucket setup role's permissions. Only with OwnCatalogBucket set. | Free. | Deleted. |
+| Own bucket setup logs | `AWS::Logs::LogGroup` | The own bucket setup's run. Only with OwnCatalogBucket set. | Billed per GB of log data written and stored; kept 30 days. Usually cents a month. | Deleted. |

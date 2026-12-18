@@ -62,6 +62,13 @@
       "Default": "openid profile email",
       "Description": "OIDC only. Scopes to ask for, separated by spaces."
     },
+    "OwnCatalogBucket": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+      "ConstraintDescription": "an S3 bucket name, or blank",
+      "Description": "Optional, at install only: an existing EMPTY S3 bucket in this region to hold the catalog, instead of one the stack makes. The stack sets it up (versioning, no public access, encryption, CORS) and replaces its bucket policy. It can't be changed later, and deleting the stack never deletes it. Blank: the stack makes the bucket."
+    },
     "PriceClass": {
       "Type": "String",
       "Default": "PriceClass_100",

@@ -7,6 +7,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- `OwnCatalogBucket`: at install, keep the catalog in your own empty S3 bucket in the stack's region. The stack checks
+  and sets it up, refuses to switch buckets on a running site, and never deletes it.
 - Access tokens: members make tokens on their Account page for scripts and tools (`Authorization: Bearer rgl_pat_...`),
   1 to 365 days, revocable; only hashes are stored, and tokens can't manage tokens (regolith-ui v0.75.0).
 - Links for desktop tools: signed links to a protected dataset's files, for 1 or 7 days, from its item page; each one

@@ -52,6 +52,7 @@ export const RESOURCES = [
       "Holds the published catalog (catalog/), restricted datasets (restricted/), the organization's own basemap files (basemaps/, served to everyone) and the website's files (viewer/). Private: only CloudFront reads it. Replaced or deleted files are kept 30 days so a mistake can be undone.",
     cost: "Billed per GB stored, including 30 days of old versions, and per request. This is the main cost of an idle stack.",
     onDelete: "Kept, with your data, unless CatalogOnDelete is Delete.",
+    when: "OwnCatalogBucket blank",
   },
   {
     prefix: "CatalogBucketPolicy",
@@ -60,6 +61,7 @@ export const RESOURCES = [
     title: "Catalog bucket policy",
     purpose: "Refuses plain HTTP, and lets this stack's CloudFront distribution (and nothing else) read the bucket.",
     cost: FREE,
+    when: "OwnCatalogBucket blank",
   },
   // ---- Website and CDN
   {
@@ -705,6 +707,62 @@ export const RESOURCES = [
     title: "Catalog emptier logs",
     purpose: "The catalog emptier's runs.",
     cost: LOGS,
+  },
+  // ---- Your own catalog bucket (OwnCatalogBucket)
+  {
+    prefix: "OwnCatalogBucketSetup",
+    type: "Custom::OwnCatalogBucket",
+    component: "housekeeping",
+    title: "Own bucket setup",
+    purpose:
+      "Only with OwnCatalogBucket, at install: checks your bucket is empty and in this region, then turns on versioning, encryption, no public access and CORS. Leaves the bucket alone on delete.",
+    cost: DEPLOY_ONLY,
+    when: "OwnCatalogBucket set",
+  },
+  {
+    prefix: "OwnCatalogBucketSetupFunction",
+    type: "AWS::Lambda::Function",
+    component: "housekeeping",
+    title: "Own bucket setup function",
+    purpose: "Runs the own bucket setup once, at install.",
+    cost: DEPLOY_ONLY,
+    when: "OwnCatalogBucket set",
+  },
+  {
+    prefix: "OwnCatalogBucketSetupFunctionServiceRole",
+    type: "AWS::IAM::Role",
+    component: "housekeeping",
+    title: "Own bucket setup role",
+    purpose: "Lets the setup read and configure your bucket (no object access) and read this stack's status: that bucket only.",
+    cost: FREE,
+    when: "OwnCatalogBucket set",
+  },
+  {
+    prefix: "OwnCatalogBucketSetupFunctionServiceRoleDefaultPolicy",
+    type: "AWS::IAM::Policy",
+    component: "housekeeping",
+    title: "Own bucket setup permissions",
+    purpose: "The own bucket setup role's permissions.",
+    cost: FREE,
+    when: "OwnCatalogBucket set",
+  },
+  {
+    prefix: "OwnCatalogBucketSetupLogs",
+    type: "AWS::Logs::LogGroup",
+    component: "housekeeping",
+    title: "Own bucket setup logs",
+    purpose: "The own bucket setup's run.",
+    cost: LOGS,
+    when: "OwnCatalogBucket set",
+  },
+  {
+    prefix: "OwnCatalogBucketPolicy",
+    type: "AWS::S3::BucketPolicy",
+    component: "catalog",
+    title: "Own bucket policy",
+    purpose: "Only with OwnCatalogBucket: HTTPS only, and CloudFront (this distribution) may read the files. Replaces any policy the bucket had.",
+    cost: FREE,
+    when: "OwnCatalogBucket set",
   },
 ];
 

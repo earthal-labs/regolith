@@ -103,6 +103,14 @@ export class RegolithStack extends Stack {
       description:
         "What happens to the catalog bucket and its data when this stack is deleted. Retain keeps it (you delete it by hand later). Delete empties and removes it.",
     });
+    const ownBucketName = new CfnParameter(this, "OwnCatalogBucket", {
+      type: "String",
+      default: "",
+      allowedPattern: "^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+      constraintDescription: "an S3 bucket name, or blank",
+      description:
+        "Optional, at install only: an existing EMPTY S3 bucket in this region to hold the catalog, instead of one the stack makes. The stack sets it up (versioning, no public access, encryption, CORS) and replaces its bucket policy. It can't be changed later, and deleting the stack never deletes it. Blank: the stack makes the bucket.",
+    });
     const priceClass = new CfnParameter(this, "PriceClass", {
       type: "String",
       default: "PriceClass_100",
@@ -201,12 +209,20 @@ export class RegolithStack extends Stack {
           },
           {
             Label: { default: "Advanced" },
-            Parameters: [priceClass.logicalId, "ApiRequestsPerSecond", monthlyBudget.logicalId, webAclArn.logicalId, catalogOnDelete.logicalId],
+            Parameters: [
+              priceClass.logicalId,
+              "ApiRequestsPerSecond",
+              monthlyBudget.logicalId,
+              webAclArn.logicalId,
+              catalogOnDelete.logicalId,
+              ownBucketName.logicalId,
+            ],
           },
         ],
         ParameterLabels: {
           [siteTitle.logicalId]: { default: "Site title" },
           [catalogOnDelete.logicalId]: { default: "Catalog data when the stack is deleted" },
+          [ownBucketName.logicalId]: { default: "Your own empty catalog bucket (install only)" },
           [priceClass.logicalId]: { default: "CloudFront price class" },
           [domainName.logicalId]: { default: "Domain name" },
           [certificateArn.logicalId]: { default: "Certificate ARN (us-east-1)" },
@@ -263,6 +279,20 @@ export class RegolithStack extends Stack {
     // With Delete, the bucket has to be empty before CloudFormation can remove it. With Retain the emptier keeps the
     // data, unless Delete site tagged the bucket, and then it removes the bucket too (lib/catalog_emptier.py).
     const emptier = bucketEmptier(this, "CatalogEmptier", bucket, "catalog-emptier", "Custom::CatalogEmptier", catalogOnDelete.valueAsString);
+
+    // Your own bucket (OwnCatalogBucket): the stack's bucket, its policy and its emptier aren't made, and everything
+    // else uses `catalog`, which names whichever bucket holds the catalog. ownBucket() checks and sets up the bucket.
+    const useOwn = new CfnCondition(this, "UseOwnCatalogBucket", { expression: Fn.conditionNot(Fn.conditionEquals(ownBucketName.valueAsString, "")) });
+    const makeBucket = new CfnCondition(this, "MakeCatalogBucket", { expression: Fn.conditionEquals(ownBucketName.valueAsString, "") });
+    cfnBucket.cfnOptions.condition = makeBucket;
+    applyCondition(emptier, makeBucket);
+    const catalogName = Fn.conditionIf(useOwn.logicalId, ownBucketName.valueAsString, bucket.bucketName).toString();
+    const catalog = s3.Bucket.fromBucketAttributes(this, "Catalog", {
+      bucketName: catalogName,
+      bucketArn: Fn.join("", ["arn:", Aws.PARTITION, ":s3:::", catalogName]),
+    });
+    const ownSetup = ownBucket(this, "OwnCatalogBucketSetup", ownBucketName.valueAsString);
+    applyCondition(ownSetup, useOwn);
 
     // ---- CloudFront -----------------------------------------------------------------------------------------
     // CloudFront policy and OAC names are unique per account across all regions, and one account can hold many
@@ -462,12 +492,22 @@ export class RegolithStack extends Stack {
     // cfn-lint checks CertificateArn's blank default against the certificate ARN pattern, though the If above only uses
     // it with a domain (and the DomainNeedsCertificate rule makes sure there is one then).
     cfnDistribution.addMetadata("cfn-lint", { config: { ignore_checks: ["W1030"] } });
+    // With your own bucket, CloudFront's bucket origins point at it (same Origin Access Control).
+    const origins_ = (Stack.of(this).resolve(cfnDistribution.distributionConfig) as { origins?: { domainName?: unknown }[] }).origins ?? [];
+    origins_.forEach((o, i) => {
+      if (JSON.stringify(o.domainName ?? "").includes(this.getLogicalId(cfnBucket))) {
+        cfnDistribution.addPropertyOverride(
+          `DistributionConfig.Origins.${i}.DomainName`,
+          Fn.conditionIf(useOwn.logicalId, Fn.join("", [ownBucketName.valueAsString, ".s3.", Aws.REGION, ".", Aws.URL_SUFFIX]), o.domainName),
+        );
+      }
+    });
     const siteUrl = Fn.conditionIf(hasDomain.logicalId, `https://${domainName.valueAsString}`, `https://${distribution.distributionDomainName}`).toString();
     const distributionArn = Fn.join("", ["arn:", Aws.PARTITION, ":cloudfront::", Aws.ACCOUNT_ID, ":distribution/", distribution.distributionId]);
 
     // ---- Add Data: sign-in, API, ingest task ------------------------------------------------------------------
     const addData = new AddData(this, "AddData", {
-      catalogBucket: bucket,
+      catalogBucket: catalog,
       catalogPrefix: CATALOG_PREFIX,
       basemapsPrefix: BASEMAPS_PREFIX,
       distribution,
@@ -505,7 +545,7 @@ export class RegolithStack extends Stack {
     const viewerConfig = {
       title: siteTitle.valueAsString,
       catalogUrl: `${CATALOG_PREFIX}/catalog.json`,
-      catalogBucket: bucket.bucketName,
+      catalogBucket: catalog.bucketName,
       catalogPrefix: CATALOG_PREFIX,
       version: props.build ?? props.version,
       // Blank issuer = no web sign-in (SignIn=None): the viewer hides Add Data.
@@ -523,7 +563,7 @@ export class RegolithStack extends Stack {
     });
     const viewerAssets = new s3deploy.BucketDeployment(this, "ViewerAssets", {
       sources: [s3deploy.Source.asset(props.viewerDir)],
-      destinationBucket: bucket,
+      destinationBucket: catalog,
       destinationKeyPrefix: `${VIEWER_PREFIX}/`,
       exclude: ["*"],
       include: ["assets/*"],
@@ -535,7 +575,7 @@ export class RegolithStack extends Stack {
     });
     const viewerDeployment = new s3deploy.BucketDeployment(this, "Viewer", {
       sources: [s3deploy.Source.asset(props.viewerDir), s3deploy.Source.jsonData("config.json", viewerConfig)],
-      destinationBucket: bucket,
+      destinationBucket: catalog,
       destinationKeyPrefix: `${VIEWER_PREFIX}/`,
       exclude: ["assets/*"],
       prune: true,
@@ -553,8 +593,43 @@ export class RegolithStack extends Stack {
     logsToOwnGroupOnly(viewerAssets.handlerRole, uploadLogs);
     // On stack delete, the website uploads clear viewer/ and the bucket policy goes before the catalog emptier runs:
     // when Delete site asked for the data to go too, the emptier then removes the bucket itself.
-    viewerAssets.node.addDependency(emptier);
-    bucket.policy?.node.addDependency(emptier);
+    // ...and on your own bucket, after it is set up. Each exists only with its condition, so the wait is a Ref inside an
+    // If (a DependsOn on a resource that isn't made would fail the template).
+    const emptierResource = emptier.node.findChild("Resource").node.defaultChild as CfnResource;
+    const setupResource = ownSetup.node.findChild("Resource").node.defaultChild as CfnResource;
+    (viewerAssets.node.children.find((c) => c instanceof CustomResource)!.node.defaultChild as CfnResource).addMetadata(
+      "RegolithCatalogReady",
+      Fn.conditionIf(makeBucket.logicalId, emptierResource.ref, setupResource.ref),
+    );
+    bucket.policy!.node.addDependency(emptier);
+    (bucket.policy!.node.defaultChild as CfnResource).cfnOptions.condition = makeBucket;
+
+    // Your own bucket's policy: what the stack's bucket policy says (HTTPS only; CloudFront reads it).
+    const ownArn = Fn.join("", ["arn:", Aws.PARTITION, ":s3:::", ownBucketName.valueAsString]);
+    const ownPolicy = new s3.CfnBucketPolicy(this, "OwnCatalogBucketPolicy", {
+      bucket: ownBucketName.valueAsString,
+      policyDocument: {
+        Version: "2012-10-17",
+        Statement: [
+          {
+            Effect: "Deny",
+            Principal: { AWS: "*" },
+            Action: "s3:*",
+            Resource: [ownArn, Fn.join("", [ownArn, "/*"])],
+            Condition: { Bool: { "aws:SecureTransport": "false" } },
+          },
+          {
+            Effect: "Allow",
+            Principal: { Service: "cloudfront.amazonaws.com" },
+            Action: "s3:GetObject",
+            Resource: Fn.join("", [ownArn, "/*"]),
+            Condition: { StringEquals: { "AWS:SourceArn": distributionArn } },
+          },
+        ],
+      },
+    });
+    ownPolicy.cfnOptions.condition = useOwn;
+    ownPolicy.node.addDependency(ownSetup);
 
     // CDK gives its upload function write access to the whole bucket and invalidation rights on every
     // distribution in the account. It only needs viewer/ and this distribution, so deny the rest: the catalog is
@@ -563,7 +638,7 @@ export class RegolithStack extends Stack {
       new iam.PolicyStatement({
         effect: iam.Effect.DENY,
         actions: ["s3:PutObject*", "s3:DeleteObject*", "s3:Abort*"],
-        notResources: [bucket.arnForObjects(`${VIEWER_PREFIX}/*`)],
+        notResources: [catalog.arnForObjects(`${VIEWER_PREFIX}/*`)],
       }),
     );
     viewerDeployment.handlerRole.addToPrincipalPolicy(
@@ -587,15 +662,15 @@ export class RegolithStack extends Stack {
     writerRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ["s3:ListBucket"],
-        resources: [bucket.bucketArn],
+        resources: [catalog.bucketArn],
         conditions: { StringLike: { "s3:prefix": [CATALOG_PREFIX, `${CATALOG_PREFIX}/*`] } },
       }),
     );
-    writerRole.addToPolicy(new iam.PolicyStatement({ actions: ["s3:GetBucketLocation"], resources: [bucket.bucketArn] }));
+    writerRole.addToPolicy(new iam.PolicyStatement({ actions: ["s3:GetBucketLocation"], resources: [catalog.bucketArn] }));
     writerRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
-        resources: [bucket.arnForObjects(`${CATALOG_PREFIX}/*`)],
+        resources: [catalog.arnForObjects(`${CATALOG_PREFIX}/*`)],
       }),
     );
     writerRole.addToPolicy(
@@ -619,9 +694,9 @@ export class RegolithStack extends Stack {
       condition: addData.signInOn,
     });
     new CfnOutput(this, "CatalogUrl", { value: `${base}/${CATALOG_PREFIX}/catalog.json`, description: "Root catalog.json, for QGIS, STAC tools or code" });
-    new CfnOutput(this, "CatalogBucketName", { value: bucket.bucketName, description: "The private bucket holding the catalog" });
+    new CfnOutput(this, "CatalogBucketName", { value: catalog.bucketName, description: "The private bucket holding the catalog" });
     new CfnOutput(this, "PublishCommand", {
-      value: `portolan push s3://${bucket.bucketName}/${CATALOG_PREFIX}`,
+      value: `portolan push s3://${catalog.bucketName}/${CATALOG_PREFIX}`,
       description: "Run in your local Portolan catalog to publish it here",
     });
     new CfnOutput(this, "DistributionId", { value: distribution.distributionId, description: "For cache invalidations" });
@@ -671,6 +746,53 @@ function bucketEmptier(scope: Construct, id: string, bucket: s3.IBucket, logName
     properties: onDelete === undefined ? { BucketName: bucket.bucketName } : { BucketName: bucket.bucketName, OnDelete: onDelete },
   });
   return emptier;
+}
+
+/**
+ * Checks and sets up your own catalog bucket (lib/own_bucket.py): at install only, empty, in this region. Never
+ * touches the bucket on delete.
+ */
+function ownBucket(scope: Construct, id: string, bucketName: string) {
+  const c = new Construct(scope, id);
+  const fnLogs = new logs.LogGroup(c, "Logs", {
+    logGroupName: logGroupName("own-bucket"),
+    retention: logs.RetentionDays.ONE_MONTH,
+    removalPolicy: RemovalPolicy.DESTROY,
+  });
+  const fn = new lambda.Function(c, "Function", {
+    runtime: lambda.Runtime.PYTHON_3_13,
+    handler: "index.handler",
+    code: lambda.Code.fromInline(readFileSync(new URL("./own_bucket.py", import.meta.url), "utf8")),
+    timeout: Duration.minutes(2),
+    memorySize: 256,
+    logGroup: fnLogs,
+    description: "Checks and sets up your own Regolith catalog bucket at install.",
+  });
+  logsToOwnGroupOnly(fn.role, fnLogs);
+  const arn = Fn.join("", ["arn:", Aws.PARTITION, ":s3:::", bucketName]);
+  fn.addToRolePolicy(
+    new iam.PolicyStatement({
+      actions: [
+        "s3:GetBucketLocation",
+        "s3:ListBucket",
+        "s3:ListBucketVersions",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketOwnershipControls",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutBucketVersioning",
+        "s3:PutLifecycleConfiguration",
+        "s3:PutBucketCORS",
+      ],
+      resources: [arn],
+    }),
+  );
+  fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks"], resources: [Aws.STACK_ID] }));
+  new CustomResource(c, "Resource", {
+    serviceToken: fn.functionArn,
+    resourceType: "Custom::OwnCatalogBucket",
+    properties: { BucketName: bucketName, Region: Aws.REGION },
+  });
+  return c;
 }
 
 /**

@@ -48,7 +48,8 @@ the stack's `AdminEmail`; an unverified email matches nothing. A disabled member
 
 - **Catalog bucket**: private (all public access blocked), encrypted at rest (S3-managed keys), versioned (a replaced
   or deleted file can be restored for 30 days), read only by CloudFront through Origin Access Control. Kept when the
-  stack is deleted unless `CatalogOnDelete=Delete`.
+  stack is deleted unless `CatalogOnDelete=Delete`. With `OwnCatalogBucket` it is your bucket, given the same settings
+  at install and never deleted by the stack.
 - **Work bucket** (Add Data uploads and job status): private and encrypted; uploads expire after 3 days and job records
   after 30. The browser uploads with presigned URLs for named files, at most 50 files of 5 GB each per request.
 - **Portal table** (members, groups, sharing, activity): DynamoDB, encrypted at rest by AWS, written with a version
