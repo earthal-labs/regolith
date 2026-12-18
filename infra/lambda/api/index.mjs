@@ -852,6 +852,9 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
       // An administrator removed someone: with Cognito, their sign-in goes too, so their email and password don't
       // stay in the pool. With another provider, the provider keeps its own accounts.
       if (value && typeof value === "object" && MEMBER_REMOVED in value) {
+        // Their access tokens go with them. A token left behind can't act for anyone (it only matches its own
+        // member), so a failure here is logged and the removal still stands.
+        await tokens.revokeAll(value[MEMBER_REMOVED]).catch((e) => console.error("access tokens", e));
         if (settings.userPoolId) {
           try {
             await aws.deleteFromUserPool(value[MEMBER_REMOVED]);
@@ -864,7 +867,9 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         }
         return { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" };
       }
-      // Delete account: the portal record is gone; with Cognito the sign-in goes too, so the person can't sign back in.
+      // Delete account: the portal record is gone, and the person's access tokens with it.
+      if (method === "DELETE" && subPath === "/me") await tokens.revokeAll(member.id).catch((e) => console.error("access tokens", e));
+      // With Cognito the sign-in goes too, so the person can't sign back in.
       if (method === "DELETE" && subPath === "/me" && settings.userPoolId) {
         try {
           await aws.deleteFromUserPool(member.id);

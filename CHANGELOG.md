@@ -5,6 +5,13 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Security
+
+- A removed member's access tokens are deleted with them, and so are yours when you delete your account. Before, a
+  token outlived its member, and because it carried their verified email it could rejoin an organization that lets
+  that email domain join, or accept a new invitation to the same address. A token now only ever matches the member
+  it was made for. If your organization uses "join by email domain", update to close this.
+
 ### Changed
 
 - Organization > Site is grouped into Identity, Pages and Maps (seven sections instead of ten), and Organization >
