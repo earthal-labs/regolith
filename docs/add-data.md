@@ -96,12 +96,8 @@ clears CloudFront's copies. The catalog bucket is versioned, so an earlier versi
   later local `portolan push` of the collection overwrites it.
 - **Change owner** (`PUT /api/portal/items/:id/owner {userId}`, administrators) hands a dataset or web map to an active
   member; its sharing stays as it was. `GET /api/portal/items/:id/owner` names the owner to anyone who may see the item.
-- **Organization > Status** shows counts and the catalog's size (from the root `versions.json`) and a catalog check: a
-  `check` job downloads the catalog's JSON and Markdown, runs `portolan check --metadata --no-data --live` against the
-  site's address, and writes the findings to `health/latest.json` in the work bucket.
 - Publishing a dataset records it in **Organization > Activity** when the person following the job sees it succeed.
-- The collection's host provider is the organization as described on **Organization > Site > Organization** (name,
-  link, contact email); without one it is the catalog's title.
+- The catalog check and the host provider written into each dataset are on [organization.md](organization.md).
 
 ## Portolan 0.10 gotchas the worker handles
 

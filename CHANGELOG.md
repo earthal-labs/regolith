@@ -5,6 +5,12 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Changed
+
+- Organization > Site is grouped into Identity, Pages and Maps (seven sections instead of ten), and Organization >
+  Status shows one health card with each catalog-check finding under the grade area it counts against, plus "Save
+  drawn thumbnails" (regolith-ui v0.77.0). [docs/organization.md](docs/organization.md) describes every Organization tab.
+
 ### Added
 
 - Error pages: a link to a map, dataset or group that is missing or not shared shows "not found" (the same page for

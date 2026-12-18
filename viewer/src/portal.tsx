@@ -8,7 +8,7 @@ import { Boot } from "./Boot";
 import type { ViewerConfig } from "./config";
 import { ReceiptBody } from "./receipt/ReceiptApp";
 
-/** What a fresh install's Home and Datasets say until an administrator designs the home page (Organization > Home page). */
+/** What a fresh install's Home and Datasets say until an administrator designs the home page (Organization > Site > Home page). */
 const HOME_DEFAULTS = {
   title: "Start exploring.",
   tagline: "Search public maps and data, view them in seconds, and download them for your own use.",
