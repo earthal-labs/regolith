@@ -54,16 +54,17 @@ address and what is in the request.
 
 Add Data's worker also fetches the URLs a member gives it, from AWS.
 
-The basemaps are regolith-ui's defaults (OpenFreeMap, built on OpenStreetMap). A site that can't use them can build the
-viewer with its own tile service through the templates' `basemaps` option (see regolith-ui's README, "Outside services").
+The basemaps are regolith-ui's defaults (OpenFreeMap, built on OpenStreetMap). A site that can't use them adds its own
+on Organization > Site > Maps and switches the online ones off there: maps then ask no outside service for tiles
+([organization.md](organization.md)).
 
 ## Removing someone
 
-- **A member deletes their own account** from the Account page. Regolith removes their membership and group
-  memberships and, with Cognito, their user in the pool. It refuses while they are the last administrator or still own
+- **A member deletes their own account** from the Account page. Regolith removes their membership, group
+  memberships and access tokens and, with Cognito, their user in the pool. It refuses while they are the last administrator or still own
   items or groups, so an administrator moves those first.
-- **An administrator removes a member** from Organization > Members, with the same result: their membership goes,
-  and with Cognito their user in the pool (or their unused invitation's) is deleted. Their owned items and groups
+- **An administrator removes a member** from Organization > Members, with the same result: their membership and
+  access tokens go, and with Cognito their user in the pool (or their unused invitation's) is deleted. Their owned items and groups
   must be moved first.
 - **What stays**: activity events keep the name the person had at the time, in the activity archive until
   `ActivityRetentionDays` passes (by default, until the stack is deleted).

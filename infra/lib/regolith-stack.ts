@@ -75,7 +75,7 @@ export interface RegolithStackProps extends StackProps {
 }
 
 /**
- * Milestone 1: a private S3 bucket holding a Portolan catalog, CloudFront in front of it (Origin Access Control,
+ * The core of the stack: a private S3 bucket holding a Portolan catalog, CloudFront in front of it (Origin Access Control,
  * range requests, CORS), and the regolith-ui viewer as static files in the same bucket.
  *
  * Deleting the stack removes everything it made except the catalog bucket, which is kept unless the
@@ -194,7 +194,7 @@ export class RegolithStack extends Stack {
           { Label: { default: "Your own domain (optional)" }, Parameters: [domainName.logicalId, certificateArn.logicalId] },
           { Label: { default: "Publishing" }, Parameters: [writerPrincipal.logicalId] },
           {
-            Label: { default: "Add Data sign-in" },
+            Label: { default: "Sign-in" },
             Parameters: [
               "SignIn",
               "AdminEmail",
@@ -234,8 +234,8 @@ export class RegolithStack extends Stack {
           [monthlyBudget.logicalId]: { default: "Monthly cost alarm (USD)" },
           [webAclArn.logicalId]: { default: "Web ACL ARN (from a CloudFront pricing plan)" },
           [writerPrincipal.logicalId]: { default: "Who may publish (account ID or role ARN)" },
-          SignIn: { default: "Sign-in for Add Data" },
-          AdminEmail: { default: "First admin's email (Cognito)" },
+          SignIn: { default: "How people sign in" },
+          AdminEmail: { default: "First administrator's email" },
           OidcIssuer: { default: "Issuer URL (OIDC)" },
           OidcClientId: { default: "Client id (OIDC)" },
           OidcScopes: { default: "Scopes (OIDC)" },
@@ -337,7 +337,7 @@ export class RegolithStack extends Stack {
       Duration.days(365),
     );
     // Any site, QGIS, or a notebook can read the catalog, including range requests for PMTiles, COG and GeoParquet.
-    // Milestone 3 (private catalogs) revisits this.
+    // Protected datasets live under restricted/ and need a signed cookie instead (the /restricted/* behaviour).
     // The JSON gets its own copy with Cache-Control: no-cache. S3 objects carry no Cache-Control, so without it a
     // browser guesses a lifetime from Last-Modified (often hours) and a reload shows a catalog from before an edit
     // made on an item page or a push. no-cache makes the browser ask CloudFront each time (a 304 when unchanged);

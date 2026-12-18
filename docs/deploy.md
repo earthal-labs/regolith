@@ -1,7 +1,8 @@
 # Deploy
 
 These are the steps to put a Regolith stack in an AWS account from your own computer. They work from Windows, macOS
-and Linux, with access keys or an SSO profile. Report anything that differs from what's written here.
+and Linux, with access keys or an SSO profile. If a step doesn't match what you see,
+[open an issue](https://github.com/earthal-labs/regolith/issues).
 
 Time: about 15 minutes the first time, most of it waiting for CloudFront.
 
@@ -45,7 +46,7 @@ Without it, the region set on your profile is used.
 ## 3. Install and check
 
 ```bash
-git clone git@github.com:earthal-labs/regolith.git
+git clone https://github.com/earthal-labs/regolith.git
 cd regolith
 pnpm install
 pnpm test
@@ -87,8 +88,9 @@ need Docker.
 | `CatalogOnDelete`                          | `Retain`         | `Retain` keeps the catalog bucket when the stack is deleted. `Delete` empties and removes it. For a throwaway test stack, `Delete` saves a manual clean-up.                                                                                                                                                         |
 | `PriceClass`                               | `PriceClass_100` | CloudFront edge locations. 100 covers North America and Europe and is the cheapest.                                                                                                                                                                                                                                 |
 | `WriterPrincipal`                          | blank            | An account ID or role ARN allowed to publish to `catalog/` and invalidate the cache, e.g. a scheduled pipeline. See [publishing.md](publishing.md).                                                                                                                                                                 |
-| `SignIn`                                   | `Cognito`        | Who may use Add Data. `Cognito` makes a user pool in the stack, `OIDC` uses your own provider, `None` turns Add Data off. See [add-data.md](add-data.md).                                                                                                                                                           |
+| `SignIn`                                   | `Cognito`        | How people sign in. `Cognito` makes a user pool in the stack, `OIDC` uses your own provider, `None` turns sign-in off (no members, sharing or Add Data). See [sharing.md](sharing.md).                                                                                                                              |
 | `AdminEmail`                               | **required**     | The first admin. With Cognito it is emailed a temporary password; with your own provider, this verified email is an admin.                                                                                                                                                                                          |
+| `SignInMfa`                                | `Off`            | Cognito only. `Required` makes everyone sign in with a code from an authenticator app as well as their password. With your own provider, set this in the provider.                                                                                                                                                  |
 | `OidcIssuer`, `OidcClientId`, `OidcScopes` | blank            | OIDC only: your provider's issuer URL and a public client (code + PKCE) with redirect URLs `<ViewerUrl>/`, `/index.html`, `/portal.html`, `/add.html` and `/receipt.html`.                                                                                                                                          |
 | `DomainName`, `CertificateArn`             | blank            | Optional: your own address and its us-east-1 ACM certificate. See [custom-domain.md](custom-domain.md).                                                                                                                                                                                                             |
 | `ApiRequestsPerSecond`                     | `50`             | The API's rate ceiling for everyone together; past it, a free 429. See [traffic.md](traffic.md).                                                                                                                                                                                                                    |
@@ -148,15 +150,14 @@ aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/
 
 - [ ] `ViewerUrl` shows the "no catalog yet" page before any push, with the right push command.
 - [ ] After a push, the map lists the collections and draws them (vector via PMTiles or GeoParquet, rasters via COG).
-- [ ] Tested with Portolan CLI 0.10.0 (Dec 2026; pre-1.0, so commands may change). Note the version you used.
 - [ ] `PortalUrl` shows the gallery; an item page opens; "Open in map" works.
 - [ ] Turning a large layer on makes range requests (browser dev tools, Network: status `206`).
 - [ ] The browser console shows no "Content Security Policy" errors while you browse the map and the portal and play a time series. If one
-      appears, note the blocked URL: the policy is `VIEWER_CSP` in `infra/lib/regolith-stack.ts`.
+      appears, please report the blocked address in an issue.
 - [ ] `CatalogUrl` opens in QGIS (Data Source Manager, STAC) or another STAC client.
 - [ ] `https://<bucket>.s3.amazonaws.com/catalog/catalog.json` is refused (the bucket is private).
 - [ ] With `WriterPrincipal` set to your own account ID: assume `WriterRoleArn`, `portolan push` works, and writing outside `catalog/` is refused.
-- [ ] Add Data: sign in at `AddDataUrl`; a non-admin user is refused; upload a GeoParquet or a zipped shapefile, check it, publish it, and
+- [ ] Add Data: sign in at `AddDataUrl`; someone who isn't a member is refused; upload a GeoParquet or a zipped shapefile, check it, publish it, and
       it appears in the portal within a minute with your name as publisher. Then add a raster as a new time step of an existing dataset.
 - [ ] Add Data from a URL and from a REST feature service. A URL to a private address (e.g. `https://10.0.0.1/x.tif`) is refused.
 - [ ] Updating: change `SiteTitle` with `pnpm stack:deploy --parameters SiteTitle=New`, reload, the title changes and the data is untouched.
@@ -191,17 +192,7 @@ Its permissions reach only this stack's resources, and only CloudFormation can u
 **AWS console** on the same page opens the stack in the CloudFormation console: to watch the delete, or to finish it
 there if it ever stops part-way (`DELETE_FAILED`).
 
-## Later: the one-click template
+## One-click install
 
-The "Launch stack" button needs the template and its assets in a public, per-region release bucket
-(`earthal-regolith-releases-<region>`), so it works in any account with no bootstrap. That needs the release
-AWS account, which isn't decided yet. When it is:
-
-```bash
-pnpm release:package v0.1.0 --regions us-east-1
-```
-
-writes `release/v0.1.0/` (template and assets) and a `PUBLISH.md` with the upload commands and the
-quick-create link. The release bucket needs a bucket policy that lets anyone `s3:GetObject`, so Lambda and
-CloudFormation in other accounts can read the code. Packaging is tested; uploading and launching from the
-link are not.
+A **Launch stack** link that installs Regolith from the AWS console, with nothing to set up on your computer, comes
+with the first tagged release. Until then, use the steps above: they make the same stack.

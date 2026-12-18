@@ -1,6 +1,6 @@
 # Add Data
 
-A signed-in admin adds a dataset to the catalog from the browser at `/add.html`, in four steps. Under the hood it is Portolan CLI doing the work, so what lands in the catalog is exactly what `portolan add` and
+A signed-in member whose role may add content (Publisher or Administrator) adds a dataset to the catalog from the browser at `/add.html`, in four steps. Under the hood it is Portolan CLI doing the work, so what lands in the catalog is exactly what `portolan add` and
 `portolan push` would make by hand, with the metadata filled in.
 
 ## The steps
@@ -22,7 +22,7 @@ token, never from the request body), `created` on a new collection and `updated`
 browser /add.html ──OIDC (PKCE)──▶ Cognito or any OIDC provider
    │
    ├─ /api/* (CloudFront) ─▶ API Gateway HTTP API ─▶ Lambda (Node 22, no dependencies)
-   │                             verifies the JWT (discovery + JWKS), checks the admin claim,
+   │                             verifies the JWT (discovery + JWKS), checks the member's role,
    │                             presigns uploads, starts and reads jobs
    │
    └─ PUT uploads ─▶ work bucket (uploads/ 3 days, jobs/ 30 days)
@@ -99,7 +99,7 @@ clears CloudFront's copies. The catalog bucket is versioned, so an earlier versi
 - Publishing a dataset records it in **Organization > Activity** when the person following the job sees it succeed.
 - The catalog check and the host provider written into each dataset are on [organization.md](organization.md).
 
-## Portolan 0.10 gotchas the worker handles
+## How the worker uses Portolan CLI 0.10
 
 - `portolan pull` fetches data files and `versions.json` but not the collection and item JSON; without them a later `add` drops the older items. The
   worker downloads them after `pull`.
@@ -115,15 +115,11 @@ clears CloudFront's copies. The catalog bucket is versioned, so an earlier versi
 - `push` merges child links into the remote `catalog.json` with conditional writes; the worker rebases the local root on the remote one first so a
   fresh catalog never overwrites another dataset's link.
 
-## Not tested yet
+## The worker image
 
-- Nothing here has run in AWS. `pnpm check` covers synth, cfn-lint, the API (OIDC and routes, against forged and tampered tokens), and the worker
-  (20 Python tests). The worker was also run end to end with the real Portolan CLI against a local S3 (moto): inspect, publish a new dataset,
-  append a raster time step, id clash, SSRF refusal.
-- The worker image is built and smoke-tested (Portolan runs, DuckDB extensions load with no network) by GitHub Actions
-  (`.github/workflows/ingest-image.yml`) on every pull request that touches `ingest/`. Main publishes
-  `ghcr.io/earthal-labs/regolith-ingest:main`, which `pnpm stack:deploy` uses; a tag `vX.Y.Z` publishes the image that release's template names.
-  Nobody deploying Regolith needs Docker. The package must be made public once in its GitHub settings.
+Nobody deploying Regolith needs Docker. The worker runs a ready-made public image, `ghcr.io/earthal-labs/regolith-ingest`,
+built and smoke-tested (Portolan runs, DuckDB extensions load with no network) by GitHub Actions on every change to
+`ingest/`. `pnpm stack:deploy` uses the image built from `main`; a release's template names that release's image.
 
 ## Members, groups and sharing
 
