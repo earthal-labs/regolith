@@ -3,6 +3,7 @@
 An end-to-end run against real Portolan CLI and a local S3 is described in docs/add-data.md.
 """
 
+import hashlib
 import json
 import socket
 import sys
@@ -16,11 +17,11 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from regolith_ingest import catalog, staging  # noqa: E402
+from regolith_ingest import catalog, overviews, staging  # noqa: E402
 from regolith_ingest.catalog_ops import health_findings, restore_plan  # noqa: E402
 from regolith_ingest.jobs import Details, JobError, check_public_url, parse_job, slugify  # noqa: E402
 from regolith_ingest.portolan import Portolan, PortolanError, parse_report  # noqa: E402
-from regolith_ingest.runner import Settings, run_job  # noqa: E402
+from regolith_ingest.runner import Settings, Status, Steps, run_job  # noqa: E402
 
 
 def resolver(address):
@@ -206,6 +207,56 @@ class CatalogTests(unittest.TestCase):
         self.assertFalse(catalog.note_source(self.dir, d), "written once")
 
 
+class OverviewTests(unittest.TestCase):
+    """Web Mercator overviews for rasters in other projections (the GDAL work itself is faked)."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp()) / "relief"
+        (self.dir / "a").mkdir(parents=True)
+        (self.dir / "a" / "a.tif").write_bytes(b"tif")
+        catalog.write_json(self.dir / "collection.json", {"id": "relief", "assets": {}})
+        self.item = self.dir / "a" / "a.json"
+        catalog.write_json(
+            self.item,
+            {"id": "a", "properties": {"proj:code": "EPSG:2056"}, "assets": {"data": {"href": "./a.tif", "type": overviews.COG_TYPE, "roles": ["data"]}}},
+        )
+        self.made = []
+
+    def run_overviews(self, code):
+        def writer(source, target):
+            self.made.append((source.name, target.name))
+            target.write_bytes(b"web")
+
+        return overviews.web_overviews(self.dir, writer=writer, crs_of=lambda p: code, grid_of=lambda p: {"proj:shape": [1, 1]})
+
+    def test_a_raster_in_another_projection_gets_a_visual_overview_once(self):
+        written = self.run_overviews(2056)
+        self.assertEqual([p.name for p in written], ["a.web.tif"])
+        visual = catalog.read_json(self.item)["assets"]["visual"]
+        self.assertEqual((visual["href"], visual["roles"], visual["proj:code"], visual["file:size"]), ("./a.web.tif", ["visual"], "EPSG:3857", 3))
+        self.assertEqual(visual["file:checksum"], "1220" + hashlib.sha256(b"web").hexdigest())
+        self.assertEqual(self.run_overviews(2056), [], "an object with a visual asset is left alone")
+
+    def test_web_mercator_and_unprojected_rasters_need_none(self):
+        self.assertEqual(self.run_overviews(3857), [])
+        self.assertEqual(self.run_overviews(None), [])
+        self.assertNotIn("visual", catalog.read_json(self.item)["assets"])
+
+    def test_the_publish_step_uploads_overviews_before_the_push(self):
+        store = FakeStore()
+        steps = Steps(parse_job(publish_job()), Settings("work", "cat"), store, FakePortolan(), Status(JOB_ID, "publish", lambda doc: None), self.dir.parent)
+        steps.root = self.dir.parent
+        catalog.write_json(self.dir.parent / "catalog.json", {"id": "c", "links": [{"rel": "child", "href": "./relief/collection.json"}]})
+        steps.collections = ["relief"]
+        steps.overviews = [self.dir / "a" / "a.web.tif"]
+        (self.dir / "a" / "a.web.tif").write_bytes(b"web")
+        order = []
+        steps.portolan.run = lambda args, cwd, check=True: order.append(("push", ("cat", "catalog/relief/a/a.web.tif") in store.objects)) or {"success": True}
+        steps.publish()
+        self.assertEqual(store.objects[("cat", "catalog/relief/a/a.web.tif")], {"uploaded": "web", "type": overviews.COG_TYPE})
+        self.assertEqual(order, [("push", True)])
+
+
 class FakeStore:
     def __init__(self, files=None):
         self.objects = {}
@@ -230,6 +281,9 @@ class FakeStore:
 
     def invalidate(self, distribution_id, paths):
         self.invalidations.append(paths)
+
+    def upload(self, bucket, key, path, content_type):
+        self.objects[(bucket, key)] = {"uploaded": path.read_bytes().decode(), "type": content_type}
 
     # The versioned catalog bucket: (bucket, key) -> [(version_id, when, doc or None for a delete marker)].
     def list_versions(self, bucket, prefix):
@@ -423,6 +477,26 @@ class CatalogJobTests(unittest.TestCase):
             "data": {"findings": [{"severity": "info", "message": "i", "path": "catalog.json"}, {"severity": "error", "message": "e", "path": "a/b.json"}]}
         }
         self.assertEqual([f["severity"] for f in health_findings(report)], ["error", "info"])
+
+    def test_findings_keep_the_rule_wording_and_who_can_fix_it(self):
+        report = {
+            "data": {
+                "findings": [
+                    {
+                        "severity": "warning",
+                        "rule_id": "PTL-AST-010",
+                        "message": "asset 'data' has no description",
+                        "path": "parks/collection.json",
+                        "requirement": "Give the asset a title and a description.",
+                        "remediation": "instruct",
+                    },
+                    {"severity": "info", "message": "m", "path": "catalog.json", "remediation": "whatever"},
+                ]
+            }
+        }
+        first, second = health_findings(report)
+        self.assertEqual((first["requirement"], first["remediation"]), ("Give the asset a title and a description.", "instruct"))
+        self.assertNotIn("remediation", second)
 
 
 class ReplaceTests(unittest.TestCase):

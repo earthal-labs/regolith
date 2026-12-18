@@ -111,6 +111,11 @@ clears CloudFront's copies. The catalog bucket is versioned, so an earlier versi
 - Zips aren't supported by `add`: the worker unpacks them first (keeping `.gdb` folders whole).
 - `info` only works on cloud-native files, so the Check step reads `check --json` and the collection Portolan wrote.
 - DuckDB's spatial and httpfs extensions are installed into the image at build time; the task has no reason to download code at run time.
+- A raster in a projection other than Web Mercator gets a Web Mercator overview beside it (`<name>.web.tif`, the STAC
+  object's `visual` asset, with statistics and overviews), as the Portolan spec recommends: maps draw it tile by tile at
+  full detail instead of warping a small overview in the browser. `add` would take that file for new data, so the
+  worker uploads it itself before `push` publishes the JSON that names it; it is not in `versions.json`.
+  [`ingest/regolith_ingest/overviews.py`]
 - `push` merges child links into the remote `catalog.json` with conditional writes; the worker rebases the local root on the remote one first so a
   fresh catalog never overwrites another dataset's link.
 

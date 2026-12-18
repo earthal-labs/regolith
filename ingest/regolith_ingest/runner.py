@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from . import catalog, staging
+from . import catalog, overviews, staging
 from .catalog_ops import CatalogOps
 from .jobs import CATALOG_KINDS, SERVICE_SOURCES, Job, JobError, parse_job, slugify
 from .portolan import Portolan, PortolanError
@@ -52,6 +52,7 @@ class Store(Protocol):
     def copy_version(self, bucket: str, key: str, version_id: str) -> None: ...
     def delete_key(self, bucket: str, key: str) -> None: ...
     def invalidate(self, distribution_id: str, paths: list[str]) -> None: ...
+    def upload(self, bucket: str, key: str, path: Path, content_type: str) -> None: ...
 
 
 @dataclass
@@ -167,6 +168,7 @@ class Steps:
         self.collections: list[str] = []
         self.remote_catalog: dict[str, Any] | None = None
         self.new_collections: set[str] = set()
+        self.overviews: list[Path] = []
 
     # -- fetch ------------------------------------------------------------------------------------------------
     def fetch(self) -> None:
@@ -304,6 +306,10 @@ class Steps:
             # README.md is generated from the STAC metadata; regenerate it now that the details are in.
             self.portolan.readme(self.root, c)
             catalog.note_source(self.root / c, self.job.details)
+            made = overviews.web_overviews(self.root / c)
+            for path in made:
+                self.status.note(f"Made a Web Mercator overview of {path.name.removesuffix(overviews.WEB_SUFFIX)} for web maps")
+            self.overviews += made
         self.status.result["datasets"] = [catalog.summarize(self.root / c) for c in self.collections]
 
     # -- check ------------------------------------------------------------------------------------------------
@@ -316,6 +322,10 @@ class Steps:
         prefix = self.settings.catalog_prefix
         versions = self.store.get_json(self.settings.catalog_bucket, f"{prefix}/versions.json")
         catalog.rebase_root(self.root, self.remote_catalog, versions)
+        # Overviews aren't tracked by Portolan (see overviews.py): upload them before the JSON that names them.
+        for path in self.overviews:
+            key = f"{prefix}/{path.relative_to(self.root).as_posix()}"
+            self.store.upload(self.settings.catalog_bucket, key, path, overviews.COG_TYPE)
         for c in self.collections:
             self.portolan.push(self.root, self.settings.remote, c)
         if self.settings.distribution_id:
