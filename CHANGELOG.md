@@ -7,6 +7,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Access tokens: members make tokens on their Account page for scripts and tools (`Authorization: Bearer rgl_pat_...`),
+  1 to 365 days, revocable; only hashes are stored, and tokens can't manage tokens (regolith-ui v0.75.0).
+- Links for desktop tools: signed links to a protected dataset's files, for 1 or 7 days, from its item page; each one
+  made is logged (regolith-ui v0.74.0).
 - Activity archive: every activity entry is also kept in its own table, so Organization > Activity reaches back as far
   as the period asks (not just the latest 300), and "Download CSV" exports it (regolith-ui v0.73.0).
 - `SignInEmailFrom` / `SignInEmailIdentity`: Cognito sends sign-in and invitation emails from your own Amazon SES

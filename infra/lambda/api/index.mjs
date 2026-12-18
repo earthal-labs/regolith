@@ -24,6 +24,7 @@ import {
   CATALOG_JOB,
   CATALOG_USAGE,
   ACTIVITY_ARCHIVE,
+  FILE_LINKS,
   createPortal,
   matchPortalRoute,
   MEMBER_REMOVED,
@@ -37,6 +38,7 @@ import { createProtection, protectedKey, withProtected } from "./protect.mjs";
 import { COOKIE_LIFETIME_S, RESTRICTED_PREFIX } from "./cookies.mjs";
 import { buildReceipt } from "./receipt.mjs";
 import { createAuditLog, mergeActivity } from "./audit.mjs";
+import { createTokens, TOKEN_PREFIX, TokenError } from "./tokens.mjs";
 import { canonicalQuery, lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
 
 const MAX_FILES = 50;
@@ -347,6 +349,12 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
   // Every activity entry, kept past the portal's latest 300 (stacks from before it have no table: the 300 only).
   const audit = settings.auditTable ? createAuditLog({ call: dynamo, table: settings.auditTable, now, retentionDays: settings.activityRetentionDays }) : null;
   const portal = createPortal({ call: dynamo, table: settings.portalTable, adminEmail: settings.adminEmail, audit });
+  // Access tokens (tokens.mjs) stand in for a sign-in token wherever one is checked: the portal, web maps, the catalog.
+  const tokens = createTokens({ call: dynamo, table: settings.portalTable, now });
+  if (verify) {
+    const signIn = verify;
+    verify = Object.assign((token) => (String(token).startsWith(TOKEN_PREFIX) ? tokens.verify(token) : signIn(token)), { userinfo: signIn.userinfo });
+  }
 
   /**
    * Runs fn for the person behind the request. A first sign-in is matched by verified email, which many providers
@@ -357,7 +365,7 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     const token = bearer(event.headers);
     let claims = await verify(token);
     let out = await portal.run(claims, fn);
-    if (!out.member && !claims.email && verify.userinfo) {
+    if (!out.member && !claims.email && claims.via !== "token" && verify.userinfo) {
       const info = await verify.userinfo(token, claims.sub);
       if (info.email) {
         claims = { ...info, ...claims, email: info.email, email_verified: info.email_verified };
@@ -681,8 +689,41 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
     return { filesPublic: false, protectFiles: want, filesMoving: true };
   }
 
+  /**
+   * Account > Access tokens: the caller's own tokens. Made and revoked only while signed in, so a leaked token can't
+   * make itself a successor.
+   */
+  async function tokensRoute(event, method, subPath) {
+    try {
+      const { member, claims } = await runAs(event, (engine) => engine.me());
+      if (!member) return json(401, { message: "You're signed in, but not a member of this organization. Ask an administrator to invite you." });
+      if (method === "GET" && subPath === "/me/tokens") return json(200, await tokens.list(member.id));
+      if (claims.via === "token") return json(403, { message: "Make and revoke access tokens while signed in, not with a token." });
+      if (method === "POST" && subPath === "/me/tokens") {
+        const made = await tokens.create(member, claims, parseBody(event));
+        await record(event, "token.create", { id: made.id, name: made.name });
+        return json(200, made);
+      }
+      const id = method === "DELETE" ? decodeComponent(subPath.slice("/me/tokens/".length)) : "";
+      if (!id || id.includes("/")) return json(404, { message: "Not found" });
+      const name = await tokens.revoke(member.id, id);
+      if (name === null) return json(404, { message: "You have no token by that id." });
+      await record(event, "token.revoke", { id, name });
+      return { statusCode: 204, headers: { "cache-control": "no-store" }, body: "" };
+    } catch (e) {
+      const status = e instanceof TokenError || e instanceof HttpError || e instanceof AuthError ? e.status : 0;
+      if (status) return json(status, { message: e.message });
+      console.error(e);
+      return json(500, { message: "Something went wrong on our side." });
+    }
+  }
+
   async function portalRoute(event, method, subPath) {
     try {
+      if (subPath === "/me/tokens" || subPath.startsWith("/me/tokens/")) return await tokensRoute(event, method, subPath);
+      if (method === "DELETE" && subPath === "/me" && bearer(event.headers).startsWith(TOKEN_PREFIX)) {
+        return json(403, { message: "Delete your account while signed in, not with a token." });
+      }
       const route = matchPortalRoute(method, subPath);
       if (!route) return json(404, { message: "Not found" });
       // The home page and its featured datasets are for everyone: signed out, they are read as nobody (public only).
@@ -759,6 +800,16 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         return json(200, value[CATALOG_HEALTH] === "check" ? await startCheck(member) : await catalogHealth());
       }
       if (value && typeof value === "object" && CATALOG_USAGE in value) return json(200, await usage(value[CATALOG_USAGE]));
+      if (value && typeof value === "object" && FILE_LINKS in value) {
+        const { id, days } = value[FILE_LINKS];
+        const rec = await protection.record(id);
+        if (rec?.state !== "protected") return json(409, { message: "This dataset's files don't need sign-in: their plain links work." });
+        const links = await protection.links(rec, days);
+        if (!links) return json(501, { message: "This site can't sign links." });
+        // A link outlives any change of sharing until it runs out, so who made one, and for how long, goes in the log.
+        await record(event, "item.links", { id, kind: "item" }, String(days));
+        return json(200, links);
+      }
       if (value && typeof value === "object" && ACTIVITY_ARCHIVE in value) {
         const { since, kept } = value[ACTIVITY_ARCHIVE];
         if (!audit) return json(200, kept);

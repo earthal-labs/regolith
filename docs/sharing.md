@@ -68,8 +68,11 @@ stays the default; protection is opt-in, per dataset.
   they used to be, and come with CloudFront signed cookies: one set per dataset, `Path=/restricted/<path>/`, valid for
   15 minutes (`Secure`, `HttpOnly`, `SameSite=Strict`). The viewer renews them every 10 minutes (`GET /api/access`)
   and clears them on sign-out (`DELETE /api/access`). A file of a dataset someone may not see gets 403 at the edge.
-- **Losing access takes effect within 15 minutes**, when the cookies run out. Links to the files from outside this
-  site (desktop tools, notebooks) stop working while they're protected.
+- **Losing access takes effect within 15 minutes**, when the cookies run out. Plain links to the files from outside
+  this site (desktop tools, notebooks) stop working while they're protected.
+- **Links for desktop tools**: anyone who may see the dataset can make signed links to its files on its item page
+  (`POST /api/portal/items/<id>/links`, 1 or 7 days). One CloudFront signed-URL policy covers the dataset's folder; a
+  link can't be taken back before it runs out, so making one goes in the activity log.
 - **Edits keep working**: details, styles, thumbnail, history and delete find the dataset in `restricted/`.
 - **Adding a new version is refused** while its files are protected (a publish would put a public copy back): unprotect,
   publish, protect again. A Portolan CLI push of the same collection would also publish it publicly; don't push

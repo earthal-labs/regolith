@@ -10,7 +10,19 @@ export function fakeDynamo() {
   let interfere: (() => void) | null = null;
   // The activity archive's table: items by month, then sort key.
   const archive: { month: string; sk: string; entry: string; expires?: string }[] = [];
+  // Other items in the portal table (access tokens), by pk.
+  const others = new Map<string, Record<string, unknown>>();
+  const otherKey = (body: Record<string, unknown>) => {
+    const pk = ((body.Key ?? body.Item) as { pk?: { S?: string } } | undefined)?.pk?.S;
+    return pk && pk !== "portal" ? pk : null;
+  };
   const call: Call = async (target, body) => {
+    const other = otherKey(body);
+    if (other) {
+      if (target === "GetItem") return reply(200, others.has(other) ? { Item: others.get(other) } : {});
+      if (target === "PutItem") return (others.set(other, body.Item as Record<string, unknown>), reply(200, {}));
+      if (target === "DeleteItem") return (others.delete(other), reply(200, {}));
+    }
     if (target === "BatchWriteItem") {
       for (const items of Object.values(body.RequestItems as Record<string, { PutRequest: { Item: Record<string, { S?: string; N?: string }> } }[]>))
         for (const { PutRequest } of items)
@@ -40,6 +52,7 @@ export function fakeDynamo() {
   return {
     call,
     archive,
+    others,
     get version() {
       return item ? Number(item.version!.N) : 0;
     },

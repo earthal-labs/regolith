@@ -35,3 +35,23 @@ export function signedCookies({ itemIds, host, keyPairId, privateKey, now = new 
     ];
   });
 }
+
+/** The longest a signed file link lasts: it can't be taken back, so a week at the most. */
+export const LINK_MAX_DAYS = 7;
+
+/**
+ * A signed URL query (CloudFront custom policy) that opens every file in one restricted dataset's folder until
+ * now + days, for tools that can't hold cookies. Added to any of the folder's file addresses.
+ * @param {{ itemId: string, keyPairId: string, privateKey: string, days: number, now?: Date }} options
+ */
+export function signedQuery({ itemId, keyPairId, privateKey, days, now = new Date() }) {
+  const expires = Math.floor(now.getTime() / 1000) + days * 86_400;
+  const policy = JSON.stringify({
+    Statement: [{ Resource: `https://*${restrictedPath(itemId)}*`, Condition: { DateLessThan: { "AWS:EpochTime": expires } } }],
+  });
+  const signature = createSign("RSA-SHA1").update(policy).sign(privateKey);
+  return {
+    query: `Policy=${cloudfrontBase64(policy)}&Signature=${cloudfrontBase64(signature)}&Key-Pair-Id=${keyPairId}`,
+    expires: new Date(expires * 1000).toISOString(),
+  };
+}
