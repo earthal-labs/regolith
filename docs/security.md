@@ -1,6 +1,6 @@
 # Security
 
-How a Regolith stack protects its data and its administrators, what it leaves to you, and what isn't built yet. To report
+How a Regolith stack protects its data and its administrators, what it leaves to you, and its known gaps. To report
 a vulnerability, see [SECURITY.md](../SECURITY.md).
 
 ## Who can do what
@@ -108,9 +108,10 @@ are **off**; turn them on in your account if your policies require them.
 
 - Your AWS account: its root user, IAM users, billing alarms and CloudTrail.
 - Who you invite and what role you give them. Review Organization > Members and Activity from time to time.
-- The data you publish, and its licence. Everything in the catalog is public today (see above).
-- Updating: each release's notes say what it fixes. Update the stack with the newer template and your parameters
-  (see the README's Releasing section).
+- The data you publish, its licence, and who you share it with. A dataset is public until you share it more narrowly,
+  and its files stay reachable by link until you also protect them ([sharing.md](sharing.md)).
+- Updating: the [changelog](../CHANGELOG.md) says what each change fixes. Get the latest version and run
+  `pnpm stack:deploy` again; your settings and data are kept ([deploy.md](deploy.md)).
 - With your own sign-in provider: its security settings, two-step sign-in included.
 
 ## Known gaps

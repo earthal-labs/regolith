@@ -11,8 +11,8 @@ advisory once the fix is out. We credit reporters who want to be named.
 
 ## Supported versions
 
-Regolith is in early access. Fixes go into the latest release only; update your stack to it (see the README's
-Releasing section). The `main` branch is deployed continuously.
+Regolith is in early access. Fixes go into the latest version only; update your stack to it (get the latest version
+and deploy again, [docs/deploy.md](docs/deploy.md)). The `main` branch is deployed continuously.
 
 ## Scope
 

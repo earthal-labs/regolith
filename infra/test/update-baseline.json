@@ -10,7 +10,7 @@
       "Type": "String",
       "AllowedPattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
       "ConstraintDescription": "an email address",
-      "Description": "The first admin. With Cognito, it emails them a temporary password. With your own provider, this verified email is an admin."
+      "Description": "The first administrator. With Cognito, it emails them a temporary password. With your own provider, this verified email is an administrator."
     },
     "ApiRequestsPerSecond": {
       "Type": "Number",
@@ -79,7 +79,7 @@
       "Type": "String",
       "Default": "Cognito",
       "AllowedValues": ["Cognito", "OIDC", "None"],
-      "Description": "Who may add data from the browser. Cognito: the stack makes a user pool (set AdminEmail). OIDC: your own OpenID Connect provider (Keycloak, Clerk, Auth0, Entra ID...). None: no web sign-in; publish with Portolan CLI."
+      "Description": "How people sign in to the site. Cognito: the stack makes a user pool (set AdminEmail). OIDC: your own OpenID Connect provider (Keycloak, Clerk, Auth0, Entra ID...). None: no sign-in, so no members, sharing or Add Data; publish with Portolan CLI."
     },
     "SignInEmailFrom": {
       "Type": "String",

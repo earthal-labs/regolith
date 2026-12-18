@@ -14,6 +14,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- The install screen and the docs describe sign-in as it is now: for the whole site (members, sharing and Add Data),
+  not only Add Data. The Traffic page no longer says group sharing alone stops downloads (that needs "Protect its
+  files too"), and the Sharing, Add Data, Deploy, Security and Privacy pages drop notes that were out of date.
 - Organization > Site is grouped into Identity, Pages and Maps (seven sections instead of ten), and Organization >
   Status shows one health card with each catalog-check finding under the grade area it counts against, plus "Save
   drawn thumbnails" (regolith-ui v0.77.0). [docs/organization.md](docs/organization.md) describes every Organization tab.

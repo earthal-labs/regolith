@@ -85,13 +85,14 @@ export class AddData extends Construct {
       default: "Cognito",
       allowedValues: [...SIGN_IN],
       description:
-        "Who may add data from the browser. Cognito: the stack makes a user pool (set AdminEmail). OIDC: your own OpenID Connect provider (Keycloak, Clerk, Auth0, Entra ID...). None: no web sign-in; publish with Portolan CLI.",
+        "How people sign in to the site. Cognito: the stack makes a user pool (set AdminEmail). OIDC: your own OpenID Connect provider (Keycloak, Clerk, Auth0, Entra ID...). None: no sign-in, so no members, sharing or Add Data; publish with Portolan CLI.",
     });
     const adminEmail = new CfnParameter(stack, "AdminEmail", {
       type: "String",
       allowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
       constraintDescription: "an email address",
-      description: "The first admin. With Cognito, it emails them a temporary password. With your own provider, this verified email is an admin.",
+      description:
+        "The first administrator. With Cognito, it emails them a temporary password. With your own provider, this verified email is an administrator.",
     });
     const oidcIssuer = new CfnParameter(stack, "OidcIssuer", {
       type: "String",

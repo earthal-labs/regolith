@@ -37,8 +37,8 @@ Regolith is open source and free to self-host. Earthal Labs also runs it for you
 
 ## Status
 
-Early access. Every merge to `main` deploys a staging stack and then a live one. Coming next: private catalogs and a
-public one-click **Launch stack** link with versioned releases.
+Early access. Members, groups, sharing and protected datasets are built in. Every merge to `main` deploys a staging
+stack and then a live one. Coming next: versioned releases and a public one-click **Launch stack** link.
 
 ## Deploy
 

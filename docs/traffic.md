@@ -79,5 +79,7 @@ These cost money or need the AWS console, so the stack doesn't make them for you
   survives a reload is the HTTP cache above.
 - **Would gRPC help?** No. Browsers can't speak it directly, and it uses POST, which CDNs don't cache. Plain GETs of static
   files are the most cacheable thing on the web, which is why Portolan catalogs are made of them.
-- **Can members-only data stop strangers downloading it?** Yes: share a dataset with groups or the organization instead of
-  everyone, and CloudFront refuses its files without a signed cookie ([sharing.md](sharing.md)).
+- **Can members-only data stop strangers downloading it?** Yes, when you also tick **Protect its files too** in the
+  share dialog: CloudFront then refuses the dataset's files without a signed cookie. Sharing with a group or the
+  organization on its own only changes who finds the dataset; its files stay reachable by anyone with a link
+  ([sharing.md](sharing.md#protected-files)).

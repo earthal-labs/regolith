@@ -3,11 +3,11 @@
 Regolith keeps its own members, roles, groups and item sharing, and implements regolith-ui's portal API
 ([docs/portal-api.md](https://github.com/earthal-labs/regolith-ui/blob/main/docs/portal-api.md)). The sign-in provider
 (Cognito by default, or any OpenID Connect provider) only proves who someone is, so swapping providers loses nobody's
-groups. Restricted data never reaches someone without access: not its files, not its name in a catalog.
+groups. Protected data never reaches someone without access: not its files, not its name in a catalog.
 
-Status: in progress. Built: the portal API on the library's rules, its store, the cookie signing key, signed cookies per
-dataset and the `/restricted/*` CloudFront behaviours that require one. Still to come: publishing and moving restricted
-datasets, `/api/catalog`, the leak test, and portal screens in the viewer. Until then the API refuses to restrict a dataset.
+Data is public unless you choose otherwise, in two steps. Sharing a dataset with fewer people changes who finds it
+([Who finds a dataset](#who-finds-a-dataset)). Protecting its files as well is opt-in, per dataset
+([Protected files](#protected-files)).
 
 ## Where the data lives
 
@@ -15,7 +15,7 @@ datasets, `/api/catalog`, the leak test, and portal screens in the viewer. Until
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Members, roles, groups, sharing, featured | One item in an on-demand DynamoDB table, gzipped JSON, written with a version check                                |
 | Public datasets                           | `catalog/` in the catalog bucket, served by CloudFront to anyone (unchanged)                                       |
-| Restricted datasets                       | `restricted/<item>/` in the catalog bucket, a Portolan catalog of their own, served only with signed cookies       |
+| Protected datasets                        | `restricted/<path>/` in the catalog bucket, served only with signed cookies                                        |
 | Cookie signing key                        | Generated in the stack; the private key in an SSM SecureString parameter, the public key in a CloudFront key group |
 
 One DynamoDB item holds the whole portal: one read answers any request, and an idle portal costs nothing. Gzipped, it
@@ -47,7 +47,7 @@ read those documents, so a dataset shared with a group shows up only for that gr
 administrators). The bucket keeps Portolan's catalog as it was published.
 
 - **Its files stay public.** This is listing, not protection: the collection, its items and its files are still served
-  to anyone with a link, and the share dialog says so. Data that must stay private waits for restricted datasets (below).
+  to anyone with a link, and the share dialog says so. For data that must stay private, protect its files too (below).
 - **Signed out, everyone shares one copy** for up to a minute at each CloudFront edge; a token is part of the cache key,
   so a member's list is never served to anyone else. A change of sharing reaches signed-out visitors within a minute.
 - **It fails closed.** If a child can't be read, the answer is a 503, never a list that might include a hidden dataset.
