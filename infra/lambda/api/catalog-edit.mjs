@@ -21,14 +21,15 @@ export class CatalogEditError extends Error {
 
 /**
  * @param {{ getCatalogJson(key: string): Promise<any>, putCatalogJson(key: string, doc: unknown): Promise<void>, putCatalogFile?(key: string, bytes: Uint8Array, contentType: string): Promise<void>, invalidate(paths: string[]): Promise<void> }} aws
- * @param {{ prefix: string, now?: () => Date }} options
+ * @param {{ prefix: string, now?: () => Date, protectedKeys?: () => Promise<string[]> }} options
  */
-export function createCatalogEditor(aws, { prefix, now = () => new Date() }) {
+export function createCatalogEditor(aws, { prefix, now = () => new Date(), protectedKeys = async () => [] }) {
   const root = `${prefix}/catalog.json`;
 
   /** Walks the catalog's child links to the collection with this id: its key, and the parent that links it. */
   async function find(id) {
-    const queue = [{ key: root, parent: null }];
+    // Protected datasets aren't linked from the catalog any more: their collections are looked at directly.
+    const queue = [{ key: root, parent: null }, ...(await protectedKeys()).map((key) => ({ key, parent: null }))];
     const seen = new Set();
     while (queue.length && seen.size < MAX_DOCS) {
       const { key, parent } = queue.shift();

@@ -303,6 +303,9 @@ class FakeStore:
         self.copied.append((key, version_id))
         self.objects[(bucket, key)] = doc
 
+    def copy_key(self, bucket, source, target):
+        self.objects[(bucket, target)] = json.loads(json.dumps(self.objects[(bucket, source)]))
+
     def delete_key(self, bucket, key):
         self.deleted.append(key)
         self.objects.pop((bucket, key), None)
@@ -456,6 +459,78 @@ class CatalogJobTests(unittest.TestCase):
         self.assertEqual(store.objects[("cat", "catalog/catalog.json")]["links"], [{"rel": "child", "href": "./roads/collection.json"}])
         self.assertEqual(sorted(store.deleted), ["catalog/parks/collection.json", "catalog/parks/parks.parquet"])
         self.assertEqual(list(store.objects[("cat", "catalog/versions.json")]["collections"]), ["roads"])
+
+    def protected_catalog(self):
+        store = FakeStore()
+        store.objects[("cat", "catalog/catalog.json")] = {
+            "type": "Catalog",
+            "links": [{"rel": "child", "href": "./secret-wells/collection.json", "title": "Secret wells"}, {"rel": "child", "href": "./roads/collection.json"}],
+        }
+        store.objects[("cat", "catalog/secret-wells/collection.json")] = {
+            "type": "Collection",
+            "id": "secret-wells",
+            "title": "Secret wells",
+            "links": [{"rel": "root", "href": "../catalog.json"}, {"rel": "parent", "href": "../catalog.json"}, {"rel": "item", "href": "./w/w.json"}],
+            "assets": {"thumbnail": {"href": "./thumbnails/t.png"}},
+        }
+        store.objects[("cat", "catalog/secret-wells/w/w.json")] = {"type": "Feature", "links": [{"rel": "root", "href": "../../catalog.json"}]}
+        store.objects[("cat", "catalog/secret-wells/w/w.parquet")] = {"bytes": "Secret wells data"}
+        store.objects[("cat", "catalog/secret-wells/versions.json")] = {"collection": "secret-wells"}
+        store.objects[("cat", "catalog/roads/collection.json")] = {"type": "Collection", "id": "roads"}
+        store.objects[("cat", "catalog/versions.json")] = {"collections": {"secret-wells": {"title": "Secret wells"}, "roads": {}}}
+        return store
+
+    def test_protecting_a_dataset_leaves_nothing_public_that_names_it(self):
+        """The leak test: after a protect job, no key outside restricted/ mentions the dataset's id or title."""
+        store = self.protected_catalog()
+        target = {"path": "secret-wells", "collection": "secret-wells", "parentKey": "catalog/catalog.json"}
+        status = self.run_job({"kind": "protect", "target": target}, store)
+        self.assertEqual(status["state"], "succeeded", status["error"])
+        public = {k: v for (b, k), v in store.objects.items() if b == "cat" and not k.startswith("restricted/")}
+        for key, doc in public.items():
+            text = json.dumps(doc).lower()
+            self.assertNotIn("secret-wells", text, key)
+            self.assertNotIn("secret wells", text, key)
+            self.assertFalse(key.startswith("catalog/secret-wells/"), key)
+        self.assertEqual(public["catalog/catalog.json"]["links"], [{"rel": "child", "href": "./roads/collection.json"}])
+        moved = store.objects[("cat", "restricted/secret-wells/collection.json")]
+        self.assertEqual([link["href"] for link in moved["links"]], ["/catalog/catalog.json", "/catalog/catalog.json", "./w/w.json"])
+        self.assertEqual(store.objects[("cat", "restricted/secret-wells/w/w.json")]["links"][0]["href"], "/catalog/catalog.json")
+        self.assertEqual(store.objects[("cat", "restricted/secret-wells/w/w.parquet")], {"bytes": "Secret wells data"})
+        record = store.objects[("work", "protected/secret-wells.json")]
+        self.assertEqual((record["state"], record["path"], record["parentKey"]), ("protected", "secret-wells", "catalog/catalog.json"))
+        self.assertIn("/catalog/secret-wells/*", store.invalidations[-1])
+
+    def test_unprotecting_puts_the_dataset_back_as_it_was(self):
+        store = self.protected_catalog()
+        before = json.loads(json.dumps({"|".join(k): v for k, v in store.objects.items()}))
+        before = {tuple(k.split("|")): v for k, v in before.items()}
+        target = {"path": "secret-wells", "collection": "secret-wells", "parentKey": "catalog/catalog.json"}
+        self.assertEqual(self.run_job({"kind": "protect", "target": target}, store)["state"], "succeeded")
+        status = self.run_job({"kind": "unprotect", "target": {**target, "area": "restricted"}}, store)
+        self.assertEqual(status["state"], "succeeded", status["error"])
+        after = {k: v for k, v in store.objects.items() if not k[0] == "work"}
+        before_links = sorted(json.dumps(link, sort_keys=True) for link in before[("cat", "catalog/catalog.json")]["links"])
+        self.assertEqual(sorted(json.dumps(link, sort_keys=True) for link in after.pop(("cat", "catalog/catalog.json"))["links"]), before_links)
+        before.pop(("cat", "catalog/catalog.json"))
+        self.maxDiff = None
+        after[("cat", "catalog/versions.json")].pop("updated", None)  # the root log says when it last changed
+        self.assertEqual(after, before)
+        self.assertNotIn(("work", "protected/secret-wells.json"), store.objects)
+
+    def test_unprotect_refuses_a_dataset_that_isnt_protected(self):
+        status = self.run_job({"kind": "unprotect", "target": {"path": "roads", "collection": "roads"}}, self.protected_catalog())
+        self.assertEqual(status["state"], "failed")
+        self.assertIn("aren't protected", status["error"])
+
+    def test_deleting_a_protected_dataset_deletes_its_record_too(self):
+        store = self.protected_catalog()
+        target = {"path": "secret-wells", "collection": "secret-wells", "parentKey": "catalog/catalog.json"}
+        self.run_job({"kind": "protect", "target": target}, store)
+        status = self.run_job({"kind": "delete", "target": {**target, "area": "restricted"}}, store)
+        self.assertEqual(status["state"], "succeeded", status["error"])
+        self.assertFalse([k for (b, k) in store.objects if k.startswith("restricted/")])
+        self.assertNotIn(("work", "protected/secret-wells.json"), store.objects)
 
     def test_a_check_reads_the_documents_and_writes_the_findings(self):
         store = FakeStore()

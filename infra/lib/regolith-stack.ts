@@ -453,6 +453,7 @@ export class RegolithStack extends Stack {
       apiRequestsPerSecond: apiRequestsPerSecond.valueAsNumber,
       catalogOnDelete: catalogOnDelete.valueAsString,
       version: props.build ?? props.version,
+      cookieKey: { parameterName: cookieKey.parameterName, parameterArn: cookieKey.parameterArn, keyPairId: cookiePublicKey.ref },
     });
     apiAddress.domain = addData.apiDomain;
 

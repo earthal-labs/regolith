@@ -7,6 +7,11 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Protected files: the share dialog's "Protect its files too" moves a dataset behind sign-in (restricted/, CloudFront
+  signed cookies per dataset). Members it's shared with find it in their catalog and get cookies for its files, renewed
+  while the site is open and cleared on sign-out; everyone else gets neither. Making it public moves it back.
+- Web maps are shared all or nothing: sharing a map wider than one of its layers lists those layers and offers to share
+  them too (regolith-ui v0.72.0).
 - Who finds a dataset: a dataset added with Add Data can be shared with the organization or some groups, and the
   catalog then lists it only for them. Every catalog.json is now answered by the API for the visitor (signed-out copies
   are cached for a minute). The dataset's files stay public to anyone with a link, and the share dialog says so

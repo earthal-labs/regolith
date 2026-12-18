@@ -44,6 +44,8 @@ export interface AddDataProps {
   catalogOnDelete: string;
   /** The Regolith release this stack runs, shown on Organization > Deployment. */
   version: string;
+  /** Protected datasets: the cookie signing key's SSM parameter and the CloudFront public key's id. */
+  cookieKey?: { parameterName: string; parameterArn: string; keyPairId: string };
 }
 
 /**
@@ -285,7 +287,7 @@ export class AddData extends Construct {
         // ListBucketVersions: restoring a dataset's earlier version reads the bucket's object versions.
         actions: ["s3:ListBucket", "s3:ListBucketVersions"],
         resources: [catalogBucket.bucketArn],
-        conditions: { StringLike: { "s3:prefix": [props.catalogPrefix, `${props.catalogPrefix}/*`] } },
+        conditions: { StringLike: { "s3:prefix": [props.catalogPrefix, `${props.catalogPrefix}/*`, "restricted/*"] } },
       }),
     );
     task.taskRole.addToPrincipalPolicy(
@@ -293,9 +295,12 @@ export class AddData extends Construct {
         // GetObjectVersion: copying an earlier version back (Restore). DeleteObject only adds delete markers in the
         // versioned bucket; nothing here may delete an object version.
         actions: ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
-        resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*`)],
+        resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*`), catalogBucket.arnForObjects("restricted/*")],
       }),
     );
+    // Protecting a dataset's files moves it between catalog/ and restricted/, recorded in protected/<id>.json.
+    work.grantReadWrite(task.taskRole, "protected/*");
+    work.grantDelete(task.taskRole, "protected/*");
     task.taskRole.addToPrincipalPolicy(
       new iam.PolicyStatement({ actions: ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"], resources: [props.distributionArn] }),
     );
@@ -348,8 +353,16 @@ export class AddData extends Construct {
         CATALOG_PREFIX: props.catalogPrefix,
         BASEMAPS_PREFIX: props.basemapsPrefix,
         DISTRIBUTION_ID: distribution.distributionId,
+        ...(props.cookieKey ? { COOKIE_KEY_PARAMETER: props.cookieKey.parameterName, COOKIE_KEY_PAIR_ID: props.cookieKey.keyPairId } : {}),
       },
     });
+    // Protected datasets: the API signs each person's cookies with the private key, and reads where each protected
+    // dataset went (protected/<id>.json, written by the worker).
+    if (props.cookieKey) fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["ssm:GetParameter"], resources: [props.cookieKey.parameterArn] }));
+    work.grantReadWrite(fn, "protected/*");
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ["s3:ListBucket"], resources: [work.bucketArn], conditions: { StringLike: { "s3:prefix": ["protected/*"] } } }),
+    );
     // The install receipt: read-only, and only this stack.
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudformation:DescribeStacks", "cloudformation:ListStackResources"], resources: [Aws.STACK_ID] }));
     work.grantReadWrite(fn, "jobs/*");
@@ -375,11 +388,17 @@ export class AddData extends Construct {
     work.grantPut(fn, "uploads/*"); // presigned upload URLs carry the function's own permission
     // Item details edits: read and write the catalog's JSON documents only (never its data files), then clear the cache.
     fn.addToRolePolicy(
-      new iam.PolicyStatement({ actions: ["s3:GetObject", "s3:PutObject"], resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*.json`)] }),
+      new iam.PolicyStatement({
+        actions: ["s3:GetObject", "s3:PutObject"],
+        resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*.json`), catalogBucket.arnForObjects("restricted/*.json")],
+      }),
     );
     // A dataset's new picture from its item page: written only into a thumbnails/ folder inside the catalog.
     fn.addToRolePolicy(
-      new iam.PolicyStatement({ actions: ["s3:PutObject"], resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*/thumbnails/*`)] }),
+      new iam.PolicyStatement({
+        actions: ["s3:PutObject"],
+        resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*/thumbnails/*`), catalogBucket.arnForObjects("restricted/*/thumbnails/*")],
+      }),
     );
     // Organization > Site > Basemaps: administrators' .pmtiles files go into basemaps/ through presigned URLs (which
     // carry this permission), and files no saved basemap names any more are removed after a day.

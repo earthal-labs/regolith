@@ -115,3 +115,39 @@ export function createMaps({ portal, aws, newId = () => `map-${randomUUID()}`, n
     },
   };
 }
+
+const RANK = { private: 0, org: 1, public: 2 };
+
+/**
+ * A web map is shared all or nothing: everyone who may open it must see every layer. The layers of `doc` that `sharing`
+ * (the map's new access and groups) would show to people who can't see them, with how widely each is shared now.
+ * A layer with no portal record is public.
+ */
+export function narrowerLayers(engine, doc, sharing) {
+  const items = engine.toState().items;
+  const out = [];
+  const seen = new Set();
+  for (const layer of doc?.map?.layers ?? []) {
+    const id = layer?.collection;
+    if (typeof id !== "string" || seen.has(id) || !Object.hasOwn(items, id)) continue;
+    seen.add(id);
+    const it = items[id];
+    const access = it.access ?? "private";
+    const groups = Array.isArray(it.groups) ? it.groups : [];
+    const enough =
+      RANK[access] >= RANK[sharing.access] ||
+      (sharing.access === "private" && (RANK[access] >= RANK.org || (sharing.groups ?? []).every((g) => groups.includes(g))));
+    if (!enough) out.push({ id, ...(typeof layer.title === "string" && layer.title ? { title: layer.title } : {}), access });
+  }
+  return out;
+}
+
+/** Shares each of those layers at least as widely as the map (the engine refuses one the caller may not change). */
+export async function widenLayers(engine, layers, sharing) {
+  for (const { id } of layers) {
+    const it = engine.toState().items[id];
+    const access = RANK[it.access] >= RANK[sharing.access] ? it.access : sharing.access;
+    const groups = [...new Set([...(it.groups ?? []), ...(access === "private" ? (sharing.groups ?? []) : [])])];
+    await engine.setSharing(id, { access, groups });
+  }
+}

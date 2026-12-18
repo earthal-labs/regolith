@@ -53,10 +53,10 @@ the stack's `AdminEmail`; an unverified email matches nothing. A disabled member
   after 30. The browser uploads with presigned URLs for named files, at most 50 files of 5 GB each per request.
 - **Portal table** (members, groups, sharing, activity): DynamoDB, encrypted at rest by AWS, written with a version
   check so two administrators can't overwrite each other.
-- **Restricted datasets are not built yet.** A dataset can be listed only for members or some groups
-  ([sharing.md](sharing.md#who-finds-a-dataset)), but its files stay public to anyone with a link. Web maps can be shared with groups or the organization, and a restricted map isn't readable without sign-in. The
-  design for restricted data (signed cookies per dataset) is in [sharing.md](sharing.md). Until it ships, don't publish
-  data that must stay private.
+- **Protected datasets** (opt-in in the share dialog) move to `restricted/`, served only with a CloudFront signed cookie
+  per dataset ([sharing.md](sharing.md#protected-files)). A dataset that is only listed narrowly
+  ([sharing.md](sharing.md#who-finds-a-dataset)) keeps its files public to anyone with a link. Web maps are shared all
+  or nothing with their layers.
 
 ## Add Data and outside URLs
 
@@ -107,7 +107,8 @@ are **off**; turn them on in your account if your policies require them.
 
 ## Known gaps
 
-- Restricted datasets (signed cookies) are designed and partly built, not finished.
+- Protected files: access ends when the 15-minute cookies run out, not at once; a Portolan CLI push of a protected
+  collection would publish it publicly.
 - The ingest image is pulled by release tag from GitHub's container registry, not by digest.
 - Cognito emails come from AWS's shared sender (50 a day). Give the user pool your own email sending (Amazon SES) for
   more, and for invitations from your own address.

@@ -13,9 +13,9 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
 
-KINDS = ("inspect", "publish", "delete", "restore", "check")
+KINDS = ("inspect", "publish", "delete", "restore", "check", "protect", "unprotect")
 # Jobs on the published catalog itself, started by the portal API rather than the Add Data wizard.
-CATALOG_KINDS = ("delete", "restore", "check")
+CATALOG_KINDS = ("delete", "restore", "check", "protect", "unprotect")
 SOURCES = ("upload", "url", "arcgis", "wfs", "carto", "external")
 SERVICE_SOURCES = ("arcgis", "wfs", "carto")
 
@@ -69,6 +69,8 @@ class Job:
     path: str = ""
     parent_key: str = ""
     version: str = ""
+    # "restricted" for a dataset whose files are protected (restricted/<path>/), otherwise the public catalog.
+    area: str = ""
     details: Details = field(default_factory=Details)
     requested_by: str = ""
 
@@ -221,7 +223,7 @@ def parse_job(raw: dict[str, Any], *, resolve=socket.getaddrinfo) -> Job:
 
 
 def _catalog_job(raw: dict[str, Any], job_id: str, kind: str) -> Job:
-    """A delete, restore or check job. The API found the dataset; its folder must still be a plain path."""
+    """A delete, restore, check, protect or unprotect job. The API found the dataset; its folder must still be a plain path."""
     job = Job(id=job_id, kind=kind, source="catalog", requested_by=_str(raw.get("requestedBy"), "requestedBy", 200))
     if kind == "check":
         return job
@@ -235,6 +237,11 @@ def _catalog_job(raw: dict[str, Any], job_id: str, kind: str) -> Job:
     job.parent_key = _str(target.get("parentKey"), "target.parentKey", 400)
     if job.parent_key and (".." in job.parent_key.split("/") or not job.parent_key.endswith(".json")):
         raise JobError("The dataset's catalog is not valid")
+    job.area = _str(target.get("area"), "target.area", 20)
+    if job.area not in ("", "catalog", "restricted"):
+        raise JobError("target.area must be catalog or restricted")
+    if kind in ("protect", "unprotect") and not job.collection:
+        raise JobError("Say which dataset to move")
     if kind == "restore":
         job.version = _str(target.get("version"), "target.version", 20, required=True)
         if not VERSION_RE.match(job.version):

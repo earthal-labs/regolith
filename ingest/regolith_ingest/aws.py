@@ -56,6 +56,10 @@ class AwsStore:
         """Make an earlier version of a key the current one again (a new version with its bytes)."""
         self.s3.copy({"Bucket": bucket, "Key": key, "VersionId": version_id}, bucket, key)
 
+    def copy_key(self, bucket: str, source: str, target: str) -> None:
+        """Copy an object within the bucket (a managed copy, so files over 5 GB copy too)."""
+        self.s3.copy({"Bucket": bucket, "Key": source}, bucket, target)
+
     def delete_key(self, bucket: str, key: str) -> None:
         """Delete the current version (a delete marker in a versioned bucket; the earlier versions stay)."""
         self.s3.delete_object(Bucket=bucket, Key=key)

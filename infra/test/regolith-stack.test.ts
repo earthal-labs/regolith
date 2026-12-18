@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App, CliCredentialsStackSynthesizer } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RegolithStack } from "../lib/regolith-stack.ts";
 
 // A stand-in for viewer/dist, so the tests don't need a viewer build, and one place for synth output.
@@ -12,6 +12,8 @@ const viewerDir = join(scratch, "viewer");
 mkdirSync(viewerDir);
 writeFileSync(join(viewerDir, "index.html"), "<!doctype html><title>test</title>");
 let synths = 0;
+// Each synth bundles the API function with esbuild: several seconds on a busy CI runner, past vitest's 5 s default.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 function synth(release?: string, build?: string) {
@@ -564,13 +566,23 @@ describe("RegolithStack", () => {
       expect(routes).toEqual(expect.arrayContaining(["GET /catalog/{proxy+}", "HEAD /catalog/{proxy+}", "OPTIONS /catalog/{proxy+}"]));
     });
 
-    it("lets the ingest task publish to catalog/ and nothing else in the catalog bucket", () => {
+    it("lets the ingest task publish to catalog/ and move protected datasets to restricted/, nothing else in the catalog bucket", () => {
       const policies = ofType("AWS::IAM::Policy").filter(([id]) => id.startsWith("AddDataIngestTaskTaskRole"));
       expect(policies).toHaveLength(1);
       const text = JSON.stringify(policies[0]![1].Properties!.PolicyDocument);
       expect(text).toContain('"/catalog/*"');
-      expect(text).toContain('"s3:prefix":["catalog","catalog/*"]');
+      expect(text).toContain('"/restricted/*"');
+      expect(text).toContain('"s3:prefix":["catalog","catalog/*","restricted/*"]');
+      expect(text).not.toContain('"/basemaps/');
       expect(text).not.toMatch(/"s3:\*"|"cloudfront:\*"|"ecs:\*"/);
+    });
+
+    it("lets the API read only the cookie signing key's parameter, for protected datasets", () => {
+      const [, policy] = ofType("AWS::IAM::Policy").find(([id]) => id.startsWith("AddDataApiServiceRole"))!;
+      const statements = (policy.Properties!.PolicyDocument as { Statement: { Action: string | string[]; Resource: unknown }[] }).Statement;
+      const ssm = statements.filter((s) => JSON.stringify(s.Action).includes("ssm:"));
+      expect(ssm.map((s) => s.Action)).toEqual(["ssm:GetParameter"]);
+      expect(JSON.stringify(ssm[0]!.Resource)).toContain("cookie-signing-key");
     });
 
     it("lets the API start only the ingest task, in its own cluster", () => {
@@ -586,6 +598,9 @@ describe("RegolithStack", () => {
       expect(catalog).toHaveLength(2);
       expect(catalog[0]!.Action).toEqual(["s3:GetObject", "s3:PutObject"]);
       expect(JSON.stringify(catalog[0]!.Resource)).toContain("/catalog/*.json");
+      // Protected datasets' documents and pictures, edited the same way in restricted/.
+      expect(JSON.stringify(catalog[0]!.Resource)).toContain("/restricted/*.json");
+      expect(JSON.stringify(catalog[1]!.Resource)).toContain("/restricted/*/thumbnails/*");
       expect(catalog[1]!.Action).toBe("s3:PutObject");
       expect(JSON.stringify(catalog[1]!.Resource)).toContain("/catalog/*/thumbnails/*");
     });
