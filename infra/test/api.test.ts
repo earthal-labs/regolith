@@ -484,6 +484,63 @@ describe("Add Data API", () => {
     expect((await call(handler, "GET", "/api/portal/health", viewer)).status).toBe(403);
   });
 
+  it("makes access tokens that act as their member until revoked, and never manage tokens themselves", async () => {
+    const { handler, db } = setup();
+    const member = { sub: "member-sub", name: "Mo Member", email: "member@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: member.email, role: "viewer" });
+    await call(handler, "GET", "/api/portal/me", member);
+    const withToken = (method: string, path: string, secret: string, body?: unknown) =>
+      handler({
+        rawPath: path,
+        rawQueryString: "",
+        requestContext: { http: { method } },
+        headers: { authorization: `Bearer ${secret}` },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }) as unknown as Promise<{ statusCode: number; body: string }>;
+
+    expect((await call(handler, "POST", "/api/portal/me/tokens", member, { name: "", days: 30 })).status).toBe(400);
+    expect((await call(handler, "POST", "/api/portal/me/tokens", member, { name: "Sync", days: 400 })).status).toBe(400);
+    const made = await call(handler, "POST", "/api/portal/me/tokens", member, { name: "Nightly sync", days: 30 });
+    expect(made.status).toBe(200);
+    expect(made.body.token).toMatch(/^rgl_pat_[A-Za-z0-9_-]{43}$/);
+    // Only a hash of the secret is kept.
+    expect(JSON.stringify([...db.others.entries()])).not.toContain(made.body.token);
+    const listed = await call(handler, "GET", "/api/portal/me/tokens", member);
+    expect(listed.body).toEqual([{ id: made.body.id, name: "Nightly sync", created: made.body.created, expires: made.body.expires }]);
+    expect(Date.parse(made.body.expires) - Date.parse(made.body.created)).toBe(30 * 86_400_000);
+
+    // The token is the member: their portal, and nothing more.
+    const me = await withToken("GET", "/api/portal/me", made.body.token);
+    expect(me.statusCode).toBe(200);
+    expect(JSON.parse(me.body)).toMatchObject({ email: member.email, role: "viewer" });
+    expect((await withToken("GET", "/api/portal/activity", made.body.token)).statusCode).toBe(403);
+    // It can't make, revoke or delete anything of the account's.
+    expect((await withToken("POST", "/api/portal/me/tokens", made.body.token, { name: "Child", days: 1 })).statusCode).toBe(403);
+    expect((await withToken("DELETE", `/api/portal/me/tokens/${made.body.id}`, made.body.token)).statusCode).toBe(403);
+    expect((await withToken("DELETE", "/api/portal/me", made.body.token)).statusCode).toBe(403);
+    // Someone else can't see or revoke it.
+    expect((await call(handler, "GET", "/api/portal/me/tokens", admin)).body).toEqual([]);
+    expect((await call(handler, "DELETE", `/api/portal/me/tokens/${made.body.id}`, admin)).status).toBe(404);
+    // A made-up token is refused.
+    expect((await withToken("GET", "/api/portal/me", "rgl_pat_nope")).statusCode).toBe(401);
+
+    // Revoked: it stops at once, and both steps are in the log.
+    expect((await call(handler, "DELETE", `/api/portal/me/tokens/${made.body.id}`, member)).status).toBe(204);
+    expect((await withToken("GET", "/api/portal/me", made.body.token)).statusCode).toBe(401);
+    expect((await call(handler, "GET", "/api/portal/me/tokens", member)).body).toEqual([]);
+    const log = (await call(handler, "GET", "/api/portal/activity", admin)).body as { action: string; target?: { name?: string } }[];
+    expect(log.slice(0, 2).map((a) => [a.action, a.target?.name])).toEqual([
+      ["token.revoke", "Nightly sync"],
+      ["token.create", "Nightly sync"],
+    ]);
+
+    // A member who leaves takes their tokens' access with them.
+    const again = await call(handler, "POST", "/api/portal/me/tokens", member, { name: "Again", days: 1 });
+    const users = (await call(handler, "GET", "/api/portal/users", admin)).body as { id: string; email: string }[];
+    expect((await call(handler, "DELETE", `/api/portal/users/${users.find((u) => u.email === member.email)!.id}`, admin)).status).toBe(204);
+    expect((await withToken("GET", "/api/portal/me", again.body.token)).statusCode).not.toBe(200);
+  });
+
   it("archives every activity entry and answers a period from the archive, past the latest 300", async () => {
     const { handler, db } = setup({ auditTable: "audit" });
     await call(handler, "GET", "/api/portal/me", admin);
@@ -825,6 +882,21 @@ describe("Add Data API", () => {
     expect((await raw("GET", "/api/access", stranger)).statusCode).toBe(401);
     const cleared = await raw("DELETE", "/api/access");
     expect(cleared.cookies?.every((c) => c.includes("Path=/restricted/field-notes/") && c.endsWith("Max-Age=0"))).toBe(true);
+
+    // Signed links for desktop tools: anyone who may see it, 1 to 7 days, for that folder only; logged.
+    const links = await call(handler, "POST", "/api/portal/items/survey/links", member, { days: 7 });
+    expect(links.status).toBe(200);
+    expect(links.body.query).toMatch(/^Policy=[^&]+&Signature=[^&]+&Key-Pair-Id=K123$/);
+    const policy = JSON.parse(
+      Buffer.from(links.body.query.split("&")[0].slice(7).replace(/-/g, "+").replace(/_/g, "=").replace(/~/g, "/"), "base64").toString(),
+    );
+    expect(policy.Statement[0].Resource).toBe("https://*/restricted/field-notes/*");
+    expect(policy.Statement[0].Condition.DateLessThan["AWS:EpochTime"] * 1000).toBe(Date.parse(links.body.expires));
+    expect(Date.parse(links.body.expires) - Date.now()).toBeGreaterThan(6.9 * 86_400_000);
+    expect((await call(handler, "POST", "/api/portal/items/survey/links", member, { days: 8 })).status).toBe(400);
+    expect((await call(handler, "POST", "/api/portal/items/survey/links", stranger, { days: 1 })).status).not.toBe(200);
+    expect((await call(handler, "POST", "/api/portal/items/parks/links", admin, { days: 1 })).status).toBe(409);
+    expect((await call(handler, "GET", "/api/portal/activity", admin)).body[0]).toMatchObject({ action: "item.links", target: { id: "survey" }, detail: "7" });
 
     // Its details still edit, in restricted/.
     expect((await call(handler, "PATCH", "/api/portal/items/survey/details", admin, { title: "Field survey 2" })).status).toBe(204);

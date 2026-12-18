@@ -5,6 +5,7 @@ import { claimMembership, createPortalEngine, emptyPortalState, itemDetailsField
 import { MAP_ID_RE, narrowerLayers, widenLayers } from "./maps.mjs";
 import { createPortalStore } from "./portal-store.mjs";
 import { newEntries } from "./audit.mjs";
+import { LINK_MAX_DAYS } from "./cookies.mjs";
 
 export { emptyPortalState };
 
@@ -122,6 +123,7 @@ const ROUTES = [
   ["POST", "/roles", (e, _p, _q, b) => e.saveRole({ ...b, id: undefined })],
   ["PUT", `/roles/${seg}`, (e, [id], _q, b) => e.saveRole({ ...b, id })],
   ["DELETE", `/roles/${seg}`, (e, [id]) => e.deleteRole(id)],
+  ["POST", `/items/${itemSeg}/links`, (e, [id], _q, b) => fileLinks(e, id, b)],
   ["GET", "/activity", async (e, _p, q) => activityFrom(e, sinceOf(q.get("since")))],
   // A dataset's files: the engine says who may, index.mjs does the work (a worker job, or the catalog editor).
   ["DELETE", `/items/${itemSeg}`, (e, [id]) => catalogJob(e, id, "delete")],
@@ -273,6 +275,17 @@ async function basemapUpload(engine, body) {
 export const CATALOG_HEALTH = Symbol("catalog health");
 /** Marks an answer carrying the portal's own counts, to which index.mjs adds the catalog's. */
 export const CATALOG_USAGE = Symbol("catalog usage");
+
+/** Marks an answer asking index.mjs for signed links to a protected dataset's files: { id, days }. */
+export const FILE_LINKS = Symbol("file links");
+
+/** Anyone who may see the dataset may link its files, for 1 to LINK_MAX_DAYS days. */
+function fileLinks(engine, id, body) {
+  if (!engine.canSeeItem(id)) throw new PortalHttpError(404, "That dataset doesn't exist or isn't shared with you.");
+  const days = body?.days;
+  if (!Number.isInteger(days) || days < 1 || days > LINK_MAX_DAYS) throw new PortalHttpError(400, `Links last 1 to ${LINK_MAX_DAYS} days.`);
+  return { [FILE_LINKS]: { id, days } };
+}
 
 /** Marks an answer that index.mjs completes from the activity archive: { since, kept }. */
 export const ACTIVITY_ARCHIVE = Symbol("activity archive");

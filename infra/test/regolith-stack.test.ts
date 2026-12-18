@@ -467,7 +467,8 @@ describe("RegolithStack", () => {
       const statements = (api![1].Properties!.PolicyDocument as { Statement: { Action: unknown; Resource: unknown }[] }).Statement;
       const dynamo = statements.filter((st) => JSON.stringify(st.Action).includes("dynamodb:"));
       expect(dynamo).toHaveLength(2);
-      expect(dynamo[0]!.Action).toEqual(["dynamodb:GetItem", "dynamodb:PutItem"]);
+      // Delete: revoking an access token (lambda/api/tokens.mjs).
+      expect(dynamo[0]!.Action).toEqual(["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"]);
       expect(JSON.stringify(dynamo[0]!.Resource)).toMatch(/AddDataPortalTable/);
       // The activity archive: written in batches and read by month, nothing else.
       expect(dynamo[1]!.Action).toEqual(["dynamodb:BatchWriteItem", "dynamodb:Query"]);

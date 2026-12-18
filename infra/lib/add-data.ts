@@ -421,7 +421,9 @@ export class AddData extends Construct {
     // Saved web maps (maps/<id>.json): read, written and deleted only through the API, which checks sharing.
     work.grantReadWrite(fn, "maps/*");
     work.grantDelete(fn, "maps/*");
-    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["dynamodb:GetItem", "dynamodb:PutItem"], resources: [portalTable.tableArn] }));
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"], resources: [portalTable.tableArn] }),
+    );
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["dynamodb:BatchWriteItem", "dynamodb:Query"], resources: [auditTable.tableArn] }));
     fn.addToRolePolicy(
       new iam.PolicyStatement({

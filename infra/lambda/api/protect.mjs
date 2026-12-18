@@ -4,7 +4,7 @@
 // protected/<id>.json. This module reads those records, gives each person cookies for the protected datasets they
 // may see, and puts those datasets back into the catalog documents that person is served.
 import { posix } from "node:path";
-import { RESTRICTED_PREFIX, restrictedPath, signedCookies } from "./cookies.mjs";
+import { RESTRICTED_PREFIX, restrictedPath, signedCookies, signedQuery } from "./cookies.mjs";
 
 export const RECORDS_PREFIX = "protected/";
 const RECORDS_TTL_MS = 10_000;
@@ -55,6 +55,12 @@ export function createProtection(aws, settings, now = () => Date.now()) {
       if (!visible.length || !settings.cookieKeyParameter || !settings.cookieKeyPairId || !aws.getParameter) return [];
       privateKey ??= await aws.getParameter(settings.cookieKeyParameter);
       return signedCookies({ itemIds: visible.map((r) => r.path), host: "*", keyPairId: settings.cookieKeyPairId, privateKey });
+    },
+    /** A signed query for one protected dataset's files, `days` long (the caller checked who may see it). */
+    async links(record, days) {
+      if (!settings.cookieKeyParameter || !settings.cookieKeyPairId || !aws.getParameter) return null;
+      privateKey ??= await aws.getParameter(settings.cookieKeyParameter);
+      return signedQuery({ itemId: record.path, keyPairId: settings.cookieKeyPairId, privateKey, days, now: new Date(now()) });
     },
     /** Cookies that clear every protected folder's cookies (sign-out). */
     async clearCookies() {

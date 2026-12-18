@@ -52,7 +52,13 @@ the stack's `AdminEmail`; an unverified email matches nothing. A disabled member
 - **Work bucket** (Add Data uploads and job status): private and encrypted; uploads expire after 3 days and job records
   after 30. The browser uploads with presigned URLs for named files, at most 50 files of 5 GB each per request.
 - **Portal table** (members, groups, sharing, activity): DynamoDB, encrypted at rest by AWS, written with a version
-  check so two administrators can't overwrite each other.
+  check so two administrators can't overwrite each other. It also holds access tokens as SHA-256 hashes only.
+- **Activity archive**: every activity entry, in its own DynamoDB table, kept until `ActivityRetentionDays` passes
+  (by default until the stack is deleted). Organization > Activity downloads it as CSV.
+- **Access tokens** (Account > Access tokens): for scripts and tools that can't sign in, sent as
+  `Authorization: Bearer rgl_pat_...`. A token acts as the member who made it for 1 to 365 days, until revoked, or until
+  the member leaves; it can't make or revoke tokens or delete the account. Like any API key it skips two-step sign-in, so give it the
+  shortest life that works. Made and revoked tokens are in the activity log.
 - **Protected datasets** (opt-in in the share dialog) move to `restricted/`, served only with a CloudFront signed cookie
   per dataset ([sharing.md](sharing.md#protected-files)). A dataset that is only listed narrowly
   ([sharing.md](sharing.md#who-finds-a-dataset)) keeps its files public to anyone with a link. Web maps are shared all
@@ -107,7 +113,8 @@ are **off**; turn them on in your account if your policies require them.
 
 ## Known gaps
 
-- Protected files: access ends when the 15-minute cookies run out, not at once; a Portolan CLI push of a protected
+- Protected files: access ends when the 15-minute cookies run out, not at once; a signed file link works until it
+  runs out (7 days at the most); a Portolan CLI push of a protected
   collection would publish it publicly.
 - Cognito emails come from AWS's shared sender (50 a day) unless `SignInEmailFrom` names your own SES address.
 - The activity archive is deleted with the stack: download it from Organization > Activity first. Entries are
