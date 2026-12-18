@@ -23,6 +23,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   Uploaded files are served at /basemaps/ to everyone who can open the site; a file no basemap names any more is removed
   a day after upload. The catalog bucket now also accepts presigned PUTs from the browser (CORS), and the API may write,
   list and delete basemaps/ only.
+- regolith-ui v0.67.0: Organization > Catalog grades the catalog after the Portolan catalog rubric (five areas a
+  program can check, capped by the check's errors), and the catalog check keeps each rule's wording and who can fix it.
 
 ### Fixed
 

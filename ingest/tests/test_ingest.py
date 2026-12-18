@@ -424,6 +424,26 @@ class CatalogJobTests(unittest.TestCase):
         }
         self.assertEqual([f["severity"] for f in health_findings(report)], ["error", "info"])
 
+    def test_findings_keep_the_rule_wording_and_who_can_fix_it(self):
+        report = {
+            "data": {
+                "findings": [
+                    {
+                        "severity": "warning",
+                        "rule_id": "PTL-AST-010",
+                        "message": "asset 'data' has no description",
+                        "path": "parks/collection.json",
+                        "requirement": "Give the asset a title and a description.",
+                        "remediation": "instruct",
+                    },
+                    {"severity": "info", "message": "m", "path": "catalog.json", "remediation": "whatever"},
+                ]
+            }
+        }
+        first, second = health_findings(report)
+        self.assertEqual((first["requirement"], first["remediation"]), ("Give the asset a title and a description.", "instruct"))
+        self.assertNotIn("remediation", second)
+
 
 class ReplaceTests(unittest.TestCase):
     def test_a_new_version_takes_the_old_data_file_s_name(self):
