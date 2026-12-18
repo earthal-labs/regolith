@@ -118,7 +118,21 @@ export class AddData extends Construct {
       description:
         "Cognito only. Required: everyone signs in with a code from an authenticator app as well as their password, and sets the app up at their next sign-in. With your own provider, set this in the provider.",
     });
-    this.parameters = [signIn, adminEmail, signInMfa, oidcIssuer, oidcClientId, oidcScopes].map((p) => p.logicalId);
+    const emailFrom = new CfnParameter(stack, "SignInEmailFrom", {
+      type: "String",
+      default: "",
+      allowedPattern: "^$|^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+      constraintDescription: "an email address, or blank",
+      description:
+        "Cognito only, optional. Send sign-in and invitation emails from this address through your own Amazon SES (in this region), instead of AWS's shared sender, which allows 50 a day. Verify the address or its domain in SES first, and move SES out of its sandbox to email anyone. Blank: the shared sender.",
+    });
+    const emailIdentity = new CfnParameter(stack, "SignInEmailIdentity", {
+      type: "String",
+      default: "",
+      description:
+        "Cognito only, optional. The SES identity that address belongs to, when you verified its domain (example.org) rather than the address itself. Blank: the address.",
+    });
+    this.parameters = [signIn, adminEmail, signInMfa, emailFrom, emailIdentity, oidcIssuer, oidcClientId, oidcScopes].map((p) => p.logicalId);
 
     const useCognito = new CfnCondition(stack, "UseCognito", { expression: Fn.conditionEquals(signIn.valueAsString, "Cognito") });
     const useOidc = new CfnCondition(stack, "UseOidc", { expression: Fn.conditionEquals(signIn.valueAsString, "OIDC") });
@@ -146,6 +160,23 @@ export class AddData extends Construct {
     const cfnPool = pool.node.defaultChild as cognito.CfnUserPool;
     cfnPool.mfaConfiguration = Fn.conditionIf(mfaOn.logicalId, "ON", "OFF").toString();
     cfnPool.enabledMfas = Fn.conditionIf(mfaOn.logicalId, ["SOFTWARE_TOKEN_MFA"], Aws.NO_VALUE) as unknown as string[];
+    // Your own sender (SignInEmailFrom): Cognito sends through the account's SES identity. Switching back and forth is an
+    // in-place update of the pool.
+    const ownSender = new CfnCondition(stack, "OwnEmailSender", { expression: Fn.conditionNot(Fn.conditionEquals(emailFrom.valueAsString, "")) });
+    const identity = Fn.conditionIf(
+      new CfnCondition(stack, "EmailIdentityGiven", { expression: Fn.conditionNot(Fn.conditionEquals(emailIdentity.valueAsString, "")) }).logicalId,
+      emailIdentity.valueAsString,
+      emailFrom.valueAsString,
+    ).toString();
+    cfnPool.emailConfiguration = Fn.conditionIf(
+      ownSender.logicalId,
+      {
+        EmailSendingAccount: "DEVELOPER",
+        From: emailFrom.valueAsString,
+        SourceArn: Fn.join("", ["arn:", Aws.PARTITION, ":ses:", Aws.REGION, ":", Aws.ACCOUNT_ID, ":identity/", identity]),
+      },
+      { EmailSendingAccount: "COGNITO_DEFAULT" },
+    ) as unknown as cognito.CfnUserPool.EmailConfigurationProperty;
     // The hosted sign-in page's address must be unique in the region; the stack's id makes it so.
     const domain = pool.addDomain("Domain", {
       cognitoDomain: { domainPrefix: Fn.join("-", ["regolith", Fn.select(2, Fn.split("/", Aws.STACK_ID))]) },

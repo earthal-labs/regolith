@@ -433,11 +433,14 @@ describe("RegolithStack", () => {
       "CatalogOnDelete",
       "CertificateArn",
       "DomainName",
+      "MonthlyBudget",
       "OidcClientId",
       "OidcIssuer",
       "OidcScopes",
       "PriceClass",
       "SignIn",
+      "SignInEmailFrom",
+      "SignInEmailIdentity",
       "SignInMfa",
       "SiteTitle",
       "WebAclArn",
@@ -575,6 +578,22 @@ describe("RegolithStack", () => {
       expect(text).toContain('"s3:prefix":["catalog","catalog/*","restricted/*"]');
       expect(text).not.toContain('"/basemaps/');
       expect(text).not.toMatch(/"s3:\*"|"cloudfront:\*"|"ecs:\*"/);
+    });
+
+    it("sends sign-in emails through the account's own SES only when SignInEmailFrom is set", () => {
+      const pool = ofType("AWS::Cognito::UserPool")[0]![1];
+      const config = JSON.stringify(pool.Properties!.EmailConfiguration);
+      expect(config).toContain("OwnEmailSender");
+      expect(config).toContain('"EmailSendingAccount":"DEVELOPER"');
+      expect(config).toContain('"EmailSendingAccount":"COGNITO_DEFAULT"');
+      expect(json.Parameters.SignInEmailFrom).toMatchObject({ Default: "" });
+    });
+
+    it("makes a cost alarm only when MonthlyBudget is above 0, emailing the first admin", () => {
+      const [, budget] = ofType("AWS::Budgets::Budget")[0]!;
+      expect(budget.Condition).toBe("HasBudget");
+      expect(JSON.stringify(budget.Properties)).toContain('{"Ref":"AdminEmail"}');
+      expect(json.Parameters.MonthlyBudget).toMatchObject({ Default: 0 });
     });
 
     it("lets the API read only the cookie signing key's parameter, for protected datasets", () => {

@@ -16,6 +16,7 @@ import {
   TagManager,
   type StackProps,
 } from "aws-cdk-lib";
+import * as budgets from "aws-cdk-lib/aws-budgets";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
@@ -170,6 +171,14 @@ export class RegolithStack extends Stack {
       description:
         "Most requests per second the portal API takes from everyone together before it answers 429 (busy). Caps what a flood of requests can cost. Signed-out page loads are mostly answered from CloudFront's cache and don't count.",
     });
+    const monthlyBudget = new CfnParameter(this, "MonthlyBudget", {
+      type: "Number",
+      default: 0,
+      minValue: 0,
+      description:
+        "Optional. US dollars a month. Above 0, AWS Budgets emails the first admin when this AWS account's costs reach 80% of it, and when they are forecast to pass it. 0: no alarm.",
+    });
+    const hasBudget = new CfnCondition(this, "HasBudget", { expression: Fn.conditionNot(Fn.conditionEquals(monthlyBudget.valueAsString, "0")) });
     this.templateOptions.metadata = {
       "AWS::CloudFormation::Interface": {
         ParameterGroups: [
@@ -178,9 +187,12 @@ export class RegolithStack extends Stack {
           { Label: { default: "Publishing" }, Parameters: [writerPrincipal.logicalId] },
           {
             Label: { default: "Add Data sign-in" },
-            Parameters: ["SignIn", "AdminEmail", "SignInMfa", "OidcIssuer", "OidcClientId", "OidcScopes"],
+            Parameters: ["SignIn", "AdminEmail", "SignInMfa", "SignInEmailFrom", "SignInEmailIdentity", "OidcIssuer", "OidcClientId", "OidcScopes"],
           },
-          { Label: { default: "Advanced" }, Parameters: [priceClass.logicalId, "ApiRequestsPerSecond", webAclArn.logicalId, catalogOnDelete.logicalId] },
+          {
+            Label: { default: "Advanced" },
+            Parameters: [priceClass.logicalId, "ApiRequestsPerSecond", monthlyBudget.logicalId, webAclArn.logicalId, catalogOnDelete.logicalId],
+          },
         ],
         ParameterLabels: {
           [siteTitle.logicalId]: { default: "Site title" },
@@ -190,6 +202,9 @@ export class RegolithStack extends Stack {
           [certificateArn.logicalId]: { default: "Certificate ARN (us-east-1)" },
           ApiRequestsPerSecond: { default: "API requests per second (limit)" },
           SignInMfa: { default: "Two-step sign-in (Cognito)" },
+          SignInEmailFrom: { default: "Send sign-in emails from (your SES)" },
+          SignInEmailIdentity: { default: "SES identity, if a domain" },
+          [monthlyBudget.logicalId]: { default: "Monthly cost alarm (USD)" },
           [webAclArn.logicalId]: { default: "Web ACL ARN (from a CloudFront pricing plan)" },
           [writerPrincipal.logicalId]: { default: "Who may publish (account ID or role ARN)" },
           SignIn: { default: "Sign-in for Add Data" },
@@ -456,6 +471,24 @@ export class RegolithStack extends Stack {
       cookieKey: { parameterName: cookieKey.parameterName, parameterArn: cookieKey.parameterArn, keyPairId: cookiePublicKey.ref },
     });
     apiAddress.domain = addData.apiDomain;
+
+    // ---- Cost alarm (MonthlyBudget) -----------------------------------------------------------------------------
+    // The whole AWS account's monthly cost, since a stack's own costs only show in Budgets once its tags are turned on
+    // as cost allocation tags. Emails the first admin at 80% of actual cost and at 100% of forecast.
+    const notify = (threshold: number, notificationType: "ACTUAL" | "FORECASTED") => ({
+      notification: { comparisonOperator: "GREATER_THAN", notificationType, threshold, thresholdType: "PERCENTAGE" },
+      subscribers: [{ subscriptionType: "EMAIL", address: Fn.ref("AdminEmail") }],
+    });
+    const budget = new budgets.CfnBudget(this, "CostBudget", {
+      budget: {
+        budgetName: Fn.join("-", [Aws.STACK_NAME, "monthly"]),
+        budgetType: "COST",
+        timeUnit: "MONTHLY",
+        budgetLimit: { amount: monthlyBudget.valueAsNumber, unit: "USD" },
+      },
+      notificationsWithSubscribers: [notify(80, "ACTUAL"), notify(100, "FORECASTED")],
+    });
+    budget.cfnOptions.condition = hasBudget;
 
     // ---- Viewer ---------------------------------------------------------------------------------------------
     const viewerConfig = {

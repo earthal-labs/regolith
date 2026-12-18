@@ -109,7 +109,5 @@ are **off**; turn them on in your account if your policies require them.
 
 - Protected files: access ends when the 15-minute cookies run out, not at once; a Portolan CLI push of a protected
   collection would publish it publicly.
-- The ingest image is pulled by release tag from GitHub's container registry, not by digest.
-- Cognito emails come from AWS's shared sender (50 a day). Give the user pool your own email sending (Amazon SES) for
-  more, and for invitations from your own address.
+- Cognito emails come from AWS's shared sender (50 a day) unless `SignInEmailFrom` names your own SES address.
 - There is no audit log export: the Activity page keeps the latest 300 events.

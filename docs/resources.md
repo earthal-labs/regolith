@@ -173,6 +173,7 @@ Helpers CloudFormation runs during deploys and deletes. They do nothing in betwe
 
 | Resource | Type | Purpose | Cost | When the stack is deleted |
 | --- | --- | --- | --- | --- |
+| Monthly cost alarm | `AWS::Budgets::Budget` | Only with MonthlyBudget above 0: emails the first admin when the account's monthly AWS costs reach 80% of it, or are forecast to pass it. | Free: a budget without actions, and its email notices, cost nothing. | Deleted. |
 | Delete site function | `AWS::Lambda::Function` | Runs only when an administrator uses Delete site: marks the catalog for deletion if asked, then asks CloudFormation to delete the stack. | Runs only during deploys or deletes: effectively free. | Deleted. |
 | Delete site function role | `AWS::IAM::Role` | Lets the Delete site function start this stack's delete as the site remover role, and tag the catalog bucket for deletion when asked. | Free. | Deleted. |
 | Delete site function permissions | `AWS::IAM::Policy` | This stack's DeleteStack, passing the site remover role, and the catalog bucket only. | Free. | Deleted. |
