@@ -29,6 +29,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   map; a raster item in another projection used to draw nothing.
 - regolith-ui v0.69.0: no change for Regolith sites (the library adds site settings and a starter for sites without a
   backend).
+- regolith-ui v0.70.0: map buttons in the site's language and basemap place names in the reader's language where the
+  tiles carry them; on phones the item page's band fits the screen and description tables scroll instead of squeezing.
 
 ### Added
 
