@@ -30,7 +30,7 @@ export default defineConfig({
         },
         { label: "Data", items: ["add-data", "publishing", "sample-catalog"] },
         { label: "People", items: ["sharing"] },
-        { label: "Running a stack", items: ["security", "privacy", "traffic", "resources"] },
+        { label: "Running a stack", items: ["organization", "security", "privacy", "traffic", "resources"] },
         {
           label: "Contributing",
           items: ["ci", { label: "Changelog", link: "https://github.com/earthal-labs/regolith/blob/main/CHANGELOG.md" }],
