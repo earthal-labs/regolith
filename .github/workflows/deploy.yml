@@ -7,8 +7,9 @@ name: Deploy
 #   AWS_DEPLOY_ROLE_ARN  the role from infra/bootstrap/github-deploy.yaml. Unset = this workflow does nothing.
 #   AWS_REGION           optional, default us-east-1.
 #   DEPLOY_PRODUCTION    set to "false" to stop at staging (the live stack is then only deployed by running this workflow by hand).
-# Repository secret:
+# Repository secrets:
 #   ADMIN_EMAIL          the staging stack's first admin (a secret so it stays out of the public logs).
+#   STAGING_SMOKE_TOKEN  optional: an access token made on the staging site, for the signed-in smoke test. Unset = it skips itself.
 on:
   workflow_run:
     workflows: [CI]
@@ -42,6 +43,8 @@ jobs:
       (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      viewer: ${{ steps.address.outputs.viewer }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,11 +66,37 @@ jobs:
         run: node scripts/seed-staging.mjs cdk-outputs.json
       - name: Smoke test staging
         run: node scripts/smoke.mjs cdk-outputs.json --expect-catalog
+      - name: Staging's address, for the signed-in test
+        id: address
+        run: node scripts/smoke-signed-in.mjs cdk-outputs.json --address >> "$GITHUB_OUTPUT"
       - name: Install receipt for RegolithStaging
         # Everything the stack holds, in the run summary. Names and ARNs left out: Actions logs are public.
         # Needs the deploy role's ListStackResources (infra/bootstrap/github-deploy.yaml); until that is applied, it only warns.
         continue-on-error: true
         run: node scripts/receipt.mjs --stack RegolithStaging --hide-ids >> "$GITHUB_STEP_SUMMARY"
+
+  # What only a signed-in member can do, on staging: publish a dataset, protect its files, open them with signed cookies
+  # and a signed link, delete it (docs/ci.md). It runs beside the live deploy without holding it up, and its failure
+  # doesn't fail the run yet: it is new, and has to prove itself on a real stack first. It gets no AWS access.
+  staging-signed-in:
+    needs: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Signed-in smoke test of staging
+        env:
+          SMOKE_TOKEN: ${{ secrets.STAGING_SMOKE_TOKEN }}
+          VIEWER: ${{ needs.staging.outputs.viewer }}
+        run: node scripts/smoke-signed-in.mjs --viewer "$VIEWER"
 
   production:
     needs: staging

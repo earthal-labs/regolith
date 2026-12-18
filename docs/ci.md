@@ -6,7 +6,7 @@ Every change that merges to `main` ships itself:
 2. **Deploy** (`deploy.yml`) starts only when CI passed on that commit. It deploys the **staging** stack (`RegolithStaging`),
    puts the sample catalog in it if it is empty, and runs the smoke test. If that passes, it deploys the **live** stack
    (`Regolith`) and runs the smoke test again. A failure stops the run there, so a change that breaks staging never reaches
-   the live stack.
+   the live stack. Beside the live deploy, the signed-in smoke test runs on staging.
 3. **Release** (`release.yml`) tags the commit `vX.Y.Z` and publishes a GitHub release when the merge bumped `version` in
    `package.json` (notes from that version's CHANGELOG section), and publishes the worker image for that tag.
 
@@ -27,7 +27,29 @@ workflows running on this repository's `main` branch.
 
 Run it against any stack from your own computer: `pnpm smoke --viewer https://dxxxx.cloudfront.net/`.
 
-It doesn't sign in (that needs a real account and password), add data, or test phones.
+It doesn't sign in, add data, or test phones.
+
+## The signed-in smoke test
+
+`node scripts/smoke-signed-in.mjs` checks what only a member can do, on staging, with an access token in place of a
+password:
+
+- Add Data publishes a small dataset (two points), and it appears in the public catalog;
+- sharing it with the organization with "Protect its files too" moves its files behind sign-in: a signed-out visitor is
+  refused them at the old address and the new one, and the catalog they read no longer names the dataset;
+- the member's catalog still links it, the cookies the API hands them open its files, and so does a signed link;
+- making it public moves the files back, and deleting it removes it.
+
+It takes about ten minutes (four worker jobs), so it runs beside the live deploy rather than before it. For now a
+failure shows on its own job (`staging-signed-in`) without failing the run or stopping the live deploy: it is new, and
+becomes a gate once it has passed on staging a few times. It removes its own dataset, and one an earlier run left
+behind. Each run adds a few entries to staging's activity log. It doesn't test signing in with a password, two-step
+sign-in, or phones.
+
+To turn it on, sign in to the staging site, make an access token on **Account, Access tokens** (a member whose role
+may add data; up to 365 days), and add it as the repository secret `STAGING_SMOKE_TOKEN`. Without the secret the test
+skips itself. Run it by hand with `SMOKE_TOKEN=rgl_pat_... node scripts/smoke-signed-in.mjs --viewer https://dxxxx.cloudfront.net/`;
+use a staging stack, since it publishes and deletes a dataset.
 
 ## One-time setup
 
@@ -55,15 +77,20 @@ in that account through CloudFormation. The trust policy (main branch of this re
 anyone who can merge to `main` can deploy. Use a dedicated account for anything more sensitive, or bootstrap CDK with a
 narrower `--cloudformation-execution-policies`.
 
-### 2. Repository variables and a secret
+### 2. Repository variables and secrets
 
-Settings, Secrets and variables, Actions. On the **Secrets** tab, add `ADMIN_EMAIL`: the staging stack's first admin (Cognito
-emails it a temporary password). It is a secret so it stays out of the public logs. On the **Variables** tab:
+Settings, Secrets and variables, Actions. On the **Secrets** tab:
+
+| Secret                | Value                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `ADMIN_EMAIL`         | The staging stack's first admin (Cognito emails it a temporary password). A secret so it stays out of the public logs.   |
+| `STAGING_SMOKE_TOKEN` | Optional; an access token made on the staging site, for the signed-in smoke test (above). Add it after the first deploy. |
+
+On the **Variables** tab:
 
 | Variable              | Value                                                                          |
 | --------------------- | ------------------------------------------------------------------------------ |
 | `AWS_DEPLOY_ROLE_ARN` | The `DeployRoleArn` output above. Without it the Deploy workflow does nothing. |
-| `ADMIN_EMAIL`         | The staging stack's first admin (Cognito emails it a temporary password).      |
 | `AWS_REGION`          | Optional; `us-east-1` by default.                                              |
 | `DEPLOY_PRODUCTION`   | Optional; `false` stops every run at staging (see below).                      |
 

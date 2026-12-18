@@ -23,6 +23,10 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- A signed-in smoke test for staging (`scripts/smoke-signed-in.mjs`, [docs/ci.md](docs/ci.md)): with an access token it
+  publishes a small dataset, protects its files, checks they are refused without access and open with the member's
+  cookies and a signed link, opens them again and deletes the dataset. It runs after each staging deploy once the
+  `STAGING_SMOKE_TOKEN` secret is set, and doesn't block the live deploy yet.
 - Error pages: a link to a map, dataset or group that is missing or not shared shows "not found" (the same page for
   both), members' pages ask to sign in or say there is no access, and administrators can reword each page on
   Organization > Site > Error pages (regolith-ui v0.76.0).
