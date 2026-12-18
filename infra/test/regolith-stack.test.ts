@@ -233,6 +233,8 @@ describe("RegolithStack", () => {
           Match.objectLike({ PathPattern: "/catalog/*.json", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/catalog/*items.parquet", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/catalog/*", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
+          // The organization's own basemap files, for everyone (Organization > Site > Basemaps).
+          Match.objectLike({ PathPattern: "/basemaps/*", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/restricted/*.json", TrustedKeyGroups: [{ Ref: Match.stringLikeRegexp("CookieKeyGroup") }] }),
           Match.objectLike({ PathPattern: "/restricted/*items.parquet", TrustedKeyGroups: [{ Ref: Match.stringLikeRegexp("CookieKeyGroup") }] }),
           Match.objectLike({ PathPattern: "/restricted/*", TrustedKeyGroups: [{ Ref: Match.stringLikeRegexp("CookieKeyGroup") }] }),
@@ -348,6 +350,7 @@ describe("RegolithStack", () => {
       "/catalog/*.json",
       "/catalog/*items.parquet",
       "/catalog/*",
+      "/basemaps/*",
       "/restricted/*.json",
       "/restricted/*items.parquet",
       "/restricted/*",
@@ -357,6 +360,7 @@ describe("RegolithStack", () => {
     // Portolan rewrites items.parquet in place on every push, so it must not get the data files' day-long cache.
     expect(behaviors[1]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
     expect(behaviors[2]!.CachePolicyId.Ref).toMatch(/^CatalogCachePolicy/);
+    expect(behaviors[3]!.CachePolicyId.Ref).toMatch(/^CatalogCachePolicy/);
   });
 
   it("tells browsers to revalidate catalog JSON, so a reload shows an item edit at once, and to keep data files an hour", () => {
@@ -380,7 +384,7 @@ describe("RegolithStack", () => {
     for (const path of ["/catalog/*.json", "/catalog/*items.parquet", "/restricted/*.json", "/restricted/*items.parquet"]) {
       expect(policyFor[path]).toMatch(/^CatalogJsonHeadersPolicy/);
     }
-    for (const path of ["/catalog/*", "/restricted/*"]) expect(policyFor[path]).toMatch(/^CatalogHeadersPolicy/);
+    for (const path of ["/catalog/*", "/basemaps/*", "/restricted/*"]) expect(policyFor[path]).toMatch(/^CatalogHeadersPolicy/);
   });
 
   it("creates the writer role only when WriterPrincipal is set, scoped to catalog/ and this distribution", () => {

@@ -27,6 +27,8 @@ export const SIGN_IN = ["Cognito", "OIDC", "None"] as const;
 export interface AddDataProps {
   catalogBucket: s3.IBucket;
   catalogPrefix: string;
+  /** Where the organization's own basemap files go in the catalog bucket (served at /<prefix>/). */
+  basemapsPrefix: string;
   distribution: cloudfront.Distribution;
   distributionArn: string;
   siteTitle: string;
@@ -342,6 +344,7 @@ export class AddData extends Construct {
         // Item details edits (PATCH /api/portal/items/:id/details) rewrite a dataset's collection.json.
         CATALOG_BUCKET: catalogBucket.bucketName,
         CATALOG_PREFIX: props.catalogPrefix,
+        BASEMAPS_PREFIX: props.basemapsPrefix,
         DISTRIBUTION_ID: distribution.distributionId,
       },
     });
@@ -375,6 +378,18 @@ export class AddData extends Construct {
     // A dataset's new picture from its item page: written only into a thumbnails/ folder inside the catalog.
     fn.addToRolePolicy(
       new iam.PolicyStatement({ actions: ["s3:PutObject"], resources: [catalogBucket.arnForObjects(`${props.catalogPrefix}/*/thumbnails/*`)] }),
+    );
+    // Organization > Site > Basemaps: administrators' .pmtiles files go into basemaps/ through presigned URLs (which
+    // carry this permission), and files no saved basemap names any more are removed after a day.
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ["s3:PutObject", "s3:DeleteObject"], resources: [catalogBucket.arnForObjects(`${props.basemapsPrefix}/*`)] }),
+    );
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["s3:ListBucket"],
+        resources: [catalogBucket.bucketArn],
+        conditions: { StringLike: { "s3:prefix": [`${props.basemapsPrefix}/*`] } },
+      }),
     );
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["cloudfront:CreateInvalidation"], resources: [props.distributionArn] }));
     fn.addToRolePolicy(

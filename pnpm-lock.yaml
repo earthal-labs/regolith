@@ -33,8 +33,8 @@ importers:
   infra:
     dependencies:
       '@earthal-labs/regolith-ui':
-        specifier: github:earthal-labs/regolith-ui#v0.65.0
-        version: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/54651198766809d9dc43b2bab96a05b454c27a44(@types/react@19.3.3)(maplibre-gl@6.22.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: github:earthal-labs/regolith-ui#v0.66.0
+        version: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/cd0dd04c102fc4f25f566b6cc4d83319ff6b9618(@types/react@19.3.3)(maplibre-gl@6.22.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       aws-cdk-lib:
         specifier: ^2.279.0
         version: 2.279.0(constructs@10.8.1)
@@ -67,8 +67,8 @@ importers:
   viewer:
     dependencies:
       '@earthal-labs/regolith-ui':
-        specifier: github:earthal-labs/regolith-ui#v0.65.0
-        version: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/54651198766809d9dc43b2bab96a05b454c27a44(@types/react@19.3.3)(maplibre-gl@6.22.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: github:earthal-labs/regolith-ui#v0.66.0
+        version: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/cd0dd04c102fc4f25f566b6cc4d83319ff6b9618(@types/react@19.3.3)(maplibre-gl@6.22.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: ^1.91.0
         version: 1.91.0(@types/react@19.3.3)(react@19.3.1)
@@ -186,9 +186,9 @@ packages:
     resolution: {integrity: sha512-mE7CnaDw8d6YZeACu9N6OVAI/XJ0G4QmWGBfQ0jC+1UOvZheAwPeygLhDZ1sCce9lR4q/NuCfa4r6Jqs86Mgcg==}
     engines: {node: '>=6.9.0'}
 
-  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/54651198766809d9dc43b2bab96a05b454c27a44':
-    resolution: {tarball: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/54651198766809d9dc43b2bab96a05b454c27a44}
-    version: 0.65.0
+  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/cd0dd04c102fc4f25f566b6cc4d83319ff6b9618':
+    resolution: {tarball: https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/cd0dd04c102fc4f25f566b6cc4d83319ff6b9618}
+    version: 0.66.0
     engines: {node: '>=20'}
     hasBin: true
     peerDependencies:
@@ -484,6 +484,10 @@ packages:
 
   '@petamoriken/float16@3.9.3':
     resolution: {integrity: sha512-8awtpHXCx/bNpFt4mt2xdkgtgVvKqty8VbjHI/WWWQuEw+KLzFot3f4+LkQY9YmOtq7A5GdOnqoIC8Pdygjk2g==}
+
+  '@protomaps/basemaps@5.7.2':
+    resolution: {integrity: sha512-K1Yk6bWdULulYg+R2QRVXx4NzJZan5YQhpejEG0c1/sXruJrfPIPZuakpf3jwAgVmjIRVQwAv+yRafDeN0aaUQ==}
+    hasBin: true
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
     resolution: {integrity: sha512-XvouOmCwiV6erLhn4u3gtzT3RE/tXmtG+0HS4r7t1sbUmSLzK4ZUsi8/dexfb/jGEgmjdh+9vWjsOz6pjpHw0Q==}
@@ -1788,9 +1792,10 @@ snapshots:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
 
-  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/54651198766809d9dc43b2bab96a05b454c27a44(@types/react@19.3.3)(maplibre-gl@6.22.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@earthal-labs/regolith-ui@https://codeload.github.com/earthal-labs/regolith-ui/tar.gz/cd0dd04c102fc4f25f566b6cc4d83319ff6b9618(@types/react@19.3.3)(maplibre-gl@6.22.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@geomatico/maplibre-cog-protocol': 0.10.0(maplibre-gl@6.22.0(@types/react@19.3.3)(react@19.3.1))
+      '@protomaps/basemaps': 5.7.2
       geotiff: 3.0.5
       hyparquet: 1.35.1
       hyparquet-compressors: 1.1.5
@@ -2015,6 +2020,8 @@ snapshots:
   '@oxc-project/types@0.161.0': {}
 
   '@petamoriken/float16@3.9.3': {}
+
+  '@protomaps/basemaps@5.7.2': {}
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
     optional: true

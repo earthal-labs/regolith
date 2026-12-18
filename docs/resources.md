@@ -38,7 +38,7 @@ Your published data and its catalog, in one private S3 bucket.
 
 | Resource | Type | Purpose | Cost | When the stack is deleted |
 | --- | --- | --- | --- | --- |
-| Catalog bucket | `AWS::S3::Bucket` | Holds the published catalog (catalog/), restricted datasets (restricted/) and the website's files (viewer/). Private: only CloudFront reads it. Replaced or deleted files are kept 30 days so a mistake can be undone. | Billed per GB stored, including 30 days of old versions, and per request. This is the main cost of an idle stack. | Kept, with your data, unless CatalogOnDelete is Delete. |
+| Catalog bucket | `AWS::S3::Bucket` | Holds the published catalog (catalog/), restricted datasets (restricted/), the organization's own basemap files (basemaps/, served to everyone) and the website's files (viewer/). Private: only CloudFront reads it. Replaced or deleted files are kept 30 days so a mistake can be undone. | Billed per GB stored, including 30 days of old versions, and per request. This is the main cost of an idle stack. | Kept, with your data, unless CatalogOnDelete is Delete. |
 | Catalog bucket policy | `AWS::S3::BucketPolicy` | Refuses plain HTTP, and lets this stack's CloudFront distribution (and nothing else) read the bucket. | Free. | Deleted. |
 
 ## Website and CDN (`website`)
@@ -105,7 +105,7 @@ Members, groups, sharing, saved maps and Add Data, behind CloudFront at /api/.
 | --- | --- | --- | --- | --- |
 | Portal table | `AWS::DynamoDB::Table` | Members, roles, groups, sharing and the Home page's featured content. On-demand, with point-in-time recovery. | Nothing while idle beyond a few KB of storage and its backups; billed per request. | Deleted with the stack. |
 | API function | `AWS::Lambda::Function` | Checks sign-in tokens and answers /api/: members, groups, sharing, saved maps, uploads and Add Data jobs. | Nothing while idle; billed per request and run time. | Deleted. |
-| API role | `AWS::IAM::Role` | The API's permissions: the portal table, jobs/, maps/ and uploads/ in the work bucket, starting the ingest task, and inviting users. | Free. | Deleted. |
+| API role | `AWS::IAM::Role` | The API's permissions: the portal table, jobs/, maps/ and uploads/ in the work bucket, basemaps/ in the catalog bucket, starting the ingest task, and inviting users. | Free. | Deleted. |
 | API permissions | `AWS::IAM::Policy` | The API role's permissions, each limited to this stack's own resources. | Free. | Deleted. |
 | API logs | `AWS::Logs::LogGroup` | API errors and requests. | Billed per GB of log data written and stored; kept 30 days. Usually cents a month. | Deleted. |
 | HTTP API | `AWS::ApiGatewayV2::Api` | Hands /api/ requests from CloudFront to the API function. | Nothing while idle; billed per million requests. | Deleted. |

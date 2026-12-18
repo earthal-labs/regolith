@@ -557,6 +557,46 @@ describe("Add Data API", () => {
     expect(Object.keys(files)).toHaveLength(1);
   });
 
+  it("gives administrators a presigned upload for a basemap file, and removes files no basemap names after a day", async () => {
+    const day = 24 * 3600 * 1000;
+    const listed = [
+      { key: "basemaps/aaaa1111-city.pmtiles", modified: Date.now() - 3 * day },
+      { key: "basemaps/bbbb2222-old.pmtiles", modified: Date.now() - 3 * day },
+      { key: "basemaps/cccc3333-fresh.pmtiles", modified: Date.now() - 1000 },
+    ];
+    const removed: string[] = [];
+    const { handler } = setup(
+      { basemapsPrefix: "basemaps" },
+      {
+        catalogUploadUrl: (key: string) => `https://catalog.s3.amazonaws.com/${key}?X-Amz-Signature=x`,
+        listCatalog: async () => listed,
+        deleteCatalogFile: async (key: string) => void removed.push(key),
+      },
+    );
+    const ok = await call(handler, "POST", "/api/portal/basemaps", admin, { name: "My City.pmtiles", size: 1024 });
+    expect(ok.status).toBe(200);
+    expect(ok.body.url).toMatch(/^\/basemaps\/[0-9a-f]{8}-my-city\.pmtiles$/);
+    expect(ok.body.upload).toBe(`https://catalog.s3.amazonaws.com${ok.body.url}?X-Amz-Signature=x`);
+    expect(ok.body.headers).toEqual({ "content-type": "application/octet-stream" });
+    // Wrong kind, empty, too large, or not an administrator.
+    expect((await call(handler, "POST", "/api/portal/basemaps", admin, { name: "city.mbtiles", size: 10 })).status).toBe(400);
+    expect((await call(handler, "POST", "/api/portal/basemaps", admin, { name: "city.pmtiles", size: 0 })).status).toBe(400);
+    expect((await call(handler, "POST", "/api/portal/basemaps", admin, { name: "planet.pmtiles", size: 6 * 1024 ** 3 })).status).toBe(413);
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+    expect((await call(handler, "POST", "/api/portal/basemaps", viewer, { name: "city.pmtiles", size: 10 })).status).toBe(403);
+    // Saving the site's basemaps keeps the files they name and fresh uploads; older unnamed files go.
+    removed.length = 0;
+    const featured = (await call(handler, "GET", "/api/portal/featured", admin)).body;
+    const saved = await call(handler, "PUT", "/api/portal/featured", admin, {
+      ...featured,
+      map: { basemaps: [{ id: "city", title: "City", url: "/basemaps/aaaa1111-city.pmtiles" }], allowOnlineBasemaps: false },
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body.map).toMatchObject({ allowOnlineBasemaps: false, basemaps: [{ id: "city", url: "/basemaps/aaaa1111-city.pmtiles" }] });
+    expect(removed).toEqual(["basemaps/bbbb2222-old.pmtiles"]);
+  });
+
   it("tells anyone who owns a dataset and lets an administrator hand it to another member", async () => {
     const { handler } = setup();
     const me = (await call(handler, "GET", "/api/portal/me", admin)).body;

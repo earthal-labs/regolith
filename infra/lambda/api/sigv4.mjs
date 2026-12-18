@@ -23,7 +23,7 @@ function signingKey(secret, day, region, service) {
   return hmac(hmac(hmac(hmac("AWS4" + secret, day), region), service), "aws4_request");
 }
 
-function canonicalQuery(params) {
+export function canonicalQuery(params) {
   return Object.keys(params)
     .sort()
     .map((k) => `${encode(k)}=${encode(params[k])}`)
