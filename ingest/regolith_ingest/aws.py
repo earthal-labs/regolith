@@ -33,6 +33,9 @@ class AwsStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.s3.download_file(bucket, key, str(path))
 
+    def upload(self, bucket: str, key: str, path: Path, content_type: str) -> None:
+        self.s3.upload_file(str(path), bucket, key, ExtraArgs={"ContentType": content_type})
+
     def list_keys(self, bucket: str, prefix: str) -> list[str]:
         keys: list[str] = []
         for page in self.s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
