@@ -1,8 +1,7 @@
-# Deploying Regolith by hand (milestone 1)
+# Deploy
 
-These are the steps to put a Regolith stack in an AWS account from your own computer and test it. They were
-first followed in December 2026 from Windows with an SSO profile. Report anything that differs from what's
-written here. Day to day, GitHub Actions deploys `main` to a staging stack and then the live one: see [ci.md](ci.md).
+These are the steps to put a Regolith stack in an AWS account from your own computer. They work from Windows, macOS
+and Linux, with access keys or an SSO profile. Report anything that differs from what's written here.
 
 Time: about 15 minutes the first time, most of it waiting for CloudFront.
 
@@ -33,7 +32,7 @@ Store alias that answers to `python3` without being Python. Set `PYTHON` to choo
 
 ## 2. Choose a region
 
-Any region works; CloudFront is global. `us-east-1` is the suggested first region (not decided yet). Set it for
+Any region works; CloudFront is global. `us-east-1` is a good first choice. Set it for
 the session:
 
 ```bash
@@ -76,7 +75,7 @@ deploy takes 5 to 10 minutes, mostly CloudFront.
 `AdminEmail` is required the first time (later deploys reuse it); the rest are optional:
 
 ```bash
-pnpm stack:deploy --parameters AdminEmail=you@example.com --parameters SiteTitle="Olympia test" --parameters CatalogOnDelete=Delete
+pnpm stack:deploy --parameters AdminEmail=you@example.com --parameters SiteTitle="Example maps" --parameters CatalogOnDelete=Delete
 ```
 
 The Add Data worker runs a prebuilt image (`ghcr.io/earthal-labs/regolith-ingest:main`, published by GitHub Actions), so you don't
@@ -123,7 +122,7 @@ first time), and follow the four steps. Details in [add-data.md](add-data.md).
 Or from a folder on your computer:
 
 ```bash
-portolan init --title "Olympia test" --license CC-BY-4.0
+portolan init --title "Example maps" --license CC-BY-4.0
 portolan add roads/roads.parquet       # GeoParquet; see Portolan's docs for other formats
 portolan push s3://<CatalogBucketName>/catalog
 ```
@@ -133,16 +132,6 @@ To try the stack without data of your own, push the sample catalog instead: see 
 Use the `PublishCommand` output for the last line. Portolan uses your AWS credentials (`--profile` if needed).
 Then reload `ViewerUrl`.
 
-**Check after the first push:** `catalog.json` should be at `s3://<bucket>/catalog/catalog.json`. The viewer
-expects it there. Portolan's docs show pushing to `s3://bucket/prefix` but don't spell out the remote layout,
-so confirm it once:
-
-```bash
-aws s3 ls s3://<CatalogBucketName>/catalog/
-```
-
-If `catalog.json` lands somewhere else, tell the deploy thread; it's a one-line change.
-
 **Caching:** CloudFront keeps catalog JSON for 60 seconds and data files (PMTiles, COG, GeoParquet) for a day, unless
 the upload sets `Cache-Control`. Details in [publishing.md](publishing.md). To see a change at once:
 
@@ -150,7 +139,7 @@ the upload sets `Cache-Control`. Details in [publishing.md](publishing.md). To s
 aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/catalog/*"
 ```
 
-## 7. What to test
+## 7. Check it works
 
 - [ ] `ViewerUrl` shows the "no catalog yet" page before any push, with the right push command.
 - [ ] After a push, the map lists the collections and draws them (vector via PMTiles or GeoParquet, rasters via COG).
@@ -164,7 +153,7 @@ aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/
 - [ ] With `WriterPrincipal` set to your own account ID: assume `WriterRoleArn`, `portolan push` works, and writing outside `catalog/` is refused.
 - [ ] Add Data: sign in at `AddDataUrl`; a non-admin user is refused; upload a GeoParquet or a zipped shapefile, check it, publish it, and
       it appears in the portal within a minute with your name as publisher. Then add a raster as a new time step of an existing dataset.
-- [ ] Add Data from a URL and from a REST feature service (FeatureServer). A URL to a private address (e.g. `https://10.0.0.1/x.tif`) is refused.
+- [ ] Add Data from a URL and from a REST feature service. A URL to a private address (e.g. `https://10.0.0.1/x.tif`) is refused.
 - [ ] Updating: change `SiteTitle` with `pnpm stack:deploy --parameters SiteTitle=New`, reload, the title changes and the data is untouched.
 
 ## 8. Delete

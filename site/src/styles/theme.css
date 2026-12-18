@@ -1,0 +1,11 @@
+/* regolith-ui's default accent (--rgl-accent), so the docs look like a Regolith site. */
+:root {
+  --sl-color-accent-low: #e8eff8;
+  --sl-color-accent: #1d5fb8;
+  --sl-color-accent-high: #0f3466;
+}
+:root[data-theme="dark"] {
+  --sl-color-accent-low: #10284a;
+  --sl-color-accent: #5b93dd;
+  --sl-color-accent-high: #cfe0f6;
+}

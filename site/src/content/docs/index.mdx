@@ -1,0 +1,46 @@
+---
+title: Regolith
+description: A complete GIS portal in your own AWS account, from one CloudFormation stack.
+template: splash
+hero:
+  title: A GIS portal in your own AWS account
+  tagline: A searchable catalog, item pages, shareable maps, sign-in, members and groups, from one CloudFormation stack.
+  image:
+    alt: Regolith
+    light: ../../assets/brand/regolith-logo.svg
+    dark: ../../assets/brand/regolith-logo-dark.svg
+  actions:
+    - text: Deploy it
+      link: deploy/
+      icon: right-arrow
+    - text: Try a live demo
+      link: https://earthal-labs.github.io/regolith-ui/demo/
+      variant: minimal
+      icon: external
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+
+Regolith serves everything from files in S3: there are no servers or databases to look after, and when nobody is using
+it, it costs close to nothing. Your data is stored as a [Portolan](https://github.com/portolan-sdi/portolan-spec)
+catalog (GeoParquet, PMTiles and COG, indexed with STAC), so any STAC client or desktop GIS can read it too. It is open
+source and free to self-host. The [live demo](https://earthal-labs.github.io/regolith-ui/demo/) is the same site with no
+backend at all, on GitHub Pages; the [component gallery](https://earthal-labs.github.io/regolith-ui/gallery/) shows every
+piece it is built from.
+
+![The home page of a Regolith site: a search box, recently updated datasets and the catalog.](/regolith/images/regolith-home.jpg)
+
+<CardGrid>
+  <Card title="One stack, no servers" icon="rocket">
+    S3 holds the catalog, CloudFront serves it, and the site is static files.
+  </Card>
+  <Card title="Your data stays yours" icon="seti:lock">
+    It lives in your account, in open formats, and the bucket outlives the stack.
+  </Card>
+  <Card title="Add data from the browser" icon="add-document">
+    Upload files or connect a service, and a four-step wizard publishes it.
+  </Card>
+  <Card title="People and permissions" icon="seti:users">
+    Built-in sign-in or any OpenID Connect provider, with roles, groups and sharing.
+  </Card>
+</CardGrid>

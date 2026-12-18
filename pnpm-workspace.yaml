@@ -1,6 +1,7 @@
 packages:
   - viewer
   - infra
+  - site
 
 # regolith-ui is installed from a git tag and built by its own `prepare` script.
 onlyBuiltDependencies:

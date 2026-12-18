@@ -1,19 +1,19 @@
-# AGENTS.md — Regolith sample: daily temperature
+# AGENTS.md: Regolith sample, daily temperature
 
-Guidance for AI agents and LLMs working with this catalog. This file supplements the README with practical, agent-oriented notes. Replace the prompts below with real content; delete anything that does not apply.
-
-## Overview
-
-<!-- What this catalog publishes and how it is organized. -->
+Notes for AI agents working with this catalog. It is a test fixture: three made-up daily temperature grids over
+Washington State. The values are synthetic, not observations or a forecast.
 
 ## Collections
 
-<!-- Brief description of each collection, with pointers to their AGENTS.md. -->
+- `daily-temperature/`: one item per day (2026-12-01 to 2026-12-03), each a single-band Cloud Optimized GeoTIFF.
+  See its `AGENTS.md`.
 
-## Data access patterns
+## Data access
 
-<!-- Base URLs / object-store paths, CRS conventions, and code examples. -->
+Read `catalog.json`, follow its child link to `daily-temperature/collection.json`, and each item's `data` asset.
+Published to a Regolith stack, the catalog is at `<ViewerUrl>/catalog/catalog.json`. Files are served with byte
+ranges, so COG readers fetch only the tiles they need.
 
-## License
+## Licence
 
-<!-- License information for the catalog's data. -->
+CC0-1.0.

@@ -1,6 +1,6 @@
 # Publishing to a Regolith stack
 
-How catalog data gets into a stack from outside it: a person with Portolan CLI, or a scheduled pipeline. Like the rest of the stack, none of this has been run in AWS yet.
+How catalog data gets into a stack from outside it: a person with Portolan CLI, or a scheduled pipeline.
 
 ## Catalog data from a pipeline (the writer role)
 

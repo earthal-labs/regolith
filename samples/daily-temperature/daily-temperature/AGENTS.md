@@ -1,27 +1,24 @@
-# AGENTS.md — Daily Temperature
-
-Guidance for AI agents and LLMs working with this collection. This file supplements the README with practical, agent-oriented notes. Replace the prompts below with real content; delete anything that does not apply.
+# AGENTS.md: daily temperature (synthetic)
 
 ## Overview
 
-<!-- What this collection contains and when to use it. -->
+Daily mean temperature in °C over Washington State (-124.8, 45.5, -116.9, 49.0), one grid per day for
+2026-12-01 to 2026-12-03. Made up for testing time maps: a west-to-east gradient with a band that drifts south each
+day. Do not use it for analysis.
 
 ## Accessing the data
 
-<!-- Working code to load the data (e.g. DuckDB SQL, Python). -->
+Each item folder holds `temperature.tif` (the `data` asset, a 64 x 40 COG in EPSG:3857, one band, °C) and
+`temperature.thumb.jpg` (the `thumbnail` asset). `items.parquet` indexes the items.
 
-## Schema & field notes
+```python
+import rasterio
 
-<!-- Field names, types, meanings, and any coded or sentinel values. -->
+with rasterio.open("2026-12-01/temperature.tif") as grid:
+    celsius = grid.read(1)
+```
 
-## Data quality & usage notes
+## Usage notes
 
-<!-- Privacy suppressions, known quirks, CRS/units, and other caveats. -->
-
-## Example queries
-
-<!-- Practical, working analysis examples. -->
-
-## Related collections
-
-<!-- Cross-references and join keys to complementary collections. -->
+- Items differ only by `datetime`; a viewer shows them as one layer with a time slider.
+- Colouring comes from `render:colormap_name` and the band statistics on each item.
