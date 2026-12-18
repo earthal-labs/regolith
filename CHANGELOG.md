@@ -33,8 +33,11 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 - Five more interface languages: Chinese (Simplified), Arabic, Portuguese, Japanese and Hindi, beside English, German,
   French and Spanish. Arabic reads right to left: the layout mirrors, while maps, time sliders and colour ramps stay as
   they are. German, French and Spanish were read through again, dates and numbers follow the chosen language, and a
-  page no longer shows English for a moment while its language loads (regolith-ui v0.79.0). Add Data and
-  Organization > Deployment are still in English in every language.
+  page no longer shows English for a moment while its language loads (regolith-ui v0.79.0).
+- Add Data, Organization > Deployment, Delete site and the first page of a new site are in all nine languages too
+  (they were English in every language), with the default home headline and the Deployment tab's name. In Arabic a
+  field for a web address keeps the address left to right (regolith-ui v0.80.1). What the server and Portolan say in
+  their own words is still English: an error's detail, a check's findings and the descriptions in the resource list.
 - A signed-in smoke test for staging (`scripts/smoke-signed-in.mjs`, [docs/ci.md](docs/ci.md)): with an access token it
   publishes a small dataset, protects its files, checks they are refused without access and open with the member's
   cookies and a signed link, opens them again and deletes the dataset. It runs after each staging deploy once the

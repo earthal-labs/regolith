@@ -19,25 +19,37 @@ import {
 } from "@earthal-labs/regolith-ui";
 import { AlertTriangle, Check, CircleAlert, Cloud, Globe, Info, Link2, Server, Table2, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { waitForJob, type Api, type DatasetSummary, type Finding, type JobRequest, type JobStatus, type SourceType } from "./api";
-import { LICENCES, slugify } from "./licences";
+import type { TextKey } from "../i18n/en";
+import { useText, type Text } from "../i18n/text";
+import { ApiError, waitForJob, type Api, type DatasetSummary, type Finding, type JobRequest, type JobStatus, type SourceType } from "./api";
+import { LICENCES, licenceLabel, slugify } from "./licences";
 
 type StepId = "source" | "check" | "details" | "review";
-const STEPS: { id: StepId; label: string }[] = [
-  { id: "source", label: "Source" },
-  { id: "check", label: "Check" },
-  { id: "details", label: "Details" },
-  { id: "review", label: "Add" },
+const STEPS: { id: StepId; label: TextKey }[] = [
+  { id: "source", label: "step.source" },
+  { id: "check", label: "step.check" },
+  { id: "details", label: "step.details" },
+  { id: "review", label: "step.add" },
 ];
 
-const SOURCES: { type: SourceType; label: string; hint: string; icon: ReactNode }[] = [
-  { type: "upload", label: "Your device", hint: "Shapefile, GeoPackage, GeoJSON, CSV, GeoTIFF, GeoParquet", icon: <Upload size={20} aria-hidden="true" /> },
-  { type: "url", label: "A file on the web", hint: "A link to one file or a .zip", icon: <Link2 size={20} aria-hidden="true" /> },
-  { type: "arcgis", label: "Feature service", hint: "REST FeatureServer, MapServer or ImageServer", icon: <Server size={20} aria-hidden="true" /> },
-  { type: "wfs", label: "WFS service", hint: "OGC Web Feature Service layers", icon: <Globe size={20} aria-hidden="true" /> },
-  { type: "carto", label: "Carto", hint: "Tables from a Carto account", icon: <Table2 size={20} aria-hidden="true" /> },
-  { type: "external", label: "Link without copying", hint: "Cloud-native data that stays where it is", icon: <Cloud size={20} aria-hidden="true" /> },
+/** A source's name and hint: a key of the text table, or `name` for words that stay as they are (a product, file formats). */
+const SOURCES: { type: SourceType; label: TextKey | { name: string }; hint: TextKey | { name: string }; icon: ReactNode }[] = [
+  {
+    type: "upload",
+    label: "source.upload",
+    hint: { name: "Shapefile, GeoPackage, GeoJSON, CSV, GeoTIFF, GeoParquet" },
+    icon: <Upload size={20} aria-hidden="true" />,
+  },
+  { type: "url", label: "source.url", hint: "source.url.hint", icon: <Link2 size={20} aria-hidden="true" /> },
+  { type: "arcgis", label: "source.service", hint: "source.service.hint", icon: <Server size={20} aria-hidden="true" /> },
+  { type: "wfs", label: "source.wfs", hint: "source.wfs.hint", icon: <Globe size={20} aria-hidden="true" /> },
+  { type: "carto", label: { name: "Carto" }, hint: "source.carto.hint", icon: <Table2 size={20} aria-hidden="true" /> },
+  { type: "external", label: "source.external", hint: "source.external.hint", icon: <Cloud size={20} aria-hidden="true" /> },
 ];
+const words = (text: TextKey | { name: string }, t: Text) => (typeof text === "string" ? t(text) : text.name);
+
+/** What went wrong, in the reader's language where the viewer wrote the message; the server's own words otherwise. */
+const errorText = (e: unknown, t: Text) => (e instanceof ApiError && e.text ? t(e.text.key, e.text.values) : (e as Error).message);
 
 export interface CatalogDataset {
   id: string;
@@ -84,10 +96,15 @@ const emptyDetails: Details = {
   appendTo: "",
 };
 
-const formatBytes = (n: number) =>
-  n < 1024 ** 2 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`;
+/** A size in the language's own digits and decimal mark; the unit letters are the same everywhere. */
+function formatBytes(n: number, locale: string): string {
+  const number = (value: number, digits: number) => value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  if (n < 1024 ** 2) return `${number(Math.max(1, Math.round(n / 1024)), 0)} KB`;
+  return n < 1024 ** 3 ? `${number(n / 1024 ** 2, 1)} MB` : `${number(n / 1024 ** 3, 2)} GB`;
+}
 
 export function AddDataWizard({ api, datasets, datasetHref, update }: AddDataWizardProps) {
+  const t = useText();
   const startDetails: Details = update ? { ...emptyDetails, mode: "replace", appendTo: update } : emptyDetails;
   const [step, setStep] = useState<StepId>("source");
   const [source, setSource] = useState<SourceType>("upload");
@@ -150,7 +167,7 @@ export function AddDataWizard({ api, datasets, datasetHref, update }: AddDataWiz
         setLayers((done.result.layers ?? []).filter((l) => !l.skipped).map((l) => l.id));
       }
     } catch (e) {
-      if ((e as Error).name !== "AbortError") setError((e as Error).message);
+      if ((e as Error).name !== "AbortError") setError(errorText(e, t));
     } finally {
       setBusy(false);
     }
@@ -180,7 +197,7 @@ export function AddDataWizard({ api, datasets, datasetHref, update }: AddDataWiz
       const { id } = await api.startJob(req);
       await waitForJob(api, id, setPublish, abort.current.signal);
     } catch (e) {
-      if ((e as Error).name !== "AbortError") setError((e as Error).message);
+      if ((e as Error).name !== "AbortError") setError(errorText(e, t));
     } finally {
       setBusy(false);
     }
@@ -211,19 +228,19 @@ export function AddDataWizard({ api, datasets, datasetHref, update }: AddDataWiz
 
   const index = STEPS.findIndex((s) => s.id === step);
   const titleOf: Record<StepId, string> = {
-    source: "Where is the data?",
-    check: source === "external" ? "Nothing to check" : "What Portolan found",
-    details: "Describe the dataset",
-    review: publish?.state === "succeeded" ? "Added to the catalog" : "Add to the catalog",
+    source: t("source.title"),
+    check: t(source === "external" ? "check.title.none" : "check.title"),
+    details: t("details.title"),
+    review: t(publish?.state === "succeeded" ? "review.title.done" : "review.title"),
   };
 
   return (
     <div className="regolith-add">
       <Stepper
-        steps={STEPS}
+        steps={STEPS.map((s) => ({ id: s.id, label: t(s.label) }))}
         current={index}
         complete={publish?.state === "succeeded"}
-        label="Add data steps"
+        label={t("step.label")}
         onStepClick={busy || publish ? undefined : (i) => setStep(STEPS[i]!.id)}
       />
       <section className="regolith-add__panel" aria-labelledby="add-step-title">
@@ -232,8 +249,8 @@ export function AddDataWizard({ api, datasets, datasetHref, update }: AddDataWiz
         </h2>
 
         {error ? (
-          <Notice kind="error" title="That didn't work" onDismiss={() => setError(null)}>
-            {error}
+          <Notice kind="error" title={t("add.failed")} onDismiss={() => setError(null)}>
+            <bdi>{error}</bdi>
           </Notice>
         ) : null}
 
@@ -261,44 +278,44 @@ export function AddDataWizard({ api, datasets, datasetHref, update }: AddDataWiz
         <div className="regolith-add__nav">
           {publish?.state === "succeeded" ? (
             <>
-              <Button onClick={reset}>Add more data</Button>
+              <Button onClick={reset}>{t("nav.addMore")}</Button>
               <ButtonLink variant="primary" href={datasetHref(details.mode !== "new" ? details.appendTo : details.id)}>
-                View the dataset
+                {t("nav.view")}
               </ButtonLink>
             </>
           ) : (
             <>
               {index > 0 && !(step === "review" && busy) ? (
                 <Button variant="quiet" onClick={() => setStep(STEPS[index - 1]!.id)} disabled={busy && step !== "check"}>
-                  Back
+                  {t("nav.back")}
                 </Button>
               ) : null}
               {step === "source" ? (
                 <Button variant="primary" disabled={!sourceReady} onClick={() => (source === "external" ? setStep("check") : void runCheck())}>
-                  Next
+                  {t("nav.next")}
                 </Button>
               ) : step === "check" ? (
                 inspect?.state === "failed" ? (
                   <Button variant="primary" onClick={() => void runCheck()}>
-                    Try again
+                    {t("nav.retry")}
                   </Button>
                 ) : (
                   <Button variant="primary" disabled={!checkReady} onClick={() => setStep("details")}>
-                    Next
+                    {t("nav.next")}
                   </Button>
                 )
               ) : step === "details" ? (
                 <Button variant="primary" disabled={!detailsReady} onClick={() => setStep("review")}>
-                  Next
+                  {t("nav.next")}
                 </Button>
               ) : (
                 <ActionButton
                   kind="primary"
                   onClick={runPublish}
                   disabled={busy || publish?.state === "running" || publish?.state === "queued"}
-                  busyLabel="Adding"
+                  busyLabel={t("nav.adding")}
                 >
-                  {publish?.state === "failed" ? "Try again" : "Add to catalog"}
+                  {t(publish?.state === "failed" ? "nav.retry" : "nav.add")}
                 </ActionButton>
               )}
             </>
@@ -326,29 +343,31 @@ function SourceStep(props: {
   setUrl: (u: string) => void;
 }) {
   const { source, setSource, files, setFiles, url, setUrl, uploadOnly } = props;
+  const t = useText();
   const chosen = SOURCES.find((s) => s.type === source)!;
   return (
     <>
       {uploadOnly ? null : (
         <RadioGroup
-          label="Source"
+          label={t("step.source")}
           hideLabel
           variant="cards"
           value={source}
           onChange={setSource}
-          options={SOURCES.map((s) => ({ value: s.type, label: s.label, description: s.hint, media: s.icon }))}
+          options={SOURCES.map((s) => ({ value: s.type, label: words(s.label, t), description: words(s.hint, t), media: s.icon }))}
         />
       )}
       {source === "upload" ? (
-        <FileDrop
-          files={files}
-          onChange={setFiles}
-          maxSize={5 * 1024 ** 3}
-          hint="A shapefile's .shp, .dbf, .shx and .prj go together, or zip them. Up to 5 GB a file."
-        />
+        <FileDrop files={files} onChange={setFiles} maxSize={5 * 1024 ** 3} hint={t("source.upload.rule")} />
       ) : (
         <TextField
-          label={source === "external" ? "Link to the data" : source === "url" ? "Link to the file" : `${chosen.label} URL`}
+          label={
+            source === "external"
+              ? t("source.link.data")
+              : source === "url"
+                ? t("source.link.file")
+                : t("source.link.service", { name: words(chosen.label, t) })
+          }
           value={url}
           onChange={setUrl}
           inputMode="url"
@@ -363,11 +382,7 @@ function SourceStep(props: {
                     ? "https://… or s3://bucket/path/*.parquet"
                     : "https://example.gov/data/parcels.zip"
           }
-          hint={
-            source === "external"
-              ? "The catalog points at the data where it is. Nothing is copied, so it must already be cloud-native (GeoParquet, COG, PMTiles)."
-              : "Regolith fetches it from AWS, so it must be public."
-          }
+          hint={t(source === "external" ? "source.external.rule" : "source.fetch.rule")}
         />
       )}
     </>
@@ -384,34 +399,35 @@ function CheckStep(props: {
   busy: boolean;
 }) {
   const { source, progress, status, layers, setLayers } = props;
+  const t = useText();
   if (source === "external") {
-    return <p className="regolith-add__lead">Linked data isn't downloaded, so there is nothing to convert. Portolan checks the link when it adds it.</p>;
+    return <p className="regolith-add__lead">{t("check.linked")}</p>;
   }
   const uploading = source === "upload" && progress && progress.loaded < progress.total && !status;
   return (
     <>
       {source === "upload" && progress ? (
         <ProgressBar
-          label={progress.loaded >= progress.total ? "Uploaded" : "Uploading"}
+          label={t(progress.loaded >= progress.total ? "check.uploaded" : "check.uploading")}
           value={progress.total ? progress.loaded / progress.total : 1}
-          text={`${formatBytes(progress.loaded)} of ${formatBytes(progress.total)}`}
+          text={t("check.progress", { loaded: formatBytes(progress.loaded, t.locale), total: formatBytes(progress.total, t.locale) })}
           status={progress.loaded >= progress.total ? "success" : "progress"}
         />
       ) : null}
-      {!uploading ? <JobSteps status={status} waitingLabel="Starting Portolan (this takes about a minute)" /> : null}
+      {!uploading ? <JobSteps status={status} /> : null}
       {status?.state === "failed" ? (
-        <Notice kind="error" title="Portolan couldn't read this">
-          {status.error}
+        <Notice kind="error" title={t("check.failed")}>
+          <bdi>{status.error}</bdi>
         </Notice>
       ) : null}
       {status?.state === "succeeded" && status.result.layers ? (
         <fieldset className="regolith-layers">
-          <legend>Layers to add</legend>
+          <legend>{t("check.layers")}</legend>
           {status.result.layers.map((l) => (
             <Checkbox
               key={l.id}
               label={l.name}
-              description={l.skipped ? l.reason || "Portolan skips this layer" : undefined}
+              description={l.skipped ? l.reason || t("check.layerSkipped") : undefined}
               checked={layers.includes(l.id)}
               disabled={l.skipped}
               onChange={(on) => setLayers(on ? [...layers, l.id] : layers.filter((x) => x !== l.id))}
@@ -425,8 +441,8 @@ function CheckStep(props: {
             <DatasetFacts key={d.id} dataset={d} />
           ))}
           {status.result.skipped?.length ? (
-            <Notice kind="info" title="Left out">
-              Portolan doesn't read {status.result.skipped.join(", ")}, so {status.result.skipped.length === 1 ? "it stays" : "they stay"} out of the catalog.
+            <Notice kind="info" title={t("check.leftOut")}>
+              {t("check.leftOut.body", { names: status.result.skipped.join(", "), n: status.result.skipped.length })}
             </Notice>
           ) : null}
           <Findings findings={Object.values(status.result.findings ?? {}).flat()} />
@@ -436,23 +452,41 @@ function CheckStep(props: {
   );
 }
 
-function JobSteps({ status, waitingLabel }: { status: JobStatus | null; waitingLabel: string }) {
+/** The ingest task's steps by id, so their names read in the reader's language. A step this viewer doesn't know keeps the task's own label. */
+const STEP_TEXT: Record<string, TextKey> = {
+  fetch: "job.step.fetch",
+  convert: "job.step.convert",
+  describe: "job.step.describe",
+  check: "job.step.check",
+  publish: "job.step.publish",
+};
+
+function JobSteps({ status }: { status: JobStatus | null }) {
+  const t = useText();
   if (!status || status.state === "queued" || !status.steps.length) {
     return (
       <p className="regolith-job__waiting" role="status">
-        <Spinner size="sm" /> {waitingLabel}
+        <Spinner size="sm" /> {t("job.starting")}
       </p>
     );
   }
   return (
-    <ol className="regolith-job" aria-label="Progress">
+    <ol className="regolith-job" aria-label={t("job.progress")}>
       {status.steps.map((s) => (
         <li key={s.id} className={`regolith-job__step regolith-job__step--${s.state}`}>
           <span className="regolith-job__mark" aria-hidden="true">
             {s.state === "done" ? <Check size={16} /> : s.state === "running" ? <Spinner size="sm" /> : s.state === "failed" ? <X size={16} /> : null}
           </span>
-          <span>{s.label}</span>
-          <VisuallyHidden>{s.state === "done" ? " (done)" : s.state === "running" ? " (in progress)" : s.state === "failed" ? " (failed)" : ""}</VisuallyHidden>
+          <span>{STEP_TEXT[s.id] ? t(STEP_TEXT[s.id]!) : s.label}</span>
+          <VisuallyHidden>
+            {s.state === "done"
+              ? ` (${t("job.done")})`
+              : s.state === "running"
+                ? ` (${t("job.running")})`
+                : s.state === "failed"
+                  ? ` (${t("job.failed")})`
+                  : ""}
+          </VisuallyHidden>
         </li>
       ))}
     </ol>
@@ -460,14 +494,16 @@ function JobSteps({ status, waitingLabel }: { status: JobStatus | null; waitingL
 }
 
 function DatasetFacts({ dataset }: { dataset: DatasetSummary }) {
+  const t = useText();
   const facts: [string, ReactNode][] = [];
-  facts.push(["Type", dataset.kind === "raster" ? "Raster (Cloud-optimized GeoTIFF)" : dataset.kind === "vector" ? "Vector (GeoParquet)" : "Table"]);
-  if (dataset.featureCount != null) facts.push([dataset.kind === "vector" ? "Features" : "Rows", dataset.featureCount.toLocaleString()]);
-  if (dataset.geometryTypes?.length) facts.push(["Geometry", dataset.geometryTypes.join(", ")]);
-  if (dataset.items) facts.push(["Items", dataset.items.toLocaleString()]);
-  if (dataset.bbox?.length === 4) facts.push(["Extent", dataset.bbox.map((n) => n.toFixed(2)).join(", ")]);
+  facts.push([t("facts.type"), t(dataset.kind === "raster" ? "facts.raster" : dataset.kind === "vector" ? "facts.vector" : "facts.table")]);
+  if (dataset.featureCount != null) facts.push([t(dataset.kind === "vector" ? "facts.features" : "facts.rows"), dataset.featureCount.toLocaleString(t.locale)]);
+  if (dataset.geometryTypes?.length) facts.push([t("facts.geometry"), dataset.geometryTypes.join(", ")]);
+  if (dataset.items) facts.push([t("facts.items"), dataset.items.toLocaleString(t.locale)]);
+  // Coordinates and ISO dates read the same in every language, left to right.
+  if (dataset.bbox?.length === 4) facts.push([t("facts.extent"), <bdi dir="ltr">{dataset.bbox.map((n) => n.toFixed(2)).join(", ")}</bdi>]);
   const [start, end] = dataset.interval ?? [];
-  if (start) facts.push(["Time", start === end || !end ? start.slice(0, 10) : `${start.slice(0, 10)} to ${end.slice(0, 10)}`]);
+  if (start) facts.push([t("facts.time"), start === end || !end ? start.slice(0, 10) : t("facts.range", { start: start.slice(0, 10), end: end.slice(0, 10) })]);
   return (
     <div className="regolith-facts">
       <dl className="regolith-facts__list">
@@ -480,14 +516,14 @@ function DatasetFacts({ dataset }: { dataset: DatasetSummary }) {
       </dl>
       {dataset.columns?.length ? (
         <div className="regolith-facts__columns">
-          <p className="regolith-facts__label">Fields</p>
+          <p className="regolith-facts__label">{t("facts.fields")}</p>
           <div className="regolith-chips">
             {dataset.columns.slice(0, 24).map((c) => (
               <Chip key={c} size="sm">
                 {c}
               </Chip>
             ))}
-            {dataset.columns.length > 24 ? <span className="regolith-muted">and {dataset.columns.length - 24} more</span> : null}
+            {dataset.columns.length > 24 ? <span className="regolith-muted">{t("facts.more", { n: dataset.columns.length - 24 })}</span> : null}
           </div>
         </div>
       ) : null}
@@ -499,18 +535,19 @@ function DatasetFacts({ dataset }: { dataset: DatasetSummary }) {
 const FILLED_BY_DETAILS = new Set(["PTL-PRV-001", "PTL-PRV-002", "PTL-PRV-003", "PTL-AST-010", "PTL-FIL-005", "PTL-PRO-001"]);
 
 function Findings({ findings }: { findings: Finding[] }) {
+  const t = useText();
   const open = findings.filter((f) => !FILLED_BY_DETAILS.has(f.rule_id) && f.severity !== "info");
   const unique = [...new Map(open.map((f) => [`${f.rule_id}:${f.message}`, f])).values()];
   if (!unique.length) {
     return (
       <p className="regolith-ok">
-        <Check size={16} aria-hidden="true" /> Ready to describe. The next step fills in what the Portolan spec asks for.
+        <Check size={16} aria-hidden="true" /> {t("check.ready")}
       </p>
     );
   }
   return (
     <div className="regolith-findings">
-      <p className="regolith-facts__label">From Portolan's check</p>
+      <p className="regolith-facts__label">{t("check.findings")}</p>
       <ul>
         {unique.slice(0, 8).map((f) => (
           <li key={`${f.rule_id}:${f.message}`} className={`regolith-findings__row regolith-findings__row--${f.severity}`}>
@@ -522,9 +559,11 @@ function Findings({ findings }: { findings: Finding[] }) {
               <Info size={16} aria-hidden="true" />
             )}
             <span>
-              <VisuallyHidden>{f.severity}: </VisuallyHidden>
-              {f.message}
-              {f.fix_hint ? <span className="regolith-muted"> {f.fix_hint}</span> : null}
+              <VisuallyHidden>{t(f.severity === "error" ? "check.error" : f.severity === "warning" ? "check.warning" : "check.info")}: </VisuallyHidden>
+              <bdi>
+                {f.message}
+                {f.fix_hint ? <span className="regolith-muted"> {f.fix_hint}</span> : null}
+              </bdi>
             </span>
           </li>
         ))}
@@ -543,20 +582,21 @@ function DetailsStep(props: {
   dataset?: DatasetSummary;
 }) {
   const { details: d, set, datasets, idTaken, idValid, dataset } = props;
+  const t = useText();
   const [tag, setTag] = useState("");
   const addTag = (value: string) => {
-    const t = value.trim();
-    if (t && !d.keywords.includes(t)) set({ keywords: [...d.keywords, t] });
+    const word = value.trim();
+    if (word && !d.keywords.includes(word)) set({ keywords: [...d.keywords, word] });
     if (value === tag) setTag("");
   };
   return (
     <div className="regolith-form">
       {datasets.length && d.mode !== "replace" ? (
         <SegmentedControl
-          label="Add as"
+          label={t("details.addAs")}
           options={[
-            { value: "new", label: "A new dataset" },
-            { value: "append", label: "More of an existing dataset" },
+            { value: "new", label: t("details.new") },
+            { value: "append", label: t("details.append") },
           ]}
           value={d.mode}
           onChange={(mode) => set({ mode })}
@@ -564,24 +604,24 @@ function DetailsStep(props: {
       ) : null}
       {d.mode === "replace" ? null : d.mode === "append" ? (
         <Select
-          label="Dataset"
-          hint="For a new time step of a raster, or more files for the same layer."
+          label={t("details.dataset")}
+          hint={t("details.dataset.hint")}
           value={d.appendTo}
           onChange={(appendTo) => set({ appendTo })}
-          options={[{ value: "", label: "Choose a dataset" }, ...datasets.map((x) => ({ value: x.id, label: x.title }))]}
+          options={[{ value: "", label: t("details.choose") }, ...datasets.map((x) => ({ value: x.id, label: x.title }))]}
         />
       ) : (
         <>
-          <TextField label="Title" value={d.title} onChange={(title) => set({ title })} required />
+          <TextField label={t("details.name")} value={d.title} onChange={(title) => set({ title })} required />
           <TextField
-            label="Id"
+            label={t("details.id")}
             value={d.id}
             onChange={(id) => set({ id: id.toLowerCase(), idEdited: true })}
-            hint="Part of the dataset's address. Lower-case letters, digits, - and _."
+            hint={t("details.id.hint")}
             status={!d.id ? undefined : idTaken || !idValid ? "invalid" : "valid"}
-            message={idTaken ? "The catalog already has a dataset with this id." : d.id && !idValid ? "Use only a-z, 0-9, - and _." : undefined}
+            message={idTaken ? t("details.id.taken") : d.id && !idValid ? t("details.id.invalid") : undefined}
           />
-          <TextField label="Description" multiline rows={4} value={d.description} onChange={(description) => set({ description })} />
+          <TextField label={t("details.description")} multiline rows={4} value={d.description} onChange={(description) => set({ description })} />
           <div
             className="regolith-tags"
             onKeyDown={(e) => {
@@ -592,7 +632,7 @@ function DetailsStep(props: {
             }}
           >
             <TextField
-              label="Tags"
+              label={t("details.tags")}
               value={tag}
               onChange={(v) => {
                 const parts = v.split(",");
@@ -600,7 +640,7 @@ function DetailsStep(props: {
                 if (parts.length) set({ keywords: [...new Set([...d.keywords, ...parts.map((p) => p.trim()).filter(Boolean)])] });
               }}
               onBlur={() => addTag(tag)}
-              hint="Press Enter or type a comma after each."
+              hint={t("details.tags.hint")}
             />
             {d.keywords.length ? (
               <div className="regolith-chips">
@@ -614,28 +654,33 @@ function DetailsStep(props: {
           </div>
         </>
       )}
-      <Select label="Licence" value={d.license} onChange={(license) => set({ license })} options={LICENCES.map((l) => ({ value: l.id, label: l.label }))} />
+      <Select
+        label={t("details.licence")}
+        value={d.license}
+        onChange={(license) => set({ license })}
+        options={LICENCES.map((l) => ({ value: l.id, label: licenceLabel(l, t) }))}
+      />
       {d.license === "other" ? (
-        <TextField label="Link to the licence" value={d.licenseUrl} onChange={(licenseUrl) => set({ licenseUrl })} inputMode="url" required />
+        <TextField label={t("details.licence.link")} value={d.licenseUrl} onChange={(licenseUrl) => set({ licenseUrl })} inputMode="url" required />
       ) : null}
       <div className="regolith-form__pair">
-        <TextField label="Source" value={d.provider} onChange={(provider) => set({ provider })} hint="Who made the data, e.g. a city or agency." />
+        <TextField label={t("details.provider")} value={d.provider} onChange={(provider) => set({ provider })} hint={t("details.provider.hint")} />
         <TextField
-          label="Source link"
+          label={t("details.providerLink")}
           value={d.providerUrl}
           onChange={(providerUrl) => set({ providerUrl })}
           inputMode="url"
           placeholder="https://"
-          hint="Its website, or where the data came from."
+          hint={t("details.providerLink.hint")}
         />
       </div>
       {dataset?.kind === "raster" || d.mode === "append" ? (
         <TextField
-          label="Date"
+          label={t("details.date")}
           type="datetime-local"
           value={d.datetime}
           onChange={(datetime) => set({ datetime })}
-          hint="When the data is for. Each date becomes a time step on the map's slider."
+          hint={t("details.date.hint")}
         />
       ) : null}
     </div>
@@ -653,16 +698,17 @@ function ReviewStep(props: {
   layers: number;
 }) {
   const { source, files, url, details: d, status, layers } = props;
-  const licence = LICENCES.find((l) => l.id === d.license)?.label ?? d.license;
+  const t = useText();
+  const known = LICENCES.find((l) => l.id === d.license);
   const rows: [string, ReactNode][] = [
-    ["Source", source === "upload" ? `${files.length} file${files.length === 1 ? "" : "s"} from your device` : url],
-    ...(layers ? ([["Layers", String(layers)]] as [string, ReactNode][]) : []),
-    d.mode === "replace" ? ["New version of", d.appendTo] : d.mode === "append" ? ["Adds to", d.appendTo] : ["Title", d.title],
-    ...(d.mode === "new" ? ([["Id", d.id]] as [string, ReactNode][]) : []),
-    ["Licence", licence],
-    ...(d.provider ? ([["Source", d.provider]] as [string, ReactNode][]) : []),
-    ...(d.keywords.length ? ([["Tags", d.keywords.join(", ")]] as [string, ReactNode][]) : []),
-    ...(d.datetime ? ([["Date", d.datetime.replace("T", " ")]] as [string, ReactNode][]) : []),
+    [t("step.source"), source === "upload" ? t("review.files", { n: files.length }) : url],
+    ...(layers ? ([[t("review.layers"), layers.toLocaleString(t.locale)]] as [string, ReactNode][]) : []),
+    d.mode === "replace" ? [t("review.newVersionOf"), d.appendTo] : d.mode === "append" ? [t("review.addsTo"), d.appendTo] : [t("details.name"), d.title],
+    ...(d.mode === "new" ? ([[t("details.id"), d.id]] as [string, ReactNode][]) : []),
+    [t("details.licence"), known ? licenceLabel(known, t) : d.license],
+    ...(d.provider ? ([[t("details.provider"), d.provider]] as [string, ReactNode][]) : []),
+    ...(d.keywords.length ? ([[t("details.tags"), d.keywords.join(", ")]] as [string, ReactNode][]) : []),
+    ...(d.datetime ? ([[t("details.date"), d.datetime.replace("T", " ")]] as [string, ReactNode][]) : []),
   ];
   return (
     <>
@@ -676,15 +722,15 @@ function ReviewStep(props: {
           ))}
         </dl>
       ) : null}
-      {status ? <JobSteps status={status} waitingLabel="Starting Portolan (this takes about a minute)" /> : null}
+      {status ? <JobSteps status={status} /> : null}
       {status?.state === "failed" ? (
-        <Notice kind="error" title="It wasn't added">
-          {status.error}
+        <Notice kind="error" title={t("review.failed")}>
+          <bdi>{status.error}</bdi>
         </Notice>
       ) : null}
       {status?.state === "succeeded" ? (
-        <Notice kind="success" title="Published">
-          It's in the catalog now. The portal and map show it within a minute.
+        <Notice kind="success" title={t("review.published")}>
+          {t("review.published.body")}
         </Notice>
       ) : null}
     </>

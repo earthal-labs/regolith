@@ -15,8 +15,10 @@ Administrators run the site from **Organization** in the avatar menu. Each tab i
 ## Site
 
 - **Identity**: _Brand and organization_ (site name, accent colour, logo, tab icon; the organization's name, contact
-  email, website and credit line) and _Language_. The organization's name, website and email are also the host
-  provider written into every dataset published here; without them it is the catalog's title.
+  email, website and credit line) and _Language_ (the site's default: English, German, French, Spanish, Portuguese,
+  Chinese, Japanese, Arabic or Hindi; a visitor can pick another from the site bar). The organization's name, website
+  and email are also the host provider written into every dataset published here; without them it is the catalog's
+  title.
 - **Pages**: _Home page_ (headline, tagline, picture, search, featured groups), _Banner_ (a notice on every page, with
   an optional showing window), _Footer links_ and _Error pages_ (the wording of not found, sign in and no access).
 - **Maps**: _Defaults and basemaps_: the basemap and area maps open on, units, whether the public online basemaps are

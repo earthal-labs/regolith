@@ -6,13 +6,9 @@ import { createRoot } from "react-dom/client";
 import { useBackends } from "./backends";
 import { Boot } from "./Boot";
 import type { ViewerConfig } from "./config";
+import { DEPLOYMENT_TAB, HOME_DEFAULTS } from "./i18n/site";
+import { ViewerText } from "./i18n/text";
 import { ReceiptBody } from "./receipt/ReceiptApp";
-
-/** What a fresh install's Home and Datasets say until an administrator designs the home page (Organization > Site > Home page). */
-const HOME_DEFAULTS = {
-  title: "Start exploring.",
-  tagline: "Search public maps and data, view them in seconds, and download them for your own use.",
-};
 
 /** The portal: Home, Datasets (datasets and web maps, each with an item page) and the user menu's pages. A map opens in the Map tab. */
 function PortalPage({ config }: { config: ViewerConfig }) {
@@ -39,12 +35,14 @@ function PortalPage({ config }: { config: ViewerConfig }) {
           ? [
               {
                 id: "receipt",
-                label: "Deployment",
+                label: DEPLOYMENT_TAB,
                 privilege: "portal:configure",
                 content: (
-                  <div className="regolith-receipt">
-                    <ReceiptBody config={config} auth={auth} />
-                  </div>
+                  <ViewerText>
+                    <div className="regolith-receipt">
+                      <ReceiptBody config={config} auth={auth} />
+                    </div>
+                  </ViewerText>
                 ),
               },
             ]

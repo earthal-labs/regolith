@@ -3,6 +3,7 @@ import { DatabaseZap, Plus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useBackends } from "./backends";
 import { checkCatalog, loadConfig, pushCommand, type CatalogState, type ViewerConfig } from "./config";
+import { useText, ViewerText, withParts } from "./i18n/text";
 
 type State = { phase: "loading" } | { phase: "done"; config: ViewerConfig; catalog: CatalogState };
 
@@ -21,6 +22,7 @@ export function Boot({ render }: { render: (config: ViewerConfig) => ReactNode }
     };
   }, []);
 
+  // i18n: shown before the site's settings, and so its language, are known.
   if (state.phase === "loading") return <Loader label="Loading the catalog" />;
   if (state.catalog === "ready") return <>{render(state.config)}</>;
   return <GettingStarted config={state.config} state={state.catalog} />;
@@ -33,34 +35,6 @@ export function Boot({ render }: { render: (config: ViewerConfig) => ReactNode }
  */
 export function GettingStarted({ config, state }: { config: ViewerConfig; state: CatalogState }) {
   const { auth, portal, catalogFetch } = useBackends(config);
-  const command = pushCommand(config);
-  const cli = (
-    <>
-      <ol className="regolith-start__steps">
-        <li>
-          Make a catalog on your computer:
-          <pre>
-            <code>portolan init --title "My catalog" --license CC-BY-4.0</code>
-          </pre>
-        </li>
-        <li>
-          Add files to it:
-          <pre>
-            <code>portolan add roads/roads.parquet</code>
-          </pre>
-        </li>
-        <li>Publish it to this stack, with AWS credentials for the account the stack runs in:</li>
-      </ol>
-      {command ? (
-        <CopyField label="Publish command" value={command} />
-      ) : (
-        <p>
-          Run <code>portolan push s3://&lt;catalog bucket&gt;/catalog</code>. The bucket name is in the stack's outputs.
-        </p>
-      )}
-      <p className="rgl-muted">Reload this page when the push finishes. The catalog can take up to a minute to appear.</p>
-    </>
-  );
   return (
     <SitePage
       catalogUrl={config.catalogUrl}
@@ -73,51 +47,77 @@ export function GettingStarted({ config, state }: { config: ViewerConfig; state:
       mapHref="./"
       current="datasets"
     >
-      <div className="regolith-start">
-        {state === "empty" ? (
-          <>
-            <h1 className="rgl-visually-hidden">{config.title ?? "Regolith"}</h1>
-            <EmptyState
-              icon={<DatabaseZap size={32} aria-hidden="true" />}
-              heading="Nothing here yet"
-              headingLevel={2}
-              action={
-                auth ? (
-                  <ButtonLink variant="primary" href="./add.html" icon={<Plus size={16} aria-hidden="true" />}>
-                    Add data
-                  </ButtonLink>
-                ) : undefined
-              }
-            >
-              <p>
-                This site is running, and its catalog is empty.{" "}
-                {auth ? "Sign in and add the first dataset: a file, a folder of files or a link." : "Publish the first dataset with Portolan CLI."}
-              </p>
-            </EmptyState>
-            {auth ? (
-              <details className="regolith-start__cli">
-                <summary>Or publish from your computer with Portolan CLI</summary>
-                {cli}
-              </details>
-            ) : (
-              <section className="regolith-start__cli" aria-label="Publish with Portolan CLI">
-                {cli}
-              </section>
-            )}
-          </>
-        ) : (
-          <>
-            <h1 className="rgl-visually-hidden">{config.title ?? "Regolith"}</h1>
-            <Notice kind="error" title="The catalog couldn't be reached">
-              <p>
-                The site couldn't load <code>{config.catalogUrl}</code>. Check your connection and reload. If it keeps happening, check the stack's CloudFront
-                distribution in the AWS console.
-              </p>
-            </Notice>
-          </>
-        )}
-        {config.version ? <p className="regolith-start__version">Regolith {config.version}</p> : null}
-      </div>
+      <ViewerText>
+        <StartBody config={config} state={state} signIn={!!auth} />
+      </ViewerText>
     </SitePage>
+  );
+}
+
+function StartBody({ config, state, signIn }: { config: ViewerConfig; state: CatalogState; signIn: boolean }) {
+  const t = useText();
+  const command = pushCommand(config);
+  const cli = (
+    <>
+      <ol className="regolith-start__steps">
+        <li>
+          {t("start.cli.make")}
+          <pre>
+            <code>portolan init --title "My catalog" --license CC-BY-4.0</code>
+          </pre>
+        </li>
+        <li>
+          {t("start.cli.add")}
+          <pre>
+            <code>portolan add roads/roads.parquet</code>
+          </pre>
+        </li>
+        <li>{t("start.cli.publish")}</li>
+      </ol>
+      {command ? (
+        <CopyField label={t("start.cli.command")} value={command} />
+      ) : (
+        <p>{withParts(t("start.cli.run"), { command: <code>portolan push s3://&lt;catalog bucket&gt;/catalog</code> })}</p>
+      )}
+      <p className="rgl-muted">{t("start.cli.reload")}</p>
+    </>
+  );
+  return (
+    <div className="regolith-start">
+      <h1 className="rgl-visually-hidden">{config.title ?? "Regolith"}</h1>
+      {state === "empty" ? (
+        <>
+          <EmptyState
+            icon={<DatabaseZap size={32} aria-hidden="true" />}
+            heading={t("start.empty")}
+            headingLevel={2}
+            action={
+              signIn ? (
+                <ButtonLink variant="primary" href="./add.html" icon={<Plus size={16} aria-hidden="true" />}>
+                  {t("add.title")}
+                </ButtonLink>
+              ) : undefined
+            }
+          >
+            <p>{t(signIn ? "start.empty.signIn" : "start.empty.cli")}</p>
+          </EmptyState>
+          {signIn ? (
+            <details className="regolith-start__cli">
+              <summary>{t("start.cli.or")}</summary>
+              {cli}
+            </details>
+          ) : (
+            <section className="regolith-start__cli" aria-label={t("start.cli.label")}>
+              {cli}
+            </section>
+          )}
+        </>
+      ) : (
+        <Notice kind="error" title={t("start.unreachable")}>
+          <p>{withParts(t("start.unreachable.body"), { url: <code>{config.catalogUrl}</code> })}</p>
+        </Notice>
+      )}
+      {config.version ? <p className="regolith-start__version">Regolith {config.version}</p> : null}
+    </div>
   );
 }

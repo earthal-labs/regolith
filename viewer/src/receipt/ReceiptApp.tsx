@@ -5,6 +5,7 @@ import { Download, ExternalLink, LogIn, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useBackends, type Backends } from "../backends";
 import type { ViewerConfig } from "../config";
+import { useText, ViewerText, withParts } from "../i18n/text";
 import { DeleteSite, type DeleteSiteResult } from "./DeleteSite";
 
 export interface ReceiptResource {
@@ -41,13 +42,13 @@ export interface Receipt {
 
 type State = { phase: "idle" | "loading" } | { phase: "error"; status: number; message: string } | { phase: "done"; receipt: Receipt };
 
-const when = (iso: string) => {
+const when = (iso: string, locale: string) => {
   const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime()) ? d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : "";
 };
-const day = (iso: string) => {
+const day = (iso: string, locale: string) => {
   const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { dateStyle: "medium" }) : "";
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(locale, { dateStyle: "medium" }) : "";
 };
 const ok = (status: string) => /_COMPLETE$/.test(status) && !/ROLLBACK|DELETE/.test(status);
 
@@ -66,23 +67,36 @@ export function ReceiptApp({ config, demo }: { config: ViewerConfig; demo?: Rece
       mapHref="./"
       inside
     >
-      <div className="regolith-addmain regolith-receipt">
-        <h1 className="regolith-addmain__h1">Deployment</h1>
-        <ReceiptBody config={config} auth={backends.auth} demo={demo} />
-      </div>
+      <ViewerText>
+        <div className="regolith-addmain regolith-receipt">
+          <ReceiptHeading />
+          <ReceiptBody config={config} auth={backends.auth} demo={demo} />
+        </div>
+      </ViewerText>
     </SitePage>
   );
 }
 
+function ReceiptHeading() {
+  const t = useText();
+  return <h1 className="regolith-addmain__h1">{t("receipt.title")}</h1>;
+}
+
 /**
  * The receipt with its loading, sign-in and error states, without a page around it: receipt.html wraps it in a page, and
- * the portal shows it as Organization > Install receipt.
+ * the portal shows it as Organization > Deployment. Draw it inside `ViewerText`.
  */
 export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfig; auth: Backends["auth"]; demo?: Receipt }) {
+  const t = useText();
   const auth = demo ? undefined : given;
   const signedIn = auth?.status === "signed-in";
   const getToken = auth?.getToken;
   const [state, setState] = useState<State>({ phase: "idle" });
+
+  // The API's own words when it sends some; ours, in the reader's language, when it sends none.
+  const answered = (body: { error?: string; message?: string }, status: number) =>
+    body.error ?? body.message ?? t("common.apiAnswered", { status: String(status) });
+  const lost = t("receipt.failed.body");
 
   useEffect(() => {
     if (!signedIn || !getToken) return;
@@ -97,10 +111,10 @@ export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfi
         });
         const body = await res.json().catch(() => ({}));
         if (!live) return;
-        if (!res.ok) setState({ phase: "error", status: res.status, message: body.error ?? body.message ?? `The API answered ${res.status}.` });
+        if (!res.ok) setState({ phase: "error", status: res.status, message: body.error ?? body.message ?? "" });
         else setState({ phase: "done", receipt: body as Receipt });
       } catch {
-        if (live) setState({ phase: "error", status: 0, message: "The receipt couldn't be loaded. Check your connection and reload." });
+        if (live) setState({ phase: "error", status: 0, message: "" });
       }
     })();
     return () => {
@@ -110,7 +124,7 @@ export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfi
 
   // Delete site: the API checks the administrator and the typed name again, then starts the stack's delete.
   const deleteSite = async (deleteData: boolean): Promise<DeleteSiteResult> => {
-    if (state.phase !== "done") throw new Error("The deployment hasn't loaded.");
+    if (state.phase !== "done") throw new Error(t("receipt.notLoaded"));
     const token = await getToken?.();
     const res = await fetch(new URL(`${(config.api ?? "api").replace(/\/+$/, "")}/site/delete`, document.baseURI), {
       method: "POST",
@@ -118,7 +132,7 @@ export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfi
       body: JSON.stringify({ confirm: state.receipt.stack.name, deleteData }),
     });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error ?? body.message ?? `The API answered ${res.status}.`);
+    if (!res.ok) throw new Error(answered(body, res.status));
     return body as DeleteSiteResult;
   };
 
@@ -127,49 +141,52 @@ export function ReceiptBody({ config, auth: given, demo }: { config: ViewerConfi
     body = <ReceiptView receipt={demo} onDelete={async () => ({ consoleUrl: demo.consoleUrl ?? "https://console.aws.amazon.com/cloudformation/home" })} />;
   else if (!auth) {
     body = (
-      <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading="This stack has no sign-in">
-        <p>
-          Run <code>pnpm stack:receipt</code> with AWS credentials instead.
-        </p>
+      <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading={t("receipt.noSignIn")}>
+        <p>{withParts(t("receipt.noSignIn.body"), { command: <code>pnpm stack:receipt</code> })}</p>
       </EmptyState>
     );
-  } else if (auth.status === "loading") body = <Loader label="Checking your sign-in" />;
+  } else if (auth.status === "loading") body = <Loader label={t("common.checkingSignIn")} />;
   else if (!signedIn)
     body = (
       <EmptyState
         icon={<LogIn size={32} aria-hidden="true" />}
-        heading="Sign in to see the receipt"
+        heading={t("receipt.signIn")}
         action={
           <Button variant="primary" onClick={() => void auth.signIn?.()}>
-            Sign in
+            {t("common.signIn")}
           </Button>
         }
       />
     );
-  else if (state.phase === "error")
+  else if (state.phase === "error") {
+    // Status 0: the request never arrived.
+    const message = state.message || (state.status ? answered({}, state.status) : lost);
     body =
       state.status === 403 || state.status === 401 ? (
-        <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading="For administrators">
-          <p>{state.message}</p>
+        <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading={t("receipt.admins")}>
+          <p>
+            <bdi>{message}</bdi>
+          </p>
         </EmptyState>
       ) : (
-        <Notice kind="error" title="The receipt couldn't be loaded">
-          {state.message}
+        <Notice kind="error" title={t("receipt.failed")}>
+          <bdi>{message}</bdi>
         </Notice>
       );
-  else if (state.phase !== "done") body = <Loader label="Reading the stack from CloudFormation" />;
+  } else if (state.phase !== "done") body = <Loader label={t("receipt.reading")} />;
   else body = <ReceiptView receipt={state.receipt} onDelete={deleteSite} />;
   return body;
 }
 
 /** The receipt itself: a few facts, then one section per part of the stack, closed until opened. */
 export function ReceiptView({ receipt, onDelete }: { receipt: Receipt; onDelete?: (deleteData: boolean) => Promise<DeleteSiteResult> }) {
+  const t = useText();
   const groups = useMemo(() => {
-    const known = [...receipt.components, { id: "other", title: "Not in the inventory", summary: "" }];
+    const known = [...receipt.components, { id: "other", title: t("receipt.other"), summary: "" }];
     return known
       .map((c) => ({ ...c, rows: receipt.resources.filter((r) => r.component === c.id), also: receipt.also.filter((a) => a.component === c.id) }))
       .filter((g) => g.rows.length);
-  }, [receipt]);
+  }, [receipt, t]);
   const problems = receipt.resources.filter((r) => !ok(r.status)).length;
   const region = receipt.consoleUrl ? (/[?&]region=([a-z0-9-]+)/.exec(receipt.consoleUrl)?.[1] ?? "") : "";
   const download = useMemo(() => URL.createObjectURL(new Blob([JSON.stringify(receipt, null, 2)], { type: "application/json" })), [receipt]);
@@ -188,53 +205,53 @@ export function ReceiptView({ receipt, onDelete }: { receipt: Receipt; onDelete?
           <div className="regolith-receipt__links">
             {receipt.consoleUrl ? (
               <ButtonLink href={receipt.consoleUrl} external icon={<ExternalLink size={16} aria-hidden="true" />}>
-                AWS console
+                {t("receipt.console")}
               </ButtonLink>
             ) : null}
             <ButtonLink href={download} download={`regolith-receipt-${receipt.stack.name}.json`} icon={<Download size={16} aria-hidden="true" />}>
-              Download
+              {t("receipt.download")}
             </ButtonLink>
           </div>
         </div>
         <dl className="regolith-receipt__facts">
           {receipt.deployment?.version ? (
             <div>
-              <dt>Regolith version</dt>
+              <dt>{t("receipt.version")}</dt>
               <dd>{receipt.deployment.version}</dd>
             </div>
           ) : null}
           {receipt.deployment?.id ? (
             <div className="regolith-receipt__fact--wide">
-              <dt>Deployment ID</dt>
-              <dd className="regolith-receipt__id" title="Every resource of this site is tagged regolith:deployment with this id">
+              <dt>{t("receipt.deploymentId")}</dt>
+              <dd className="regolith-receipt__id" title={t("receipt.deploymentId.hint")}>
                 {receipt.deployment.id}
               </dd>
             </div>
           ) : null}
           <div>
-            <dt>Resources</dt>
-            <dd>{receipt.resources.length}</dd>
+            <dt>{t("receipt.resources")}</dt>
+            <dd>{receipt.resources.length.toLocaleString(t.locale)}</dd>
           </div>
           {region ? (
             <div>
-              <dt>Region</dt>
+              <dt>{t("receipt.region")}</dt>
               <dd>{region}</dd>
             </div>
           ) : null}
           <div>
-            <dt>Installed</dt>
-            <dd title={when(receipt.stack.created)}>{day(receipt.stack.created)}</dd>
+            <dt>{t("receipt.installed")}</dt>
+            <dd title={when(receipt.stack.created, t.locale)}>{day(receipt.stack.created, t.locale)}</dd>
           </div>
           {receipt.stack.updated ? (
             <div>
-              <dt>Last updated</dt>
-              <dd title={when(receipt.stack.updated)}>{day(receipt.stack.updated)}</dd>
+              <dt>{t("receipt.updated")}</dt>
+              <dd title={when(receipt.stack.updated, t.locale)}>{day(receipt.stack.updated, t.locale)}</dd>
             </div>
           ) : null}
         </dl>
       </section>
-      <h2 className="regolith-receipt__heading">Resources</h2>
-      {problems ? <Notice kind="warning" title={`${problems} resource${problems === 1 ? " isn't" : "s aren't"} finished`} /> : null}
+      <h2 className="regolith-receipt__heading">{t("receipt.resources")}</h2>
+      {problems ? <Notice kind="warning" title={t("receipt.unfinished", { n: problems })} /> : null}
       <FormSections
         headingLevel={2}
         sections={groups.map((g) => {
@@ -242,7 +259,7 @@ export function ReceiptView({ receipt, onDelete }: { receipt: Receipt; onDelete?
           return {
             id: g.id,
             title: g.title,
-            preview: bad ? `${bad} not finished` : `${g.rows.length}`,
+            preview: bad ? t("receipt.notFinished", { n: bad }) : g.rows.length.toLocaleString(t.locale),
             invalid: bad > 0,
             children: (
               <>
@@ -250,45 +267,55 @@ export function ReceiptView({ receipt, onDelete }: { receipt: Receipt; onDelete?
                   {g.rows.map((r) => (
                     <li key={r.logicalId} className="regolith-receipt__item">
                       <div className="regolith-receipt__head">
-                        <span className="regolith-receipt__title">{r.title}</span>
+                        <bdi className="regolith-receipt__title">{r.title}</bdi>
                         {ok(r.status) ? null : (
                           <span className="regolith-receipt__status regolith-receipt__status--bad regolith-receipt__cap">
                             {r.status.replace(/_/g, " ").toLowerCase()}
                           </span>
                         )}
                       </div>
-                      <p className="regolith-receipt__purpose">{r.purpose}</p>
+                      <p className="regolith-receipt__purpose">
+                        <bdi>{r.purpose}</bdi>
+                      </p>
                       <dl className="regolith-receipt__meta">
                         <div>
-                          <dt>Name</dt>
+                          <dt>{t("receipt.name")}</dt>
                           <dd>
                             <code className="regolith-receipt__id" title={r.type}>
-                              {r.physicalId || "none"}
+                              {r.physicalId || t("receipt.none")}
                             </code>
                           </dd>
                         </div>
                         {r.cost ? (
                           <div>
-                            <dt>Cost</dt>
-                            <dd>{r.cost}</dd>
+                            <dt>{t("receipt.cost")}</dt>
+                            <dd>
+                              <bdi>{r.cost}</bdi>
+                            </dd>
                           </div>
                         ) : null}
                         <div>
-                          <dt>On stack delete</dt>
-                          <dd>{r.onDelete}</dd>
+                          <dt>{t("receipt.onDelete")}</dt>
+                          <dd>
+                            <bdi>{r.onDelete}</bdi>
+                          </dd>
                         </div>
                       </dl>
                     </li>
                   ))}
                   {g.also.map((a) => (
                     <li key={a.title} className="regolith-receipt__item">
-                      <span className="regolith-receipt__title">{a.title}</span>
-                      <p className="regolith-receipt__purpose">{a.purpose}</p>
+                      <bdi className="regolith-receipt__title">{a.title}</bdi>
+                      <p className="regolith-receipt__purpose">
+                        <bdi>{a.purpose}</bdi>
+                      </p>
                       {a.cost ? (
                         <dl className="regolith-receipt__meta">
                           <div>
-                            <dt>Cost</dt>
-                            <dd>{a.cost}</dd>
+                            <dt>{t("receipt.cost")}</dt>
+                            <dd>
+                              <bdi>{a.cost}</bdi>
+                            </dd>
                           </div>
                         </dl>
                       ) : null}

@@ -3,8 +3,9 @@
 import { Button, EmptyState, Loader, Notice, SitePage } from "@earthal-labs/regolith-ui";
 import { LogIn, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useBackends } from "../backends";
+import { useBackends, type Backends } from "../backends";
 import type { ViewerConfig } from "../config";
+import { useText, ViewerText } from "../i18n/text";
 import { AddDataWizard, type CatalogDataset } from "./AddDataWizard";
 import { httpApi, type Api } from "./api";
 
@@ -31,6 +32,29 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
   const backends = useBackends(config);
   const auth = injected ? undefined : backends.auth;
   const portal = injected ? undefined : backends.portal;
+  return (
+    <SitePage
+      catalogUrl={config.catalogUrl}
+      title={config.title}
+      fetch={backends.catalogFetch}
+      auth={auth}
+      portal={portal}
+      portalHref="./portal.html"
+      home
+      mapHref="./"
+      current="datasets"
+      inside
+    >
+      <ViewerText>
+        <AddDataBody config={config} api={injected} auth={auth} />
+      </ViewerText>
+    </SitePage>
+  );
+}
+
+/** The page's own part, under the site bar: its heading, then sign-in, a refusal or the wizard. */
+function AddDataBody({ config, api: injected, auth }: { config: ViewerConfig; api?: Api; auth: Backends["auth"] }) {
+  const t = useText();
   const getToken = auth?.getToken;
   const api = useMemo(
     () => injected ?? httpApi(new URL(config.api ?? "api", document.baseURI).href, getToken ?? (async () => null)),
@@ -66,45 +90,38 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
   let body;
   if (!auth && !injected) {
     body = (
-      <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading="Adding data from the browser is off">
-        <p>
-          This stack has no sign-in (its SignIn parameter is None). Publish with Portolan CLI, or update the stack to use Cognito or your own OpenID Connect
-          provider.
-        </p>
+      <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading={t("add.off.heading")}>
+        <p>{t("add.off.body")}</p>
       </EmptyState>
     );
   } else if (auth && auth.status === "loading") {
-    body = <Loader label="Checking your sign-in" />;
+    body = <Loader label={t("common.checkingSignIn")} />;
   } else if (!signedIn) {
     body = (
       <EmptyState
         icon={<LogIn size={32} aria-hidden="true" />}
-        heading="Sign in to add data"
+        heading={t("add.signIn.heading")}
         action={
           <Button variant="primary" onClick={() => void auth?.signIn?.()}>
-            Sign in
+            {t("common.signIn")}
           </Button>
         }
       >
         {auth?.error ? (
-          <Notice kind="error" title="Sign-in didn't finish">
+          <Notice kind="error" title={t("add.signIn.failed")}>
             {auth.error}
           </Notice>
         ) : (
-          <p>Only members whose role allows adding content can add data.</p>
+          <p>{t("add.signIn.body")}</p>
         )}
       </EmptyState>
     );
   } else if (admin === null) {
-    body = <Loader label="Checking your access" />;
+    body = <Loader label={t("add.checkingAccess")} />;
   } else if (!admin) {
     body = (
-      <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading={member ? "Your role can't add data" : "You're not a member yet"}>
-        <p>
-          {member
-            ? "Ask an administrator for a role that can add content, such as Publisher."
-            : "You're signed in, but this organization hasn't invited you. Ask an administrator to invite your email address."}
-        </p>
+      <EmptyState icon={<ShieldAlert size={32} aria-hidden="true" />} heading={t(member ? "add.noRole.heading" : "add.notMember.heading")}>
+        <p>{t(member ? "add.noRole.body" : "add.notMember.body")}</p>
       </EmptyState>
     );
   } else {
@@ -112,22 +129,9 @@ export function AddDataApp({ config, api: injected }: { config: ViewerConfig; ap
   }
 
   return (
-    <SitePage
-      catalogUrl={config.catalogUrl}
-      title={config.title}
-      fetch={backends.catalogFetch}
-      auth={auth}
-      portal={portal}
-      portalHref="./portal.html"
-      home
-      mapHref="./"
-      current="datasets"
-      inside
-    >
-      <div className="regolith-addmain">
-        <h1 className="regolith-addmain__h1">{update ? "Upload new version" : "Add data"}</h1>
-        {body}
-      </div>
-    </SitePage>
+    <div className="regolith-addmain">
+      <h1 className="regolith-addmain__h1">{t(update ? "add.newVersion" : "add.title")}</h1>
+      {body}
+    </div>
   );
 }

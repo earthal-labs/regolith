@@ -45,6 +45,10 @@ all three use the same template at the same version.
   `UPDATE_BASELINE=1 pnpm --filter infra exec vitest run test/update-safety.test.ts` and say in the PR why it is safe.
   Only MAJOR and MINOR releases are announced to customers; patches are too noisy.
 - Prove a guard catches its bug: break the code on purpose (from a backup copy) and watch the test fail.
+- **The viewer's own words go in `viewer/src/i18n/en.ts` and every pack in `viewer/src/i18n/packs`** (the library
+  translates its own components; `useText()` inside `ViewerText` is the viewer's translate function). Lay out by start
+  and end (`margin-inline-start`), never left and right, so Arabic mirrors. `viewer/src/i18n/i18n.test.ts` fails on
+  English written into a component, a missing translation or a physical side.
 
 ## Commands
 
