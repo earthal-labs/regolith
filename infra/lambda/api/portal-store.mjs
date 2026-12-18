@@ -29,10 +29,11 @@ export function decodeState(b64) {
 }
 
 /**
- * @param {{ call: (target: string, body: object) => Promise<{ ok: boolean, status: number, json: () => Promise<any> }>, table: string }} options
- *   call sends one DynamoDB JSON API request (X-Amz-Target DynamoDB_20120810.<target>).
+ * @param {{ call: (target: string, body: object) => Promise<{ ok: boolean, status: number, json: () => Promise<any> }>, table: string,
+ *   empty: () => object, onSaved?: (before: object, after: object) => unknown }} options
+ *   call sends one DynamoDB JSON API request (X-Amz-Target DynamoDB_20120810.<target>). onSaved runs after each save.
  */
-export function createPortalStore({ call, table, empty }) {
+export function createPortalStore({ call, table, empty, onSaved }) {
   async function load() {
     const res = await call("GetItem", { TableName: table, Key: KEY, ConsistentRead: true });
     const out = await res.json();
@@ -67,7 +68,11 @@ export function createPortalStore({ call, table, empty }) {
         const { state, version } = await load();
         const { state: next, result, changed } = await change(state);
         if (!changed) return result;
-        if (await save(next, version)) return result;
+        if (await save(next, version)) {
+          // After the save (the activity archive): its failure is logged, never the change's.
+          if (onSaved) await Promise.resolve(onSaved(state, next)).catch((e) => console.error("after save", e));
+          return result;
+        }
       }
       throw new StoreError("Someone else is changing the portal right now. Try again.", 409);
     },

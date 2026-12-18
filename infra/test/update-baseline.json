@@ -1,5 +1,11 @@
 {
   "parameters": {
+    "ActivityRetentionDays": {
+      "Type": "Number",
+      "Default": 0,
+      "Description": "How many days the activity archive keeps each entry (who did what, with names as they were then). 0 keeps them until the stack is deleted.",
+      "MinValue": 0
+    },
     "AdminEmail": {
       "Type": "String",
       "AllowedPattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
@@ -284,6 +290,39 @@
         ],
         "PointInTimeRecoverySpecification": {
           "PointInTimeRecoveryEnabled": true
+        }
+      }
+    },
+    "AddDataAuditTableB2FF80A9": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "month",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "sk",
+            "AttributeType": "S"
+          }
+        ],
+        "BillingMode": "PAY_PER_REQUEST",
+        "KeySchema": [
+          {
+            "AttributeName": "month",
+            "KeyType": "HASH"
+          },
+          {
+            "AttributeName": "sk",
+            "KeyType": "RANGE"
+          }
+        ],
+        "PointInTimeRecoverySpecification": {
+          "PointInTimeRecoveryEnabled": true
+        },
+        "TimeToLiveSpecification": {
+          "AttributeName": "expires",
+          "Enabled": true
         }
       }
     },

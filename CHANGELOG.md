@@ -7,6 +7,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Activity archive: every activity entry is also kept in its own table, so Organization > Activity reaches back as far
+  as the period asks (not just the latest 300), and "Download CSV" exports it (regolith-ui v0.73.0).
 - `SignInEmailFrom` / `SignInEmailIdentity`: Cognito sends sign-in and invitation emails from your own Amazon SES
   address, past the shared sender's 50 a day.
 - `MonthlyBudget`: an optional monthly cost budget that emails the admin at 80% spent and when the forecast passes 100%.

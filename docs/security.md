@@ -110,4 +110,5 @@ are **off**; turn them on in your account if your policies require them.
 - Protected files: access ends when the 15-minute cookies run out, not at once; a Portolan CLI push of a protected
   collection would publish it publicly.
 - Cognito emails come from AWS's shared sender (50 a day) unless `SignInEmailFrom` names your own SES address.
-- There is no audit log export: the Activity page keeps the latest 300 events.
+- The activity archive is deleted with the stack: download it from Organization > Activity first. Entries are
+  archived just after each change is saved, so a function that fails at that moment can miss one (it's logged).

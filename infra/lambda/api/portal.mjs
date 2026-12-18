@@ -4,6 +4,7 @@
 import { claimMembership, createPortalEngine, emptyPortalState, itemDetailsFields } from "@earthal-labs/regolith-ui/core";
 import { MAP_ID_RE, narrowerLayers, widenLayers } from "./maps.mjs";
 import { createPortalStore } from "./portal-store.mjs";
+import { newEntries } from "./audit.mjs";
 
 export { emptyPortalState };
 
@@ -43,8 +44,14 @@ function signedInAt(claims) {
  * first-sign-in match). Returns { member, value }; member is null when the token matches nobody in the organization.
  * fn may run more than once if someone else saves at the same moment, so it must only touch the engine.
  */
-export function createPortal({ call, table, adminEmail }) {
-  const store = createPortalStore({ call, table, empty: () => emptyPortalState() });
+export function createPortal({ call, table, adminEmail, audit = null }) {
+  const onSaved = audit
+    ? async (before, after) => {
+        const entries = newEntries(before, after);
+        if (entries.length) await audit.write(entries);
+      }
+    : undefined;
+  const store = createPortalStore({ call, table, empty: () => emptyPortalState(), onSaved });
   return {
     store,
     async run(claims, fn) {
@@ -115,7 +122,7 @@ const ROUTES = [
   ["POST", "/roles", (e, _p, _q, b) => e.saveRole({ ...b, id: undefined })],
   ["PUT", `/roles/${seg}`, (e, [id], _q, b) => e.saveRole({ ...b, id })],
   ["DELETE", `/roles/${seg}`, (e, [id]) => e.deleteRole(id)],
-  ["GET", "/activity", (e, _p, q) => e.listActivity(sinceOf(q.get("since")))],
+  ["GET", "/activity", async (e, _p, q) => activityFrom(e, sinceOf(q.get("since")))],
   // A dataset's files: the engine says who may, index.mjs does the work (a worker job, or the catalog editor).
   ["DELETE", `/items/${itemSeg}`, (e, [id]) => catalogJob(e, id, "delete")],
   ["POST", `/items/${itemSeg}/restore`, (e, [id], _q, b) => catalogJob(e, id, "restore", { version: versionOf(b?.version) })],
@@ -266,6 +273,15 @@ async function basemapUpload(engine, body) {
 export const CATALOG_HEALTH = Symbol("catalog health");
 /** Marks an answer carrying the portal's own counts, to which index.mjs adds the catalog's. */
 export const CATALOG_USAGE = Symbol("catalog usage");
+
+/** Marks an answer that index.mjs completes from the activity archive: { since, kept }. */
+export const ACTIVITY_ARCHIVE = Symbol("activity archive");
+
+/** What the portal keeps (the engine checks portal:configure); with a time, the archive adds what reaches further back. */
+async function activityFrom(engine, options) {
+  const kept = await engine.listActivity(options);
+  return options.since ? { [ACTIVITY_ARCHIVE]: { since: options.since, kept } } : kept;
+}
 
 /** The activity log from a time (?since=, an ISO time), or all of it kept when none or an unreadable one is given. */
 function sinceOf(value) {

@@ -15,7 +15,7 @@ Labs, and nothing in it calls an Earthal Labs address. The only things it fetche
 | Data                                                                                                                      | Where                                                     | Kept                                                       |
 | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
 | Each member's sign-in id, email, display name, picture address, role, status, groups, when they joined and last signed in | Portal table (DynamoDB)                                   | Until the member is removed or deletes their account       |
-| Activity: who did what to which member, group or item, and when (names as they were then)                                 | Portal table                                              | The latest 300 events                                      |
+| Activity: who did what to which member, group or item, and when (names as they were then)                                 | Portal table (latest 300) and activity archive            | Until the stack is deleted, or `ActivityRetentionDays`     |
 | With Cognito sign-in: email, name, password (as a hash), authenticator secret if two-step sign-in is on                   | The stack's Cognito user pool                             | Until the user is deleted, or the stack is                 |
 | Files uploaded through Add Data, and each job's status                                                                    | Work bucket                                               | Uploads 3 days, job records 30 days                        |
 | The uploader's display name and picture, as the dataset's publisher                                                       | The dataset's `collection.json` in the **public** catalog | As long as the dataset; their email is never written there |
@@ -65,10 +65,11 @@ viewer with its own tile service through the templates' `basemaps` option (see r
 - **An administrator removes a member** from Organization > Members, with the same result: their membership goes,
   and with Cognito their user in the pool (or their unused invitation's) is deleted. Their owned items and groups
   must be moved first.
-- **What stays**: activity events keep the name the person had at the time, until newer events push them out (300).
+- **What stays**: activity events keep the name the person had at the time, in the activity archive until
+  `ActivityRetentionDays` passes (by default, until the stack is deleted).
   Datasets they published keep their name as publisher in the catalog until an administrator edits or deletes the
   dataset. Their user id may remain in Delete site log lines for up to 30 days.
-- **Everything at once**: deleting the stack deletes the user pool, the portal table, the work bucket and the logs.
+- **Everything at once**: deleting the stack deletes the user pool, the portal table, the activity archive, the work bucket and the logs.
   The catalog bucket stays unless `CatalogOnDelete=Delete`.
 
 ## Requests for a copy

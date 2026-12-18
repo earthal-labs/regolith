@@ -105,6 +105,7 @@ Members, groups, sharing, saved maps and Add Data, behind CloudFront at /api/.
 | Resource | Type | Purpose | Cost | When the stack is deleted |
 | --- | --- | --- | --- | --- |
 | Portal table | `AWS::DynamoDB::Table` | Members, roles, groups, sharing and the Home page's featured content. On-demand, with point-in-time recovery. | Nothing while idle beyond a few KB of storage and its backups; billed per request. | Deleted with the stack. |
+| Activity archive | `AWS::DynamoDB::Table` | Every activity entry (who did what, when), kept for good so the Activity page and its export reach past the latest 300. | Pennies a year: one small item per change, billed per request. | Deleted with the stack: download the activity first. |
 | API function | `AWS::Lambda::Function` | Checks sign-in tokens and answers /api/: members, groups, sharing, saved maps, uploads and Add Data jobs. | Nothing while idle; billed per request and run time. | Deleted. |
 | API role | `AWS::IAM::Role` | The API's permissions: the portal table, jobs/, maps/ and uploads/ in the work bucket, basemaps/ in the catalog bucket, starting the ingest task, and inviting users. | Free. | Deleted. |
 | API permissions | `AWS::IAM::Policy` | The API role's permissions, each limited to this stack's own resources. | Free. | Deleted. |

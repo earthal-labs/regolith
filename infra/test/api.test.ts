@@ -484,6 +484,29 @@ describe("Add Data API", () => {
     expect((await call(handler, "GET", "/api/portal/health", viewer)).status).toBe(403);
   });
 
+  it("archives every activity entry and answers a period from the archive, past the latest 300", async () => {
+    const { handler, db } = setup({ auditTable: "audit" });
+    await call(handler, "GET", "/api/portal/me", admin);
+    await call(handler, "PUT", "/api/portal/settings", admin, { defaultRole: "contributor" });
+    await call(handler, "POST", "/api/portal/roles", admin, { title: "Data steward", privileges: ["groups:join"] });
+    // Each save adds only its own entries to the archive.
+    expect(db.archive.map((a) => JSON.parse(a.entry).action)).toEqual(["settings.change", "role.save"]);
+    expect(db.archive[0]!.month).toBe(new Date().toISOString().slice(0, 7));
+    expect(db.archive[0]!.expires).toBeUndefined();
+    // An entry the portal no longer keeps (it keeps the latest 300) still comes back from the archive.
+    const old = { at: new Date(Date.now() - 40 * 86_400_000).toISOString(), action: "member.invite", target: { id: "u-old", name: "Old" } };
+    db.archive.push({ month: old.at.slice(0, 7), sk: `${old.at}#x`, entry: JSON.stringify(old) });
+    const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    const res = await call(handler, "GET", `/api/portal/activity?since=${encodeURIComponent(since)}`, admin);
+    expect(res.body.map((a: { action: string }) => a.action)).toEqual(["role.save", "settings.change", "member.invite"]);
+    // Without a time: the portal's own copy, as before.
+    expect((await call(handler, "GET", "/api/portal/activity", admin)).body).toHaveLength(2);
+    // Administrators only, archive or not.
+    const viewer = { sub: "viewer-sub", email: "viewer@example.org", email_verified: true };
+    await call(handler, "POST", "/api/portal/users", admin, { email: viewer.email, role: "viewer" });
+    expect((await call(handler, "GET", `/api/portal/activity?since=${encodeURIComponent(since)}`, viewer)).status).toBe(403);
+  });
+
   it("starts delete and restore jobs for a dataset's owner or an administrator, with its place in the catalog", async () => {
     const { handler, written, tasks } = setup();
     const restore = await call(handler, "POST", "/api/portal/items/parks/restore", admin, { version: "1.0.0" });

@@ -132,7 +132,13 @@ export class AddData extends Construct {
       description:
         "Cognito only, optional. The SES identity that address belongs to, when you verified its domain (example.org) rather than the address itself. Blank: the address.",
     });
-    this.parameters = [signIn, adminEmail, signInMfa, emailFrom, emailIdentity, oidcIssuer, oidcClientId, oidcScopes].map((p) => p.logicalId);
+    const activityDays = new CfnParameter(stack, "ActivityRetentionDays", {
+      type: "Number",
+      default: 0,
+      minValue: 0,
+      description: "How many days the activity archive keeps each entry (who did what, with names as they were then). 0 keeps them until the stack is deleted.",
+    });
+    this.parameters = [signIn, adminEmail, signInMfa, emailFrom, emailIdentity, activityDays, oidcIssuer, oidcClientId, oidcScopes].map((p) => p.logicalId);
 
     const useCognito = new CfnCondition(stack, "UseCognito", { expression: Fn.conditionEquals(signIn.valueAsString, "Cognito") });
     const useOidc = new CfnCondition(stack, "UseOidc", { expression: Fn.conditionEquals(signIn.valueAsString, "OIDC") });
@@ -345,6 +351,18 @@ export class AddData extends Construct {
       // Membership belongs to this stack: deleting the stack deletes it, like the sign-in pool.
       removalPolicy: RemovalPolicy.DESTROY,
     });
+    // The activity archive (lambda/api/audit.mjs): every activity entry, one item each by month, kept for good so the
+    // Activity page and its export reach back further than the portal's latest 300. On demand: a few cents a year.
+    const auditTable = new dynamodb.Table(this, "AuditTable", {
+      partitionKey: { name: "month", type: dynamodb.AttributeType.STRING },
+      sortKey: { name: "sk", type: dynamodb.AttributeType.STRING },
+      // With ActivityRetentionDays, each entry carries the time DynamoDB removes it (free).
+      timeToLiveAttribute: "expires",
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      // Part of the organization, like the portal table: deleting the stack deletes it. Export it first.
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
     const apiLogs = new logs.LogGroup(this, "ApiLogs", {
       logGroupName: logGroupName("api"),
       retention: logs.RetentionDays.ONE_MONTH,
@@ -365,6 +383,8 @@ export class AddData extends Construct {
         OIDC_CLIENT_ID: clientId,
         ADMIN_EMAIL: adminEmail.valueAsString,
         PORTAL_TABLE: portalTable.tableName,
+        AUDIT_TABLE: auditTable.tableName,
+        ACTIVITY_RETENTION_DAYS: activityDays.valueAsString,
         // Cognito only: invitations create the person's sign-in, and Cognito emails them a temporary password.
         USER_POOL_ID: pick(pool.userPoolId, ""),
         WORK_BUCKET: work.bucketName,
@@ -402,6 +422,7 @@ export class AddData extends Construct {
     work.grantReadWrite(fn, "maps/*");
     work.grantDelete(fn, "maps/*");
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["dynamodb:GetItem", "dynamodb:PutItem"], resources: [portalTable.tableArn] }));
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ["dynamodb:BatchWriteItem", "dynamodb:Query"], resources: [auditTable.tableArn] }));
     fn.addToRolePolicy(
       new iam.PolicyStatement({
         // Invitations make a sign-in; Delete account (DELETE /api/portal/me) removes the caller's own.
@@ -527,7 +548,7 @@ export class AddData extends Construct {
             new iam.PolicyStatement({ actions: ["logs:DescribeLogGroups"], resources: ["*"] }),
             new iam.PolicyStatement({
               actions: ["dynamodb:DeleteTable", "dynamodb:DescribeTable", "dynamodb:DescribeContinuousBackups", "dynamodb:ListTagsOfResource"],
-              resources: [portalTable.tableArn],
+              resources: [portalTable.tableArn, auditTable.tableArn],
             }),
             new iam.PolicyStatement({
               actions: ["s3:DeleteBucket", "s3:DeleteBucketPolicy", "s3:GetBucketPolicy", "s3:GetBucketLocation", "s3:GetBucketTagging", "s3:ListBucket"],
