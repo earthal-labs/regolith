@@ -585,6 +585,9 @@ export class RegolithStack extends Stack {
       cacheControl: [s3deploy.CacheControl.fromString("public, max-age=0, s-maxage=3600")],
       distribution,
       distributionPaths: ["/*"],
+      // Ask CloudFront to clear its copy, but don't hold the stack update on it: CloudFront sometimes can't confirm an
+      // invalidation in time, which failed the update and then its rollback (UPDATE_ROLLBACK_FAILED) on 2026-12-18.
+      waitForDistributionInvalidation: false,
       memoryLimit: 512,
       logGroup: uploadLogs,
     });
