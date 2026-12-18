@@ -1,7 +1,9 @@
 // Access tokens (Account > Access tokens): secrets a member makes for scripts and tools that can't sign in. Sent as
 // `Authorization: Bearer rgl_pat_...`, a token acts as the member who made it, until it runs out, is revoked, or the
-// member leaves the organization (the portal then matches nobody). Only a SHA-256 of each secret is kept, in the
-// portal table next to the portal item: `token#<hash>` to check a request, `tokens#<userId>` to list one person's.
+// member leaves or is removed (their tokens are deleted then). A token only ever matches the member it was made for:
+// it never counts as a verified email, so it can't accept an invitation or join by email domain. Only a SHA-256 of
+// each secret is kept, in the portal table next to the portal item: `token#<hash>` to check a request,
+// `tokens#<userId>` to list one person's.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { AuthError } from "./oidc.mjs";
 
@@ -47,7 +49,8 @@ export function createTokens({ call, table, now = () => new Date() }) {
       const rec = await get(`token#${hashOf(secret)}`);
       if (!rec || Date.parse(rec.expires) <= now().getTime())
         throw new AuthError("That access token isn't valid any more. Make a new one on your Account page.");
-      return { sub: rec.sub, email: rec.email, email_verified: rec.emailVerified, name: rec.memberName, via: "token", tokenId: rec.id };
+      // Never a verified email: the portal then matches the member by id alone, and nobody once that member is gone.
+      return { sub: rec.sub, email: rec.email, email_verified: false, name: rec.memberName, via: "token", tokenId: rec.id };
     },
     /** The member's tokens that haven't run out, without secrets. */
     async list(userId) {
@@ -70,7 +73,6 @@ export function createTokens({ call, table, now = () => new Date() }) {
         userId: member.id,
         sub: String(claims.sub ?? ""),
         email: claims.email,
-        emailVerified: claims.email_verified === true || claims.email_verified === "true",
         memberName: member.name,
       });
       await put(listKey(member.id), [...list, { ...token, hash }]);
@@ -84,6 +86,13 @@ export function createTokens({ call, table, now = () => new Date() }) {
       await remove(`token#${gone.hash}`);
       await put(listKey(userId), live(list.filter((t) => t.id !== id)));
       return gone.name;
+    },
+    /** Deletes every token of a member who left or was removed, so none stays behind in the table. Answers how many. */
+    async revokeAll(userId) {
+      const list = (await get(listKey(userId))) ?? [];
+      for (const t of list) await remove(`token#${t.hash}`);
+      if (list.length) await remove(listKey(userId));
+      return list.length;
     },
   };
 }

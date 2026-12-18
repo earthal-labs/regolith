@@ -541,6 +541,54 @@ describe("Add Data API", () => {
     expect((await withToken("GET", "/api/portal/me", again.body.token)).statusCode).not.toBe(200);
   });
 
+  it("deletes a member's access tokens when they are removed or leave, and never lets a token join by email", async () => {
+    const member = { sub: "member-sub", name: "Mo Member", email: "member@example.org", email_verified: true };
+    const tokenRows = (db: ReturnType<typeof fakeDynamo>) => [...db.others.keys()].filter((k) => k.startsWith("token"));
+    const meWith = (handler: ReturnType<typeof setup>["handler"], secret: string) =>
+      handler({ rawPath: "/api/portal/me", rawQueryString: "", requestContext: { http: { method: "GET" } }, headers: { authorization: `Bearer ${secret}` } });
+    const join = async (handler: ReturnType<typeof setup>["handler"]) => {
+      await call(handler, "POST", "/api/portal/users", admin, { email: member.email, role: "viewer" });
+      await call(handler, "GET", "/api/portal/me", member);
+      return (await call(handler, "POST", "/api/portal/me/tokens", member, { name: "Sync", days: 365 })).body.token as string;
+    };
+    const memberId = async (handler: ReturnType<typeof setup>["handler"]) =>
+      ((await call(handler, "GET", "/api/portal/users", admin)).body as { id: string; email: string }[]).find((u) => u.email === member.email)?.id;
+
+    // Removed by an administrator: nothing of the token stays in the table.
+    const removed = setup();
+    const first = await join(removed.handler);
+    expect(tokenRows(removed.db)).toHaveLength(2);
+    expect((await call(removed.handler, "DELETE", `/api/portal/users/${await memberId(removed.handler)}`, admin)).status).toBe(204);
+    expect(tokenRows(removed.db)).toEqual([]);
+    expect((await meWith(removed.handler, first)).statusCode).toBe(401);
+
+    // Leaving by deleting the account does the same.
+    const left = setup();
+    const second = await join(left.handler);
+    expect((await call(left.handler, "DELETE", "/api/portal/me", member)).status).toBe(204);
+    expect(tokenRows(left.db)).toEqual([]);
+    expect((await meWith(left.handler, second)).statusCode).toBe(401);
+
+    // Even a token that outlived its member (the delete failed) gets nobody back in: not through an email domain the
+    // organization lets join, and not through a new invitation to the same address.
+    const stuck = fakeDynamo();
+    const kept = setup(
+      {},
+      {
+        dynamo: (target: string, body: Record<string, unknown>) =>
+          target === "DeleteItem" ? Promise.resolve({ ok: false, status: 500, json: async () => ({}) }) : stuck.call(target, body),
+      },
+    );
+    const third = await join(kept.handler);
+    expect((await call(kept.handler, "PUT", "/api/portal/settings", admin, { joinDomains: ["example.org"] })).status).toBe(200);
+    expect((await call(kept.handler, "DELETE", `/api/portal/users/${await memberId(kept.handler)}`, admin)).status).toBe(204);
+    expect(tokenRows(stuck)).toHaveLength(2);
+    expect((await meWith(kept.handler, third)).statusCode).toBe(401);
+    await call(kept.handler, "POST", "/api/portal/users", admin, { email: member.email, role: "viewer" });
+    expect((await meWith(kept.handler, third)).statusCode).toBe(401);
+    expect(await memberId(kept.handler)).not.toBe(member.sub);
+  });
+
   it("archives every activity entry and answers a period from the archive, past the latest 300", async () => {
     const { handler, db } = setup({ auditTable: "audit" });
     await call(handler, "GET", "/api/portal/me", admin);
