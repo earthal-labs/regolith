@@ -96,3 +96,8 @@ Open the failed run (Actions, Deploy). The smoke test lists every failed check. 
 by itself, so the stack keeps working on the previous version. A stack whose very first create failed is left in
 `ROLLBACK_COMPLETE` and must be deleted before the next deploy (`aws cloudformation delete-stack --stack-name
 RegolithStaging`; staging's catalog goes with it, and the sample is put back on the next deploy).
+
+If the rollback fails too (`UPDATE_ROLLBACK_FAILED`), every later deploy fails until the rollback is finished by hand,
+skipping the resource that failed (the run's log names it):
+`aws cloudformation continue-update-rollback --stack-name RegolithStaging --resources-to-skip <LogicalId>`. Then re-run
+the Deploy workflow.
