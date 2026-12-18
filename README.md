@@ -8,8 +8,9 @@
 <p align="center"><strong>A complete GIS portal in your own AWS account, from one CloudFormation stack.</strong></p>
 
 <p align="center">
+  <a href="https://earthal-labs.github.io/regolith/">Docs</a> ·
+  <a href="https://earthal-labs.github.io/regolith/deploy/">Deploy guide</a> ·
   <a href="https://www.earthallabs.com/regolith">Website</a> ·
-  <a href="docs/deploy.md">Deploy guide</a> ·
   <a href="https://github.com/earthal-labs/regolith-ui">regolith-ui</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
@@ -49,21 +50,22 @@ pnpm stack:deploy --parameters AdminEmail=you@example.com
 ```
 
 Open the `ViewerUrl` output, sign in with the emailed password, and add your first dataset. Parameters, custom domains and
-clean-up are in the [deploy guide](docs/deploy.md).
+clean-up are in the [deploy guide](https://earthal-labs.github.io/regolith/deploy/). Coding with an AI assistant?
+`npx skills add earthal-labs/regolith` teaches it Regolith ([more](docs/ai.md)).
 
 ## What's in it
 
-| Folder     | What                                                             |
-| ---------- | ---------------------------------------------------------------- |
-| `infra/`   | AWS CDK app that synthesizes a plain CloudFormation template     |
-| `viewer/`  | The site: map, catalog and portal, built on regolith-ui          |
-| `ingest/`  | The Add Data worker, built around Portolan CLI                   |
-| `samples/` | A small dated catalog for tests and demos                        |
-| `docs/`    | Deploy, publishing, security, privacy, traffic and resource docs |
+| Folder     | What                                                         |
+| ---------- | ------------------------------------------------------------ |
+| `infra/`   | AWS CDK app that synthesizes a plain CloudFormation template |
+| `viewer/`  | The site: map, catalog and portal, built on regolith-ui      |
+| `ingest/`  | The Add Data worker, built around Portolan CLI               |
+| `samples/` | A small dated catalog for tests and demos                    |
+| `docs/`    | The docs site's pages; `site/` builds them                   |
+| `skills/`  | An agent skill for AI coding assistants                      |
 
-Further reading: [publishing from pipelines](docs/publishing.md), [custom domains](docs/custom-domain.md),
-[security](docs/security.md), [privacy](docs/privacy.md), [traffic and cost](docs/traffic.md) and
-[every resource the stack creates](docs/resources.md).
+Publishing from pipelines, custom domains, security, privacy, traffic and cost, and every resource the stack creates
+are on the [docs site](https://earthal-labs.github.io/regolith/).
 
 ## Develop
 
@@ -74,6 +76,7 @@ macOS and Linux.
 pnpm check                  # typecheck, lint, format, tests, build, cdk synth, cfn-lint (what CI runs)
 pnpm --filter viewer dev    # the site at http://localhost:5173 (VITE_CATALOG_URL=<catalog.json> to point it at one)
 pnpm stack:diff             # what a deploy would change
+pnpm --filter site dev      # the docs site, from docs/
 ```
 
 ## Releasing

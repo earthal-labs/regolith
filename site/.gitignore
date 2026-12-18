@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.astro/
+# Written by scripts/sync-docs.mjs from ../docs on every build: edit docs/ instead.
+src/content/docs/*.md
+public/images/
+public/brand/
+src/assets/brand/

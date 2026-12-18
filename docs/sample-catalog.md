@@ -17,7 +17,7 @@ Open `ViewerUrl`. The catalog lists **Daily temperature (synthetic)**. Turn it o
 1 to 3 December with the time slider, which starts at the latest day.
 
 The grid is coloured with the `render:colormap_name` (viridis) and band statistics Portolan writes on each item, and
-the legend shows the ramp (regolith-ui 0.2.1 and later).
+the legend shows the ramp.
 
 Pushing the sample replaces whatever catalog the stack had. Use a test stack.
 
@@ -32,7 +32,7 @@ What the viewer looks for, and what the sample shows:
 - The collection's temporal extent covers the items. Portolan fills it in.
 
 For vector data that changes over time, such as fixed boundaries coloured by each run's values, see regolith-ui's
-documentation for the `regolith:join` collection field (0.2.0 and later).
+documentation for the `regolith:join` collection field.
 
 ## Rebuild it
 
