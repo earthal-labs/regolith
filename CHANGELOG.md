@@ -5,6 +5,11 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+
+- With online basemaps off, an organization's style basemap that keeps its tiles, fonts or icons on other hosts now
+  draws in full (regolith-ui v0.78.0, which also lets site bar tabs carry a label per language).
+
 ### Security
 
 - A removed member's access tokens are deleted with them, and so are yours when you delete your account. Before, a
