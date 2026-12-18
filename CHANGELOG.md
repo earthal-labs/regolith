@@ -27,6 +27,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
   program can check, capped by the check's errors), and the catalog check keeps each rule's wording and who can fix it.
 - regolith-ui v0.68.0: rasters and GeoParquet in other projections (UTM, national grids, longitude/latitude) draw on the
   map; a raster item in another projection used to draw nothing.
+- regolith-ui v0.69.0: no change for Regolith sites (the library adds site settings and a starter for sites without a
+  backend).
 
 ### Added
 
