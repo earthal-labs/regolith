@@ -7,6 +7,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Error pages: a link to a map, dataset or group that is missing or not shared shows "not found" (the same page for
+  both), members' pages ask to sign in or say there is no access, and administrators can reword each page on
+  Organization > Site > Error pages (regolith-ui v0.76.0).
 - `OwnCatalogBucket`: at install, keep the catalog in your own empty S3 bucket in the stack's region. The stack checks
   and sets it up, refuses to switch buckets on a running site, and never deletes it.
 - Access tokens: members make tokens on their Account page for scripts and tools (`Authorization: Bearer rgl_pat_...`),
