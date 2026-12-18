@@ -5,6 +5,14 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Changed
+
+- The viewer and the API move from regolith-ui v0.57.1 to v0.63.0. New for sites: a language menu when the catalog is
+  published in more than one language, with the opening language and the menu under Organization > Site; large
+  GeoParquet tables paged over byte ranges; the map asks for PMTiles instead of reading a GeoParquet file over 25 MB;
+  long filter values and tags cut cleanly; item-page tables fill their card; mobile full-screen maps and the theme
+  tokens from v0.58 to v0.61.
+
 ### Fixed
 
 - Saving the organization's banner did nothing: the API still ran regolith-ui v0.46.2's portal engine, which drops
