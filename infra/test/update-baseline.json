@@ -33,6 +33,12 @@
       "ConstraintDescription": "a lower-case domain name such as maps.example.org, or blank",
       "Description": "Optional. Your own address for the site, e.g. maps.example.org. Needs CertificateArn. After the deploy, point a CNAME (or alias) record at the DistributionDomain output. Leave blank to use the CloudFront address."
     },
+    "MonthlyBudget": {
+      "Type": "Number",
+      "Default": 0,
+      "Description": "Optional. US dollars a month. Above 0, AWS Budgets emails the first admin when this AWS account's costs reach 80% of it, and when they are forecast to pass it. 0: no alarm.",
+      "MinValue": 0
+    },
     "OidcClientId": {
       "Type": "String",
       "Default": "",
@@ -61,6 +67,18 @@
       "Default": "Cognito",
       "AllowedValues": ["Cognito", "OIDC", "None"],
       "Description": "Who may add data from the browser. Cognito: the stack makes a user pool (set AdminEmail). OIDC: your own OpenID Connect provider (Keycloak, Clerk, Auth0, Entra ID...). None: no web sign-in; publish with Portolan CLI."
+    },
+    "SignInEmailFrom": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+      "ConstraintDescription": "an email address, or blank",
+      "Description": "Cognito only, optional. Send sign-in and invitation emails from this address through your own Amazon SES (in this region), instead of AWS's shared sender, which allows 50 a day. Verify the address or its domain in SES first, and move SES out of its sandbox to email anyone. Blank: the shared sender."
+    },
+    "SignInEmailIdentity": {
+      "Type": "String",
+      "Default": "",
+      "Description": "Cognito only, optional. The SES identity that address belongs to, when you verified its domain (example.org) rather than the address itself. Blank: the address."
     },
     "SignInMfa": {
       "Type": "String",
@@ -173,6 +191,51 @@
         },
         "AutoVerifiedAttributes": ["email"],
         "DeletionProtection": "INACTIVE",
+        "EmailConfiguration": {
+          "Fn::If": [
+            "OwnEmailSender",
+            {
+              "EmailSendingAccount": "DEVELOPER",
+              "From": {
+                "Ref": "SignInEmailFrom"
+              },
+              "SourceArn": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition"
+                    },
+                    ":ses:",
+                    {
+                      "Ref": "AWS::Region"
+                    },
+                    ":",
+                    {
+                      "Ref": "AWS::AccountId"
+                    },
+                    ":identity/",
+                    {
+                      "Fn::If": [
+                        "EmailIdentityGiven",
+                        {
+                          "Ref": "SignInEmailIdentity"
+                        },
+                        {
+                          "Ref": "SignInEmailFrom"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            },
+            {
+              "EmailSendingAccount": "COGNITO_DEFAULT"
+            }
+          ]
+        },
         "EmailVerificationMessage": "The verification code to your new account is {####}",
         "EmailVerificationSubject": "Verify your new account",
         "EnabledMfas": {

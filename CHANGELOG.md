@@ -7,6 +7,9 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- `SignInEmailFrom` / `SignInEmailIdentity`: Cognito sends sign-in and invitation emails from your own Amazon SES
+  address, past the shared sender's 50 a day.
+- `MonthlyBudget`: an optional monthly cost budget that emails the admin at 80% spent and when the forecast passes 100%.
 - Protected files: the share dialog's "Protect its files too" moves a dataset behind sign-in (restricted/, CloudFront
   signed cookies per dataset). Members it's shared with find it in their catalog and get cookies for its files, renewed
   while the site is open and cleared on sign-out; everyone else gets neither. Making it public moves it back.
@@ -19,6 +22,8 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- The ingest worker image is pinned by digest: releases and CI deploys resolve the tag once and the stack pulls exactly
+  that image.
 - The viewer and the API move from regolith-ui v0.57.1 to v0.63.0. New for sites: a language menu when the catalog is
   published in more than one language, with the opening language and the menu under Organization > Site; large
   GeoParquet tables paged over byte ranges; the map asks for PMTiles instead of reading a GeoParquet file over 25 MB;

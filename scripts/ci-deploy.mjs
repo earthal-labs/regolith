@@ -8,6 +8,7 @@
 // Credentials come from the environment (the workflow's OIDC role). Locally, use `pnpm stack:deploy` instead.
 import { spawnSync } from "node:child_process";
 import { stagingParameters } from "./lib/ci.mjs";
+import { imageByDigest } from "./lib/image.mjs";
 
 const stack = process.argv[2];
 if (!stack || !/^[A-Za-z][A-Za-z0-9-]{0,63}$/.test(stack)) {
@@ -23,6 +24,16 @@ function run(command, args) {
 }
 
 const parameters = stack === "Regolith" ? [] : stagingParameters(process.env);
+// The worker image by digest: this commit's build when it's published, otherwise the newest main. If the registry
+// can't be asked, the deploy goes on with the main tag, as before.
+const sha = /^[0-9a-f]{7,40}$/.test(process.env.GITHUB_SHA ?? "") ? process.env.GITHUB_SHA.slice(0, 7) : "";
+let ingestImage = null;
+try {
+  ingestImage = (sha && (await imageByDigest(`sha-${sha}`))) || (await imageByDigest("main"));
+} catch (e) {
+  console.warn(`Couldn't look up the worker image's digest (${e.message}); deploying with the main tag.`);
+}
+if (ingestImage) console.log(`Worker image: ${ingestImage}`);
 run("pnpm", ["--filter", "viewer", "build"]);
 run(process.execPath, [
   "scripts/cdk.mjs",
@@ -32,6 +43,7 @@ run(process.execPath, [
   `stackName=${stack}`,
   // Organization > Deployment names the commit a deploy of main runs.
   ...(/^[0-9a-f]{7,40}$/.test(process.env.GITHUB_SHA ?? "") ? ["-c", `build=main-${process.env.GITHUB_SHA.slice(0, 7)}`] : []),
+  ...(ingestImage ? ["-c", `ingestImage=${ingestImage}`] : []),
   "--require-approval",
   "never",
   "--progress",

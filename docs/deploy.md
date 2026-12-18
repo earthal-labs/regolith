@@ -93,6 +93,9 @@ need Docker.
 | `DomainName`, `CertificateArn`             | blank            | Optional: your own address and its us-east-1 ACM certificate. See [custom-domain.md](custom-domain.md).                                                                    |
 | `ApiRequestsPerSecond`                     | `50`             | The API's rate ceiling for everyone together; past it, a free 429. See [traffic.md](traffic.md).                                                                           |
 | `WebAclArn`                                | blank            | Optional: a web ACL attached to the distribution (a CloudFront pricing plan makes one), so updates keep it. See [traffic.md](traffic.md).                                  |
+| `SignInEmailFrom`                          | blank            | Cognito only: send sign-in and invitation emails from your own address through Amazon SES (e.g. `maps@example.org`), instead of AWS's shared sender (50 a day).            |
+| `SignInEmailIdentity`                      | blank            | The SES verified identity (domain or address) for `SignInEmailFrom`. Blank uses the address itself. Verify it in SES in the stack's region, out of the sandbox.            |
+| `MonthlyBudget`                            | `0`              | Optional: a monthly cost budget in USD. `AdminEmail` is told at 80% spent and when the forecast passes 100%. `0` makes none. Budgets cost nothing.                         |
 
 When it finishes it prints the outputs:
 

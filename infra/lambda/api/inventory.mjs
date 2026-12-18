@@ -95,6 +95,14 @@ export const RESOURCES = [
     cost: FREE,
   },
   {
+    prefix: "CostBudget",
+    type: "AWS::Budgets::Budget",
+    component: "housekeeping",
+    title: "Monthly cost alarm",
+    purpose: "Only with MonthlyBudget above 0: emails the first admin when the account's monthly AWS costs reach 80% of it, or are forecast to pass it.",
+    cost: "Free: a budget without actions, and its email notices, cost nothing.",
+  },
+  {
     prefix: "CatalogCachePolicy",
     type: "AWS::CloudFront::CachePolicy",
     component: "website",

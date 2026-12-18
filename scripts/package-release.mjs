@@ -9,6 +9,7 @@
 // publishing is a deliberate step with AWS credentials (see docs/deploy.md).
 import { execFileSync } from "node:child_process";
 import { cdkBin, infraDir } from "./lib/cdk.mjs";
+import { imageByDigest } from "./lib/image.mjs";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,24 +38,35 @@ const cdkOut = join(out, "cdk.out");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-execFileSync(process.execPath, [cdkBin, "synth", "--quiet", "-c", `release=${version}`, "-c", `releaseBucket=${bucket}`, "-o", cdkOut], {
-  cwd: infraDir,
-  stdio: "inherit",
-});
+// The template names the worker image by digest, so the tag can't be moved under a customer's stack. The Release
+// workflow publishes the image when it tags; package after that run has passed.
+const image = await imageByDigest(version);
+if (!image) {
+  console.error(`ghcr.io has no worker image tagged ${version} yet: wait for the Release workflow's image job, then run this again.`);
+  process.exit(1);
+}
+
+execFileSync(
+  process.execPath,
+  [cdkBin, "synth", "--quiet", "-c", `release=${version}`, "-c", `releaseBucket=${bucket}`, "-c", `ingestImage=${image}`, "-o", cdkOut],
+  {
+    cwd: infraDir,
+    stdio: "inherit",
+  },
+);
 
 const template = join(out, "regolith.template.json");
 cpSync(join(cdkOut, "Regolith.template.json"), template);
 const parsed = JSON.parse(readFileSync(template, "utf8"));
 if (parsed.Parameters?.BootstrapVersion) throw new Error("Release template still needs CDK bootstrap; check the synthesizer.");
 
-const image = `ghcr.io/earthal-labs/regolith-ingest:${version}`;
 const lines = [
   `# Regolith ${version}`,
   "",
   "## Ingest image",
   "",
-  `The template names \`${image}\`. GitHub Actions (ingest-image.yml) publishes it when the tag ${version} is pushed: check the run`,
-  "passed and the package is public before sharing the launch link. Nobody needs Docker.",
+  `The template names \`${image}\` (the ${version} tag, by digest). Check the package is public before sharing the`,
+  "launch link. Nobody needs Docker.",
   "",
   "Upload, per region, with credentials for the release account:",
   "",
