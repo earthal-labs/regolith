@@ -32,7 +32,9 @@ export function useBackends(config: ViewerConfig): Backends {
       auth: settings ? auth : undefined,
       portal: settings ? stackPortal(api, apiFetch) : undefined,
       webMaps: createHttpWebMaps({ baseUrl: api("maps"), fetch: apiFetch }),
-      catalogFetch: (url: string, init?: RequestInit) => fetch(url, init),
+      // This site's catalog documents are listed per person (docs/sharing.md), so they go with the token; nothing else
+      // in the catalog (data files, other hosts) needs or gets it.
+      catalogFetch: (url: string, init?: RequestInit) => (isOwnCatalogDocument(url) ? apiFetch(url, init) : fetch(url, init)),
     };
     // auth changes object on every status change; the adapters only need the token getter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,4 +68,14 @@ function stackPortal(api: (path: string) => string, apiFetch: (url: string, init
     deleteItem: async (id) => finish(await base.deleteItem!(id)),
     restoreItemVersion: async (id, version) => finish(await base.restoreItemVersion!(id, version)),
   };
+}
+
+/** A catalog.json on this site (the API answers it per person); never another host, which must not see the token. */
+export function isOwnCatalogDocument(url: string, base = document.baseURI): boolean {
+  try {
+    const u = new URL(url, base);
+    return u.origin === new URL(base).origin && /catalog\.json$/.test(u.pathname);
+  } catch {
+    return false;
+  }
 }

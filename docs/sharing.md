@@ -38,7 +38,23 @@ When an administrator removes a member, the same happens to their Cognito user (
 deleted by its email). With another provider, the provider's accounts are left alone. What a removed person leaves
 behind is in [privacy.md](privacy.md#removing-someone).
 
-## How restricted data stays hidden
+## Who finds a dataset
+
+A dataset's sharing decides who finds it in the catalog: everyone (public), the organization's members, or some
+groups. Every `catalog.json` under `catalog/` is answered by the API (`infra/lambda/api/listing.mjs`), not straight from
+the bucket, and leaves out the child links to datasets the visitor may not see. Search, Home and the catalog pages all
+read those documents, so a dataset shared with a group shows up only for that group's members (and its owner and
+administrators). The bucket keeps Portolan's catalog as it was published.
+
+- **Its files stay public.** This is listing, not protection: the collection, its items and its files are still served
+  to anyone with a link, and the share dialog says so. Data that must stay private waits for restricted datasets (below).
+- **Signed out, everyone shares one copy** for up to a minute at each CloudFront edge; a token is part of the cache key,
+  so a member's list is never served to anyone else. A change of sharing reaches signed-out visitors within a minute.
+- **It fails closed.** If a child can't be read, the answer is a 503, never a list that might include a hidden dataset.
+- Only datasets added with Add Data have a sharing record. One pushed with the Portolan CLI is public and can't be shared
+  more narrowly yet.
+
+## How restricted data will stay hidden (not built yet)
 
 - **The public catalog never mentions it.** `catalog/catalog.json`, `versions.json` and Portolan's side files list
   public datasets only. A restricted dataset is published to `restricted/<item>/` instead.

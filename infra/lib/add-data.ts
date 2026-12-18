@@ -57,6 +57,8 @@ export interface AddDataProps {
 export class AddData extends Construct {
   readonly viewerAuth: Record<string, string>;
   readonly signInOn: CfnCondition;
+  /** The HTTP API's own host name, for CloudFront origins. */
+  readonly apiDomain: string;
 
   constructor(scope: Construct, id: string, props: AddDataProps) {
     super(scope, id);
@@ -407,7 +409,15 @@ export class AddData extends Construct {
       description: "Regolith Add Data API (reached through CloudFront at /api/*)",
       createDefaultStage: true,
     });
-    api.addRoutes({ path: `/${API_PREFIX}/{proxy+}`, methods: [apigw.HttpMethod.ANY], integration: new integrations.HttpLambdaIntegration("Lambda", fn) });
+    const apiIntegration = new integrations.HttpLambdaIntegration("Lambda", fn);
+    api.addRoutes({ path: `/${API_PREFIX}/{proxy+}`, methods: [apigw.HttpMethod.ANY], integration: apiIntegration });
+    // Every catalog.json, filtered for the visitor (lambda/api/listing.mjs); the stack routes /catalog/*catalog.json here.
+    api.addRoutes({
+      path: `/${props.catalogPrefix}/{proxy+}`,
+      methods: [apigw.HttpMethod.GET, apigw.HttpMethod.HEAD, apigw.HttpMethod.OPTIONS],
+      integration: apiIntegration,
+    });
+    this.apiDomain = Fn.select(2, Fn.split("/", api.apiEndpoint));
     // A ceiling on what the API (and so the function, the table and the bill) takes, whoever is asking: past it, API
     // Gateway answers 429 itself at no charge. Steady requests per second, with the same number as the burst allowance.
     // Signed-out reads are mostly answered by CloudFront (sharedForVisitors in lambda/api/index.mjs), so this is
@@ -580,7 +590,7 @@ export class AddData extends Construct {
       headerBehavior: cloudfront.CacheHeaderBehavior.allowList("Authorization"),
       queryStringBehavior: cloudfront.CacheQueryStringBehavior.all(),
     });
-    distribution.addBehavior(`/${API_PREFIX}/*`, new origins.HttpOrigin(Fn.select(2, Fn.split("/", api.apiEndpoint))), {
+    distribution.addBehavior(`/${API_PREFIX}/*`, new origins.HttpOrigin(this.apiDomain), {
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
       allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
       cachePolicy: apiCache,

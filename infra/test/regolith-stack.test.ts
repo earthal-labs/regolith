@@ -230,6 +230,7 @@ describe("RegolithStack", () => {
         Origins: Match.arrayWith([Match.objectLike({ OriginPath: "/viewer", OriginAccessControlId: Match.anyValue() })]),
         DefaultCacheBehavior: Match.objectLike({ ViewerProtocolPolicy: "redirect-to-https" }),
         CacheBehaviors: [
+          Match.objectLike({ PathPattern: "/catalog/*catalog.json", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/catalog/*.json", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/catalog/*items.parquet", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
           Match.objectLike({ PathPattern: "/catalog/*", ViewerProtocolPolicy: "redirect-to-https", AllowedMethods: ["GET", "HEAD", "OPTIONS"] }),
@@ -263,7 +264,7 @@ describe("RegolithStack", () => {
       ...ofType("AWS::CloudFront::PublicKey").map(([, r]) => (r.Properties!.PublicKeyConfig as { Name: unknown }).Name),
       ...ofType("AWS::CloudFront::KeyGroup").map(([, r]) => (r.Properties!.KeyGroupConfig as { Name: unknown }).Name),
     ];
-    expect(names).toHaveLength(9);
+    expect(names).toHaveLength(10);
     for (const name of names) {
       expect(JSON.stringify(name)).toContain('"AWS::StackName"');
       expect(JSON.stringify(name)).toContain('"AWS::Region"');
@@ -347,6 +348,7 @@ describe("RegolithStack", () => {
       }
     ).CacheBehaviors;
     expect(behaviors.map((b) => b.PathPattern)).toEqual([
+      "/catalog/*catalog.json",
       "/catalog/*.json",
       "/catalog/*items.parquet",
       "/catalog/*",
@@ -356,11 +358,13 @@ describe("RegolithStack", () => {
       "/restricted/*",
       "/api/*",
     ]);
-    expect(behaviors[0]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
-    // Portolan rewrites items.parquet in place on every push, so it must not get the data files' day-long cache.
+    // Catalog documents come from the API, listed for the visitor (docs/sharing.md); it must come before *.json.
+    expect(behaviors[0]!.CachePolicyId.Ref).toMatch(/^CatalogListingCachePolicy/);
     expect(behaviors[1]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
-    expect(behaviors[2]!.CachePolicyId.Ref).toMatch(/^CatalogCachePolicy/);
+    // Portolan rewrites items.parquet in place on every push, so it must not get the data files' day-long cache.
+    expect(behaviors[2]!.CachePolicyId.Ref).toMatch(/^CatalogJsonCachePolicy/);
     expect(behaviors[3]!.CachePolicyId.Ref).toMatch(/^CatalogCachePolicy/);
+    expect(behaviors[4]!.CachePolicyId.Ref).toMatch(/^CatalogCachePolicy/);
   });
 
   it("tells browsers to revalidate catalog JSON, so a reload shows an item edit at once, and to keep data files an hour", () => {
@@ -381,7 +385,7 @@ describe("RegolithStack", () => {
       }
     ).CacheBehaviors;
     const policyFor = Object.fromEntries(behaviors.map((b) => [b.PathPattern, b.ResponseHeadersPolicyId?.Ref ?? ""]));
-    for (const path of ["/catalog/*.json", "/catalog/*items.parquet", "/restricted/*.json", "/restricted/*items.parquet"]) {
+    for (const path of ["/catalog/*catalog.json", "/catalog/*.json", "/catalog/*items.parquet", "/restricted/*.json", "/restricted/*items.parquet"]) {
       expect(policyFor[path]).toMatch(/^CatalogJsonHeadersPolicy/);
     }
     for (const path of ["/catalog/*", "/basemaps/*", "/restricted/*"]) expect(policyFor[path]).toMatch(/^CatalogHeadersPolicy/);
@@ -538,6 +542,26 @@ describe("RegolithStack", () => {
       // Signed-out reads may be shared for a minute (the API says s-maxage=60 only for them).
       expect(policy.MaxTTL).toBe(60);
       expect(policy.ParametersInCacheKeyAndForwardedToOrigin.HeadersConfig.Headers).toEqual(["Authorization"]);
+    });
+
+    it("answers every catalog.json from the API, per visitor: Authorization in the cache key, signed-out copies a minute", () => {
+      const dist = Object.values(json.Resources).find((r) => r.Type === "AWS::CloudFront::Distribution")!.Properties!.DistributionConfig as {
+        CacheBehaviors: { PathPattern: string; TargetOriginId: string; CachePolicyId: { Ref: string } }[];
+        Origins: { Id: string; DomainName: unknown }[];
+      };
+      const listing = dist.CacheBehaviors.find((b) => b.PathPattern === "/catalog/*catalog.json")!;
+      const api = dist.CacheBehaviors.find((b) => b.PathPattern === "/api/*")!;
+      const domainOf = (id: string) => JSON.stringify(dist.Origins.find((o) => o.Id === id)!.DomainName);
+      expect(domainOf(listing.TargetOriginId)).toContain("AddDataHttpApi");
+      expect(domainOf(listing.TargetOriginId)).toBe(domainOf(api.TargetOriginId));
+      const policy = json.Resources[listing.CachePolicyId.Ref]!.Properties!.CachePolicyConfig as {
+        MaxTTL: number;
+        ParametersInCacheKeyAndForwardedToOrigin: { HeadersConfig: { Headers: string[] } };
+      };
+      expect(policy.MaxTTL).toBe(60);
+      expect(policy.ParametersInCacheKeyAndForwardedToOrigin.HeadersConfig.Headers).toEqual(["Authorization"]);
+      const routes = ofType("AWS::ApiGatewayV2::Route").map(([, r]) => r.Properties!.RouteKey);
+      expect(routes).toEqual(expect.arrayContaining(["GET /catalog/{proxy+}", "HEAD /catalog/{proxy+}", "OPTIONS /catalog/{proxy+}"]));
     });
 
     it("lets the ingest task publish to catalog/ and nothing else in the catalog bucket", () => {

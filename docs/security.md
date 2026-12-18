@@ -53,8 +53,8 @@ the stack's `AdminEmail`; an unverified email matches nothing. A disabled member
   after 30. The browser uploads with presigned URLs for named files, at most 50 files of 5 GB each per request.
 - **Portal table** (members, groups, sharing, activity): DynamoDB, encrypted at rest by AWS, written with a version
   check so two administrators can't overwrite each other.
-- **Restricted datasets are not built yet.** Every dataset in the catalog is public, and the API refuses to restrict
-  one. Web maps can be shared with groups or the organization, and a restricted map isn't readable without sign-in. The
+- **Restricted datasets are not built yet.** A dataset can be listed only for members or some groups
+  ([sharing.md](sharing.md#who-finds-a-dataset)), but its files stay public to anyone with a link. Web maps can be shared with groups or the organization, and a restricted map isn't readable without sign-in. The
   design for restricted data (signed cookies per dataset) is in [sharing.md](sharing.md). Until it ships, don't publish
   data that must stay private.
 

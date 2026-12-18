@@ -50,6 +50,7 @@ CloudFront serves the map, the portal and the catalog over HTTPS from the privat
 | CloudFront distribution | `AWS::CloudFront::Distribution` | The site's address: serves the map, the portal, the catalog and the API over HTTPS, cached at the edge. | Nothing while idle; billed per GB served and per request. AWS's monthly free tier covers a small site. | Deleted. |
 | Origin access control | `AWS::CloudFront::OriginAccessControl` | Lets CloudFront sign its reads from the private bucket, so the bucket never needs to be public. | Free. | Deleted. |
 | Catalog JSON cache policy | `AWS::CloudFront::CachePolicy` | Caches catalog JSON for a minute, so a new push shows up quickly. | Free. | Deleted. |
+| Catalog listing cache policy | `AWS::CloudFront::CachePolicy` | Caches each catalog.json per visitor: signed-out visitors share one copy for a minute, signed-in people get their own list. | Free. | Deleted. |
 | Catalog data cache policy | `AWS::CloudFront::CachePolicy` | Caches data files (PMTiles, COG, GeoParquet) for a day, so repeat views are fast and cheap. | Free. | Deleted. |
 | Catalog response headers | `AWS::CloudFront::ResponseHeadersPolicy` | CORS for range reads from any site or desktop GIS, a sandbox so a file in the catalog can never run script, and a one-hour browser cache for data files and thumbnails. | Free. | Deleted. |
 | Catalog JSON response headers | `AWS::CloudFront::ResponseHeadersPolicy` | The catalog headers plus Cache-Control: no-cache, so a browser reload always shows the latest catalog and item details. | Free. | Deleted. |
@@ -113,6 +114,12 @@ Members, groups, sharing, saved maps and Add Data, behind CloudFront at /api/.
 | HTTP API route | `AWS::ApiGatewayV2::Route` | Sends every /api/ path to the API function. | Free. | Deleted. |
 | HTTP API integration | `AWS::ApiGatewayV2::Integration` | Connects the route to the API function. | Free. | Deleted. |
 | HTTP API invoke permission | `AWS::Lambda::Permission` | Lets this HTTP API, and only it, call the API function. | Free. | Deleted. |
+| HTTP API route (catalog, GET) | `AWS::ApiGatewayV2::Route` | Sends each catalog.json to the API function, which lists only the datasets the visitor may find. | Free. | Deleted. |
+| HTTP API invoke permission (catalog, GET) | `AWS::Lambda::Permission` | Lets this HTTP API, and only it, call the API function for catalog documents. | Free. | Deleted. |
+| HTTP API route (catalog, HEAD) | `AWS::ApiGatewayV2::Route` | Sends each catalog.json to the API function, which lists only the datasets the visitor may find. | Free. | Deleted. |
+| HTTP API invoke permission (catalog, HEAD) | `AWS::Lambda::Permission` | Lets this HTTP API, and only it, call the API function for catalog documents. | Free. | Deleted. |
+| HTTP API route (catalog, OPTIONS) | `AWS::ApiGatewayV2::Route` | Sends each catalog.json to the API function, which lists only the datasets the visitor may find. | Free. | Deleted. |
+| HTTP API invoke permission (catalog, OPTIONS) | `AWS::Lambda::Permission` | Lets this HTTP API, and only it, call the API function for catalog documents. | Free. | Deleted. |
 | API cache policy | `AWS::CloudFront::CachePolicy` | Passes the sign-in header to the API. Keeps nothing for signed-in people; shares signed-out reads for a minute. | Free. | Deleted. |
 
 ## Add Data jobs (`ingest`)
