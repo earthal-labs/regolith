@@ -428,6 +428,7 @@ describe("RegolithStack", () => {
   it("synthesizes a quick-create template for a release: no bootstrap, assets from the release bucket", () => {
     const release = synth("v9.9.9").toJSON() as { Parameters: Record<string, unknown>; Rules?: Record<string, unknown> };
     expect(Object.keys(release.Parameters).sort()).toEqual([
+      "ActivityRetentionDays",
       "AdminEmail",
       "ApiRequestsPerSecond",
       "CatalogOnDelete",
@@ -465,9 +466,19 @@ describe("RegolithStack", () => {
       const [api] = ofType("AWS::IAM::Policy").filter(([id]) => id.startsWith("AddDataApiServiceRoleDefaultPolicy"));
       const statements = (api![1].Properties!.PolicyDocument as { Statement: { Action: unknown; Resource: unknown }[] }).Statement;
       const dynamo = statements.filter((st) => JSON.stringify(st.Action).includes("dynamodb:"));
-      expect(dynamo).toHaveLength(1);
+      expect(dynamo).toHaveLength(2);
       expect(dynamo[0]!.Action).toEqual(["dynamodb:GetItem", "dynamodb:PutItem"]);
       expect(JSON.stringify(dynamo[0]!.Resource)).toMatch(/AddDataPortalTable/);
+      // The activity archive: written in batches and read by month, nothing else.
+      expect(dynamo[1]!.Action).toEqual(["dynamodb:BatchWriteItem", "dynamodb:Query"]);
+      expect(JSON.stringify(dynamo[1]!.Resource)).toMatch(/AddDataAuditTable/);
+      template.hasResourceProperties("AWS::DynamoDB::Table", {
+        KeySchema: [
+          { AttributeName: "month", KeyType: "HASH" },
+          { AttributeName: "sk", KeyType: "RANGE" },
+        ],
+        TimeToLiveSpecification: { AttributeName: "expires", Enabled: true },
+      });
     });
 
     const resources = (type: string) => ofType(type).map(([, r]) => r);

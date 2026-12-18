@@ -26,6 +26,7 @@ export const STATEFUL: Record<string, { type: string; holds: string }> = {
   CatalogBucket5819BC2E: { type: "AWS::S3::Bucket", holds: "the catalog (the customer's data)" },
   AddDataUsersF7DED58D: { type: "AWS::Cognito::UserPool", holds: "every sign-in account" },
   AddDataPortalTable218BEF69: { type: "AWS::DynamoDB::Table", holds: "members, groups, sharing and featured content" },
+  AddDataAuditTableB2FF80A9: { type: "AWS::DynamoDB::Table", holds: "the activity archive" },
   CookieSigningKeyE6DB5A36: { type: "Custom::CookieSigningKey", holds: "the key restricted-data cookies are signed with" },
 };
 

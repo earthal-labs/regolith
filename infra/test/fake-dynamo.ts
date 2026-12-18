@@ -8,7 +8,23 @@ export function fakeDynamo() {
   let item: Record<string, { N?: string; B?: string; S?: string }> | null = null;
   const reply = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body });
   let interfere: (() => void) | null = null;
+  // The activity archive's table: items by month, then sort key.
+  const archive: { month: string; sk: string; entry: string; expires?: string }[] = [];
   const call: Call = async (target, body) => {
+    if (target === "BatchWriteItem") {
+      for (const items of Object.values(body.RequestItems as Record<string, { PutRequest: { Item: Record<string, { S?: string; N?: string }> } }[]>))
+        for (const { PutRequest } of items)
+          archive.push({ month: PutRequest.Item.month!.S!, sk: PutRequest.Item.sk!.S!, entry: PutRequest.Item.entry!.S!, expires: PutRequest.Item.expires?.N });
+      return reply(200, { UnprocessedItems: {} });
+    }
+    if (target === "Query") {
+      const v = body.ExpressionAttributeValues as Record<string, { S: string }>;
+      const found = archive
+        .filter((a) => a.month === v[":m"]!.S && a.sk >= v[":from"]!.S)
+        .sort((a, b) => (a.sk < b.sk ? 1 : -1))
+        .map((a) => ({ entry: { S: a.entry } }));
+      return reply(200, { Items: found });
+    }
     if (target === "GetItem") return reply(200, item ? { Item: item } : {});
     if (target === "PutItem") {
       interfere?.();
@@ -23,6 +39,7 @@ export function fakeDynamo() {
   };
   return {
     call,
+    archive,
     get version() {
       return item ? Number(item.version!.N) : 0;
     },

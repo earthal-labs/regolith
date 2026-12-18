@@ -23,6 +23,7 @@ import {
   CATALOG_HEALTH,
   CATALOG_JOB,
   CATALOG_USAGE,
+  ACTIVITY_ARCHIVE,
   createPortal,
   matchPortalRoute,
   MEMBER_REMOVED,
@@ -35,6 +36,7 @@ import { catalogKeyOf, hiddenCandidates, listedCatalog } from "./listing.mjs";
 import { createProtection, protectedKey, withProtected } from "./protect.mjs";
 import { COOKIE_LIFETIME_S, RESTRICTED_PREFIX } from "./cookies.mjs";
 import { buildReceipt } from "./receipt.mjs";
+import { createAuditLog, mergeActivity } from "./audit.mjs";
 import { canonicalQuery, lambdaCredentials, presign, signHeaders } from "./sigv4.mjs";
 
 const MAX_FILES = 50;
@@ -60,6 +62,8 @@ export function settingsFrom(env = process.env) {
     clientId: env.OIDC_CLIENT_ID,
     adminEmail: env.ADMIN_EMAIL,
     portalTable: env.PORTAL_TABLE,
+    auditTable: env.AUDIT_TABLE,
+    activityRetentionDays: Number(env.ACTIVITY_RETENTION_DAYS) || 0,
     userPoolId: env.USER_POOL_ID,
     workBucket: env.WORK_BUCKET,
     cluster: env.CLUSTER_ARN,
@@ -339,7 +343,10 @@ function personOf(claims) {
 
 export function createHandler({ settings = settingsFrom(), verify, aws = awsClient(settings), now = () => new Date() } = {}) {
   verify ??= settings.issuer ? createVerifier({ issuer: settings.issuer, clientId: settings.clientId }) : null;
-  const portal = createPortal({ call: (target, body) => aws.dynamo(target, body), table: settings.portalTable, adminEmail: settings.adminEmail });
+  const dynamo = (target, body) => aws.dynamo(target, body);
+  // Every activity entry, kept past the portal's latest 300 (stacks from before it have no table: the 300 only).
+  const audit = settings.auditTable ? createAuditLog({ call: dynamo, table: settings.auditTable, now, retentionDays: settings.activityRetentionDays }) : null;
+  const portal = createPortal({ call: dynamo, table: settings.portalTable, adminEmail: settings.adminEmail, audit });
 
   /**
    * Runs fn for the person behind the request. A first sign-in is matched by verified email, which many providers
@@ -752,6 +759,16 @@ export function createHandler({ settings = settingsFrom(), verify, aws = awsClie
         return json(200, value[CATALOG_HEALTH] === "check" ? await startCheck(member) : await catalogHealth());
       }
       if (value && typeof value === "object" && CATALOG_USAGE in value) return json(200, await usage(value[CATALOG_USAGE]));
+      if (value && typeof value === "object" && ACTIVITY_ARCHIVE in value) {
+        const { since, kept } = value[ACTIVITY_ARCHIVE];
+        if (!audit) return json(200, kept);
+        try {
+          return json(200, mergeActivity(kept, await audit.since(since)));
+        } catch (e) {
+          console.error(e);
+          return json(200, kept);
+        }
+      }
       if (value && typeof value === "object" && BASEMAP_UPLOAD in value) {
         const key = `${settings.basemapsPrefix}/${randomUUID().slice(0, 8)}-${value[BASEMAP_UPLOAD].stem}.pmtiles`;
         const contentType = "application/octet-stream";

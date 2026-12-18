@@ -187,7 +187,17 @@ export class RegolithStack extends Stack {
           { Label: { default: "Publishing" }, Parameters: [writerPrincipal.logicalId] },
           {
             Label: { default: "Add Data sign-in" },
-            Parameters: ["SignIn", "AdminEmail", "SignInMfa", "SignInEmailFrom", "SignInEmailIdentity", "OidcIssuer", "OidcClientId", "OidcScopes"],
+            Parameters: [
+              "SignIn",
+              "AdminEmail",
+              "SignInMfa",
+              "SignInEmailFrom",
+              "SignInEmailIdentity",
+              "ActivityRetentionDays",
+              "OidcIssuer",
+              "OidcClientId",
+              "OidcScopes",
+            ],
           },
           {
             Label: { default: "Advanced" },
@@ -203,6 +213,7 @@ export class RegolithStack extends Stack {
           ApiRequestsPerSecond: { default: "API requests per second (limit)" },
           SignInMfa: { default: "Two-step sign-in (Cognito)" },
           SignInEmailFrom: { default: "Send sign-in emails from (your SES)" },
+          ActivityRetentionDays: { default: "Keep activity for (days, 0 = always)" },
           SignInEmailIdentity: { default: "SES identity, if a domain" },
           [monthlyBudget.logicalId]: { default: "Monthly cost alarm (USD)" },
           [webAclArn.logicalId]: { default: "Web ACL ARN (from a CloudFront pricing plan)" },

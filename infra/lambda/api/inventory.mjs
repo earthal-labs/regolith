@@ -315,6 +315,15 @@ export const RESOURCES = [
     onDelete: "Deleted with the stack.",
   },
   {
+    prefix: "AddDataAuditTable",
+    type: "AWS::DynamoDB::Table",
+    component: "api",
+    title: "Activity archive",
+    purpose: "Every activity entry (who did what, when), kept for good so the Activity page and its export reach past the latest 300.",
+    cost: "Pennies a year: one small item per change, billed per request.",
+    onDelete: "Deleted with the stack: download the activity first.",
+  },
+  {
     prefix: "AddDataApi",
     type: "AWS::Lambda::Function",
     component: "api",
