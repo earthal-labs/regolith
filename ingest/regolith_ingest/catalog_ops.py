@@ -191,6 +191,10 @@ def health_findings(report: dict[str, Any]) -> list[dict[str, str]]:
             finding["rule"] = str(f["rule_id"])
         if f.get("fix_hint"):
             finding["fix"] = str(f["fix_hint"])
+        if f.get("requirement"):
+            finding["requirement"] = str(f["requirement"])
+        if f.get("remediation") in ("auto", "instruct", "external"):
+            finding["remediation"] = str(f["remediation"])
         if "/" in path:
             finding["dataset"] = str(f.get("object_id") or path.split("/")[0])
         out.append(finding)
