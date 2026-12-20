@@ -19,12 +19,12 @@ All notable changes to Regolith. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
-- The viewer and the API move from regolith-ui v0.80.1 to v0.83.0. New for sites: the Map tab is back beside Catalog,
+- The viewer and the API move from regolith-ui v0.80.1 to v0.83.1. New for sites: the Map tab is back beside Catalog,
   and the map page carries the site's tabs. A saved web map opens view-only, as its author left it, with Edit (for
   people who may save it) or Open in Map leading to the workspace, and a dataset's View is the same map with its
   tools. Export, copy link and embed are one Share tool on the map instead of buttons in the header. On a phone a
-  mark stands in for the site's name (the site's logo, or a Home icon when it has none) and two or more tabs fold
-  into a menu button. Maps open on the site's area or the catalog's start view (`"regolith:viewer".view`) instead of
+  mark stands in for the site's name (the site's logo, or a Home icon when it has none; a site with a logo never
+  shows the icon first) and two or more tabs fold into a menu button. Maps open on the site's area or the catalog's start view (`"regolith:viewer".view`) instead of
   North America, and pages keep their shape while they load.
 - The Deploy and Sharing pages say what to do when a sign-in email never arrived or its temporary password ran out
   (7 days): one command resends the first administrator's, and a member is removed and invited again.
