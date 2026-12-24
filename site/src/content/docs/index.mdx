@@ -19,7 +19,7 @@ hero:
       icon: external
 ---
 
-import { Card, CardGrid } from "@astrojs/starlight/components";
+import { Card, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 Regolith serves everything from files in S3: there are no servers or databases to look after, and when nobody is using
 it, it costs close to nothing. Your data is stored as a [Portolan](https://github.com/portolan-sdi/portolan-spec)
@@ -44,3 +44,14 @@ piece it is built from.
     Built-in sign-in or any OpenID Connect provider, with roles, groups and sharing.
   </Card>
 </CardGrid>
+
+## Rather not run it yourself?
+
+Earthal Labs, who make Regolith, can deploy it, update it and look after it for you. It is the same code either way, so
+you can move between the two.
+
+<LinkCard
+  title="See hosted and managed plans"
+  description="Run in our AWS account, or managed inside yours."
+  href="https://www.earthallabs.com/pricing#regolith"
+/>
