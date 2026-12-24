@@ -26,7 +26,13 @@ export default defineConfig({
       sidebar: [
         {
           label: "Start here",
-          items: ["deploy", "custom-domain", { label: "Live demo", link: "https://earthal-labs.github.io/regolith-ui/demo/" }, "ai"],
+          items: [
+            "deploy",
+            "custom-domain",
+            { label: "Live demo", link: "https://earthal-labs.github.io/regolith-ui/demo/" },
+            { label: "Hosted plans", link: "https://www.earthallabs.com/pricing#regolith" },
+            "ai",
+          ],
         },
         { label: "Data", items: ["add-data", "publishing", "sample-catalog"] },
         { label: "People", items: ["sharing"] },

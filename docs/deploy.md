@@ -6,6 +6,8 @@ and Linux, with access keys or an SSO profile. If a step doesn't match what you 
 
 Time: about 15 minutes the first time, most of it waiting for CloudFront.
 
+Rather not run it yourself? Earthal Labs offers [hosted and managed plans](https://www.earthallabs.com/pricing#regolith).
+
 ## 1. What you need
 
 | Tool                       | Check                         | Install                                                                         |
