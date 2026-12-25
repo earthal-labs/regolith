@@ -11,18 +11,18 @@
   },
   "dependencies": {
     "@earthal-labs/regolith-ui": "github:earthal-labs/regolith-ui#v0.83.1",
-    "lucide-react": "^1.91.0",
-    "maplibre-gl": "^6.22.0",
+    "lucide-react": "^1.95.0",
+    "maplibre-gl": "^6.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "jsdom": "^31.3.0",
     "typescript": "~6.0.3",
-    "vite": "^8.4.3",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   }
 }
