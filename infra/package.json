@@ -9,15 +9,15 @@
   },
   "dependencies": {
     "@earthal-labs/regolith-ui": "github:earthal-labs/regolith-ui#v0.84.0",
-    "aws-cdk-lib": "^2.279.0",
+    "aws-cdk-lib": "^2.280.0",
     "constructs": "^10.8.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
-    "aws-cdk": "^2.1150.0",
-    "cdk-assets": "4.8.1",
+    "aws-cdk": "^2.1152.0",
+    "cdk-assets": "4.10.0",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.16",
+    "tsx": "^4.23.17",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   }
